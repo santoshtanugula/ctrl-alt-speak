@@ -204,3 +204,12 @@ def test_done_with_low_step_done_keeps_going_in_live_mode():
     assert len(provider.calls) == 2
     assert "not done yet" in provider.calls[1]["messages"][1].content
     assert result.status == "unverified" and "no turns left" in result.error
+
+
+def test_repeated_say_is_not_spoken_again():
+    # A real Windows run said "I'll open Notepad" on three turns.
+    brain, provider, backend, _ = make(['say "on it"\nclick 1 1\n', 'say "On it"\ndone "ok"\n'])
+    printed = []
+    brain.print = printed.append
+    asyncio.run(brain.run("t"))
+    assert sum(1 for line in printed if line.startswith("say:")) == 1

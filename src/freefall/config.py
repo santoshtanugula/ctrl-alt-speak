@@ -75,7 +75,7 @@ class Config:
     exclude_bundle_ids: list[str] = field(default_factory=list)
 
     # brain
-    max_turns: int = 6
+    max_turns: int = 12  # a real 4-step Windows task used 8 turns
     max_seconds: float = 120.0
     max_tokens: int = 600
     frames_per_turn: int = 1
