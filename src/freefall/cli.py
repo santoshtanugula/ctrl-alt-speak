@@ -833,6 +833,8 @@ def build_parser() -> argparse.ArgumentParser:
     wk.add_argument("--seconds", type=float, help="listen: stop after this long")
     wk.add_argument("--mic", help="microphone number or name (default: the Windows default)")
     wk.add_argument("--show-all", action="store_true", help="listen: also print speech that was ignored")
+    wk.add_argument("--run", action="store_true", help="listen: plan each command in practice mode (clicks nothing)")
+    wk.add_argument("--live", action="store_true", help="listen: really do each command (moves mouse and keyboard)")
     wk.set_defaults(func=cmd_wake)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])

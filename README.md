@@ -64,7 +64,8 @@ down the start of what you say, and compares it with your word.
 
 Small models mishear unusual names in a steady way, so `teach` remembers the spellings it hears from
 you. That is also how a word in another language works: `--language hi` or `--language te`.
-`wake listen` only prints what it heard for now. It does not act on it yet.
+`wake listen` only prints what it heard. Add `--run` to plan each command in practice mode, or `--live`
+to really do it. While a task runs, say "stop" to end it (Esc twice also works).
 
 ## Never-look list
 
