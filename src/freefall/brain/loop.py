@@ -395,6 +395,10 @@ class Brain:
             self.confirmed.append(f"{cmd.as_written} (denied: {verdict.reason})")
             self.print(f"  DENIED {cmd.raw}: {verdict.reason}")
             self._finish_timing(timing)
+            if verdict.reason.endswith("(not confirmed)"):
+                # The user was asked and said no (or did not answer). A real run then asked
+                # the same thing again and, refused twice, typed "yes" itself. A no ends the task.
+                self.killswitch.trigger("Stopped: that step was not approved.")
             return
         if cmd.verb == "wait" and self._last_dispatch_t is not None:
             # The planner asked for time after its own action (an app opening):
@@ -675,7 +679,8 @@ class Brain:
                 if self._hold is not None:
                     await self._hold.wait()  # an overlapped step_done may still end the task
                 await self._dispatch(cmd, timing, frame, assessment)
-                if cmd.verb in MUTATING and timing.extra.get("verdict") != "deny":
+                if cmd.verb in MUTATING and timing.extra.get("verdict") not in ("deny", "skipped"):
+                    # only something that really went out can have finished the task
                     self._turn_mutated = True
                 if not self.cfg.dry_run and cmd.verb in MUTATING:
                     w = asyncio.create_task(self._watch_app_response(timing))

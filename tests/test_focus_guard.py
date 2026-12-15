@@ -245,3 +245,21 @@ def test_the_agent_never_clicks_the_assistants_own_icon():
     asyncio.run(brain.run("t"))
     assert len([e for e in backend.posted if e.kind == "mouse_down"]) == 1   # only the first click went out
     assert any("own floating icon" in f for f in brain.feedback)
+
+
+def test_a_no_from_the_user_ends_the_task():
+    # Real run: after a spoken "no" the model asked the same thing again, and after a second
+    # refusal typed "yes" itself. A no (or no answer) must end the task.
+    brain, backend = live(['press ctrl+v\n', 'press ctrl+v\n', 'type "yes"\n'], max_turns=3)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asked = []
+
+    async def say_no(cmd, verdict):
+        asked.append(cmd.raw)
+        return False
+
+    brain.gate.live, brain.gate.confirm = True, say_no
+    result = asyncio.run(brain.run("press control v"))
+    assert asked == ["press ctrl+v"]                       # asked once, never again
+    assert result.status == "stopped" and "not approved" in result.summary
+    assert typed(backend) == [] and not [e for e in backend.posted if e.kind == "key_down"]
