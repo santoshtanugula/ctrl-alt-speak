@@ -729,6 +729,12 @@ def cmd_wake(args) -> int:
     return run(args)
 
 
+def cmd_voice(args) -> int:
+    from .voice import cmd_voice as run
+
+    return run(args)
+
+
 def cmd_selftest(args) -> int:
     from . import selftest as st
     from .audio.localwhisper import LocalWhisperSTT, download_model
@@ -977,6 +983,12 @@ def build_parser() -> argparse.ArgumentParser:
     wk.add_argument("--run", action="store_true", help="listen: plan each command in practice mode (clicks nothing)")
     wk.add_argument("--live", action="store_true", help="listen: really do each command (moves mouse and keyboard)")
     wk.set_defaults(func=cmd_wake)
+    vo = sub.add_parser("voice", help="the voice it talks back in: a natural one on this PC, or Windows'")
+    vo.add_argument("action", choices=["setup", "list", "use", "try"])
+    vo.add_argument("words", nargs="*", help="use: a voice name (af_heart, bm_george, hf_alpha, windows, off); try: text")
+    vo.add_argument("--speed", type=float, help="use: 0.6 to 1.6 (default 1.0)")
+    vo.add_argument("--out", help="try: where to write the WAV file")
+    vo.set_defaults(func=cmd_voice)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])
     k.add_argument("vendor", choices=KEY_VENDORS)

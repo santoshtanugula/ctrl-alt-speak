@@ -47,7 +47,7 @@ if (Test-Path -LiteralPath $venvPy) {
 }
 
 Say "2 of 5  Installing (a few minutes the first time)"
-& $venvPy -m pip install --quiet --disable-pip-version-check -e ".[wake]"
+& $venvPy -m pip install --quiet --disable-pip-version-check -e ".[wake,natural]"
 if ($LASTEXITCODE -ne 0) { Fail "the install step failed; the lines above say why" }
 
 Say "3 of 5  Checking this PC"
@@ -67,6 +67,8 @@ if ($WakeWord) { & $venvPy -m freefall wake add $WakeWord }
 if (-not $NoModel) {
     & $venvPy -m freefall wake setup
     if ($LASTEXITCODE -ne 0) { Write-Host "The speech model was not downloaded. It will be fetched the first time the icon starts." -ForegroundColor Yellow }
+    & $venvPy -m freefall voice setup
+    if ($LASTEXITCODE -ne 0) { Write-Host "The natural voice was not downloaded; it talks in the Windows voice until you run: .venv\Scripts\python -m freefall voice setup" -ForegroundColor Yellow }
 }
 
 Say "5 of 5  Shortcut"

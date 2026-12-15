@@ -76,6 +76,8 @@ dependencies = [
 voice = ["sounddevice==0.5.6"]
 # Your own wake word and speech-to-text on this PC (python -m freefall wake ...).
 wake = ["sounddevice==0.5.6", "onnxruntime>=1.20", "numpy>=1.26"]
+# A natural voice for talking back, on this PC (python -m freefall voice setup).
+natural = ["kokoro-onnx==0.6.1"]
 dev = ["pytest==9.2.0", "iniconfig==2.3.1", "packaging==26.4", "pluggy==1.7.0", "pygments==2.21.0"]
 
 [project.scripts]

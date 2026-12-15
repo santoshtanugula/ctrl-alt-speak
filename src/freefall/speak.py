@@ -1,7 +1,9 @@
-"""Talking back: say the assistant's short lines aloud with Windows' own voice.
+"""Talking back: say the assistant's short lines aloud.
 
-Uses the speech engine built into Windows (SAPI), so there is nothing to
-download and nothing leaves the PC. Elsewhere it stays silent.
+The natural voice (voice.py, runs on this PC) when it is downloaded: a task
+borrows the floating bar's voice so the model is not loaded again. Otherwise
+the speech engine built into Windows (SAPI). Nothing leaves the PC. Elsewhere
+it stays silent.
 """
 from __future__ import annotations
 
@@ -22,9 +24,9 @@ class Speaker:
         self.spoken: list[str] = []
         if voice is None and sys.platform == "win32":
             try:
-                import comtypes.client
+                from .voice import pick_voice
 
-                self.voice = comtypes.client.CreateObject("SAPI.SpVoice")
+                self.voice = pick_voice()
             except Exception:
                 self.voice = None  # no speech engine: carry on silently
 
