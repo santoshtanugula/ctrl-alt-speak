@@ -88,7 +88,7 @@ Before a risky step it turns purple and waits for your "yes" or "no".
 
 It also talks back: short answers are spoken with Windows' own voice and shown next to the dot.
 For a one-click start, `python -m freefall shortcut` puts a Ctrl+Alt+Speak shortcut on the Desktop
-and in the Start menu.
+and in the Start menu. Add `--startup` if you want the icon to open each time Windows starts.
 
 ## Circle it and say it
 
@@ -116,6 +116,17 @@ for character. Nothing is judged by eye and no real document is touched.
 ```
 
 Repeat `--model` to race several models. Without `--live` it only lists the tasks.
+
+## Self test (no microphone, no sound)
+
+One command proves the whole chain on your PC. Windows' own voice speaks a sentence into a file, the
+local speech model writes it down, your wake word is matched, and with `--live` the command is carried
+out in a blank test window and the result is compared. Each stage says pass or fail with its time.
+
+```
+.venv\Scripts\python -m freefall selftest
+.venv\Scripts\python -m freefall selftest --live
+```
 
 ## Credits
 
