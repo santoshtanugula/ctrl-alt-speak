@@ -38,7 +38,6 @@ MARK_WORDS = {"mark", "look here", "point", "circle", "let me show you", "show y
 HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
 
 
-@dataclass
 def say_caption(words) -> str:
     """Every wake word works, so the caption names them all (up to three)."""
     names = [str(w) for w in words]
@@ -49,6 +48,8 @@ def say_caption(words) -> str:
     return "Say " + " or ".join(f'"{w}"' for w in shown) + more
 
 
+
+@dataclass
 class View:
     state: str
     caption: str = ""
