@@ -92,31 +92,26 @@ def stop_box(view: BarView, scale: float = 1.0):
     return tuple(int(v * scale) for v in (r - wide, PAD + 10, r, PAD + BAR_H - 10))
 
 
-def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
+@lru_cache(maxsize=32)
+def _chrome(state: str, w: int, scale: float):
+    """The parts that never move, made once: (shadow, glow at full power, body)."""
     k = scale * SS
-    w = bar_width(view)
     W, H = int((w + 2 * PAD) * k), int((BAR_H + 2 * PAD) * k)
+    out = (int((w + 2 * PAD) * scale), int((BAR_H + 2 * PAD) * scale))
     box = (PAD * k, PAD * k, (PAD + w) * k, (PAD + BAR_H) * k)
     rad = BAR_H * k / 2
-    accent = ACCENT.get(view.state, VIOLET)
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    accent = ACCENT.get(state, VIOLET)
 
-    # Drop shadow.
     sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(sh).rounded_rectangle(
         (box[0], box[1] + 8 * k, box[2], box[3] + 8 * k), rad, fill=(5, 7, 24, 150))
-    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(10 * k)))
+    shadow = sh.filter(ImageFilter.GaussianBlur(10 * k)).resize(out, Image.BILINEAR)
 
-    # Glow in the state colour; it breathes with the phase and the mic level.
-    if view.state != IDLE:
-        breath = 0.5 + 0.5 * math.sin(view.phase * 2 * math.pi)
-        power = 120 + 70 * breath + 60 * view.level
-        gl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(gl).rounded_rectangle(
-            box, rad, outline=_rgba(accent, min(255, power)), width=int(9 * k))
-        gl = gl.filter(ImageFilter.GaussianBlur(10 * k))
-        img.alpha_composite(gl)
-        img.alpha_composite(gl)
+    gl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(gl).rounded_rectangle(box, rad, outline=_rgba(accent), width=int(9 * k))
+    gl = gl.filter(ImageFilter.GaussianBlur(10 * k))
+    gl.alpha_composite(gl)
+    glow = gl.resize(out, Image.BILINEAR)
 
     # Body: deep ink, a little lighter at the top, like dark glass.
     body = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -128,16 +123,35 @@ def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
     mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(mask).rounded_rectangle(box, rad, fill=255)
     body.paste(col, (0, 0), mask)
-    img.alpha_composite(body)
-
-    d = ImageDraw.Draw(img)
-    # Hairline rim: bright on top, state colour at the bottom.
+    # Hairline rim, brighter at the top.
     rim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(rim).rounded_rectangle(box, rad, outline=(255, 255, 255, 255),
                                           width=max(1, int(1.2 * k)))
     fade = Image.linear_gradient("L").resize((W, H)).point(lambda v: int(70 - v * 0.2))
     rim.putalpha(ImageChops.multiply(rim.getchannel("A"), fade))
-    img.alpha_composite(rim)
+    body.alpha_composite(rim)
+    return shadow, glow, body.resize(out, Image.LANCZOS)
+
+
+def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
+    """One frame of the bar. The still parts are cached, so a frame is cheap."""
+    scale = round(scale, 3)
+    k = scale * SS
+    w = bar_width(view)
+    W, H = int((w + 2 * PAD) * k), int((BAR_H + 2 * PAD) * k)
+    accent = ACCENT.get(view.state, VIOLET)
+    shadow, glow, body = _chrome(view.state, w, scale)
+    frame = shadow.copy()
+    if view.state != IDLE:
+        # The glow breathes with the phase and the mic level.
+        breath = 0.5 + 0.5 * math.sin(view.phase * 2 * math.pi)
+        power = min(1.0, 0.45 + 0.3 * breath + 0.25 * view.level)
+        g = glow.copy()
+        g.putalpha(glow.getchannel("A").point(lambda v: int(v * power)))
+        frame.alpha_composite(g)
+    frame.alpha_composite(body)
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))   # moving parts and words
+    d = ImageDraw.Draw(img)
 
     cy = (PAD + BAR_H / 2) * k
     x = (PAD + 12) * k
@@ -224,8 +238,8 @@ def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
         d.text((x, dy), _fit(d, detail, f_small, room), font=f_small,
                fill=_rgba(_mix(MUTED, accent, 0.35)), anchor="lm")
 
-    out = (int((w + 2 * PAD) * scale), int((BAR_H + 2 * PAD) * scale))
-    return img.resize(out, Image.LANCZOS)
+    frame.alpha_composite(img.resize(frame.size, Image.LANCZOS))
+    return frame
 
 
 def render_cursor(label: str = "", scale: float = 1.0, colour=VIOLET) -> Image.Image:
@@ -263,7 +277,8 @@ def render_ink(points, size, scale: float = 1.0, age: float = 0.0) -> Image.Imag
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if len(points) < 2:
         return img
-    core = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    # Clear, but in the ink's own colour, so the soft edge stays coloured (not grey).
+    core = Image.new("RGBA", (W, H), _rgba(_mix(VIOLET, MINT, 0.5), 0))
     d = ImageDraw.Draw(core)
     n = len(points) - 1
     width = max(2, int(5 * scale))
