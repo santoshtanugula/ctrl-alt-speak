@@ -202,13 +202,16 @@ class Controller:
     def outcome(self, task) -> str:
         """What to show when a task ends: its answer if it left one."""
         path = getattr(task, "result_file", None)
+        missing = False
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
             Path(path).unlink(missing_ok=True) if path else None
         except (OSError, ValueError):
-            data = {}
+            data, missing = {}, True
         said = (data.get("said") or [])[-1:] or [data.get("summary") or ""]
-        if data.get("status") in {"error", "timeout"}:
+        code = getattr(task, "returncode", None)
+        if data.get("status") in {"error", "timeout"} or (missing and code not in (None, 0)):
+            # a task that died without a word must never be shown as "Done."
             return "That did not work."
         return said[0][:110] or "Done."
 
@@ -329,10 +332,13 @@ class Icon:
         never_take_focus(root, had_keyboard)
         root.after(80, self._pump)
 
-    def _layout(self) -> None:
+    def _layout(self, settle: bool = True) -> None:
         self.root.update_idletasks()
         w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         self.root.geometry(f"{w}x{h}+{self.right - w}+{self.bottom - h}")
+        if settle:
+            # seen on a real PC: the first caption widened the window to the right for a moment
+            self.root.after(40, lambda: self._layout(settle=False))
 
     def _press(self, e) -> None:
         self._drag = (e.x_root, e.y_root, False)

@@ -322,3 +322,36 @@ def test_the_icon_can_be_told_not_to_talk():
     assert "--speak" in orb.task_options("r.json")
     quiet = orb.task_options("r.json", speak=False)
     assert "--speak" not in quiet and quiet[:2] == ["--confirm-by", "voice"] and quiet[-1] == "r.json"
+
+
+def test_a_task_started_without_a_console_does_not_crash(tmp_path):
+    # Real PC: the icon runs under pythonw, so the tasks it starts have no stdout at all.
+    # The first log line crashed every one of them, and the icon showed "Done.".
+    import subprocess
+    import sys
+
+    note = tmp_path / "note.txt"
+    script = (
+        "import sys, traceback\n"
+        "sys.stdout = None; sys.stderr = None\n"
+        "from freefall.cli import main\n"
+        "try:\n"
+        "    code = main(['run', '--provider', 'fake:demo', '--decider', 'local', '--text', 'show me a dry run',\n"
+        f"                 '--quiet', '--runs-dir', r'{tmp_path / 'runs'}'])\n"
+        "    text = f'exit {code}'\n"
+        "except BaseException:\n"
+        "    text = traceback.format_exc()\n"
+        f"open(r'{note}', 'w').write(text)\n"
+    )
+    subprocess.run([sys.executable, "-c", script], timeout=120, cwd=tmp_path)
+    assert note.read_text().startswith("exit "), note.read_text()
+
+
+def test_a_task_that_died_silently_is_not_called_done(tmp_path):
+    from types import SimpleNamespace
+
+    c = orb.Controller(SimpleNamespace(words={}), None, None, None, lambda v: None)
+    dead = SimpleNamespace(result_file=tmp_path / "none.json", returncode=1)
+    assert c.outcome(dead) == "That did not work."
+    fine = SimpleNamespace(result_file=tmp_path / "none.json", returncode=0)
+    assert c.outcome(fine) == "Done."

@@ -80,7 +80,19 @@ def start_task(command: str, live: bool, extra: list[str] | None = None):
     from ..safety.voiceconfirm import ID_ENV
 
     confirm_id = uuid.uuid4().hex
-    task = subprocess.Popen(cmd, env={**os.environ, ID_ENV: confirm_id})
+    log = None
+    if sys.stdout is None or not hasattr(sys.stdout, "fileno"):
+        # no console (started from the icon): keep what the task prints, for when something goes wrong
+        from pathlib import Path
+
+        folder = Path.home() / ".freefall" / "logs"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            log = open(folder / "last-task.log", "w", encoding="utf-8", errors="replace")  # noqa: SIM115
+        except OSError:
+            log = None
+    task = subprocess.Popen(cmd, env={**os.environ, ID_ENV: confirm_id, "PYTHONIOENCODING": "utf-8"},
+                            **({"stdout": log, "stderr": subprocess.STDOUT} if log else {}))
     task.confirm_id = confirm_id  # how the icon finds this task's yes/no question
     return task
 

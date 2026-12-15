@@ -1035,7 +1035,19 @@ def cmd_mcp(args):
     run(args.http)
 
 
+def windowless_safe() -> None:
+    """Started without a console (pythonw: the Desktop shortcut, tasks the icon starts)
+    there is nowhere to print, and Python leaves the outputs empty. Printing then
+    crashed every task the icon started. Give them somewhere harmless to go."""
+    import os
+
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
+
+
 def main(argv: list[str] | None = None) -> int:
+    windowless_safe()
     args = build_parser().parse_args(argv)
     return int(args.func(args) or 0)
 
