@@ -263,3 +263,33 @@ def test_a_no_from_the_user_ends_the_task():
     assert asked == ["press ctrl+v"]                       # asked once, never again
     assert result.status == "stopped" and "not approved" in result.summary
     assert typed(backend) == [] and not [e for e in backend.posted if e.kind == "key_down"]
+
+
+def enters(backend):
+    return len([e for e in backend.posted if e.kind == "key_down" and e.key == "return"])
+
+
+def test_a_plan_sent_again_does_not_press_enter_twice():
+    # Real scorecard miss: Enter, text cut off, a turn that did nothing, then the whole plan
+    # again. The pad ended with an empty line between the two lines.
+    brain, backend = live(['press end\npress enter\ntype "delta-9797"\n', 'say "done"\n',
+                           'press end\npress enter\ntype "delta-9797"\n', "done\n"], max_turns=4)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("add a second line that says delta-9797"))
+    assert enters(backend) == 1
+    assert typed(backend) == ["delta-9797"]
+
+
+def test_enter_sent_again_with_waitfor_is_left_out_too():
+    brain, backend = live(['press enter\ntype "birch-5892"\n',
+                           'press enter\nwaitfor "pad"\ntype "birch-5892"\n', "done\n"], max_turns=3)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("add a second line that says birch-5892"))
+    assert enters(backend) == 1 and typed(backend) == ["birch-5892"]
+
+
+def test_enter_is_free_again_once_the_missing_text_went_out():
+    brain, backend = live(['press enter\ntype "one"\n', 'type "one"\n', "press enter\n", "done\n"], max_turns=4)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("type one on a new line, then a new line"))
+    assert enters(backend) == 2 and typed(backend) == ["one"]

@@ -162,6 +162,7 @@ class Brain:
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
+        self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -269,6 +270,10 @@ class Brain:
             return False
         return False
 
+    @staticmethod
+    def _plain_enter(cmd: Command) -> bool:
+        return cmd.verb == "press" and list(cmd.args["keys"]) in (["enter"], ["return"])
+
     async def _dispatch(self, cmd: Command, timing: ActionTiming, frame: Frame, assessment: asyncio.Task | None = None) -> None:
         if self.killswitch.stopped or self.interrupted.is_set():
             self.confirmed.append(f"{cmd.as_written} (skipped: interrupted)")
@@ -301,6 +306,24 @@ class Brain:
                                "input, or continue next turn")
             self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}. Enter was already "
                                  "pressed once: do not press it again, only send what was not run.")
+            if not self._plain_enter(cmd):
+                self._enter_owed = cmd.as_written
+        elif (not self.cfg.dry_run and self._skip_rest is None and self._enter_owed
+                and self._plain_enter(cmd)):
+            # Real runs: the note above is seen for one turn only. A turn later the model sent
+            # its whole plan again (press enter, type ...) and left an empty line. This Enter
+            # is dropped; the lines after it in the same turn still run.
+            self.feedback.append(
+                f"Left out {cmd.as_written}: Enter was already pressed and nothing was sent after it. "
+                f"What is still missing is {self._enter_owed}.")
+            self.confirmed.append(f"{cmd.as_written} (skipped: Enter already pressed)")
+            self.print(f"  skipped {cmd.raw} (Enter already pressed)")
+            if assessment is not None:
+                assessment.cancel()
+            timing.dispatched_t = self.clock.now()
+            timing.extra["verdict"] = "skipped"
+            self._finish_timing(timing)
+            return
         if cmd.verb == "press" and ("delete" in cmd.args["keys"] or (
                 "control" in cmd.args["keys"] and cmd.args["keys"][-1] in {"a", "z", "x"})):
             # Clearing or selecting what is there is how a wrong entry gets fixed: the
@@ -337,6 +360,10 @@ class Brain:
             timing.extra["verdict"] = "skipped"
             self._finish_timing(timing)
             return
+        if cmd.verb in MUTATING and cmd.verb != "press":
+            # text or a click goes out again: the cut-off is over (End or arrows do not count,
+            # the plan that was sent again began with `press end`)
+            self._enter_owed = None
         if cmd.verb in ("waitfor", "focus"):
             if assessment is not None:
                 assessment.cancel()
@@ -881,6 +908,7 @@ class Brain:
         self.task = task
         self._said = set()
         self._typed = {}
+        self._enter_owed = None
         self._nudged = set()
         start = self.clock.now()
         active = self.tasks.active()
