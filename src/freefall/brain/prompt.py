@@ -51,7 +51,7 @@ WINDOWS_SWAPS = (
     ("operates a macOS computer", "operates a Windows computer"),
     ("(e.g. press cmd+l, press return, press cmd+shift+t)", "(e.g. press ctrl+l, press return, press ctrl+shift+t)"),
     ("- Prefer keyboard shortcuts: cmd+space opens Spotlight, cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+tab switches apps.",
-     "- Prefer keyboard shortcuts: press windows opens Start (then type an app name and press return), ctrl+l focuses a browser address bar, ctrl+t opens a new tab, alt+tab switches apps, windows+d shows the desktop."),
+     "- Prefer keyboard shortcuts: press windows opens Start (then wait 500, type an app name and press return), ctrl+l focuses a browser address bar, ctrl+t opens a new tab, alt+tab switches apps, windows+d shows the desktop."),
     ("- Use app menus by keyboard, never by clicking the menu bar (in drive mode that click is refused): press the item's shortcut (cmd+o, cmd+s, cmd+,), or press cmd+shift+/ to search the Help menu, type the item name, then press down and return.",
      "- Use app menus by keyboard where you can: press the item's shortcut (ctrl+o, ctrl+s), or press alt to reach the menu or ribbon and follow the underlined letters."),
 )

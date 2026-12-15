@@ -10,6 +10,7 @@ works without the key touching disk.
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -55,7 +56,11 @@ CONFIG_PATHS = [
 
 @dataclass
 class Config:
-    provider: str = "openrouter:google/gemini-3.1-flash-lite"
+    # Windows default: a non-Google model. On 15 Dec 2026 Google rejected every
+    # screenshot request routed via OpenRouter for gemini-3.1-flash-lite (403),
+    # while qwen4-35b-a3b planned the same Windows task correctly.
+    provider: str = ("openrouter:qwen/qwen4-35b-a3b" if sys.platform == "win32"
+                     else "openrouter:google/gemini-3.1-flash-lite")
     decider: str = "openai:gpt-6-luna"
     dry_run: bool = True
 
