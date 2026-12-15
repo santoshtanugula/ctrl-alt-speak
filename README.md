@@ -22,13 +22,23 @@ flowchart LR
 | Safe by default | Practice mode until you choose live |
 | Price | Free (you pay only your model, free models work) |
 
-## Try it (practice mode, clicks nothing)
+## Install (one step)
 
-Needs the official Python 3.11+ from python.org (Windows Smart App Control blocks unsigned builds).
+Needs the official Python 3.11+ from [python.org](https://www.python.org/downloads/windows/)
+(Windows Smart App Control blocks unsigned builds).
+
+1. Download this repository and open its folder.
+2. Double-click **Install.cmd**.
+
+It sets everything up inside this folder, asks for the word you want to call it by, downloads the
+speech model once, and puts a **Ctrl+Alt+Speak** icon on your Desktop. It starts in practice mode,
+which clicks nothing.
+
+## Try it by hand (practice mode, clicks nothing)
 
 ```powershell
 git clone https://github.com/santoshtanugula/ctrl-alt-speak; cd ctrl-alt-speak
-py -3.11 -m venv .venv; .venv\Scripts\python -m pip install -e ".[voice]"
+py -3.11 -m venv .venv; .venv\Scripts\python -m pip install -e ".[wake]"
 .venv\Scripts\python -m freefall doctor
 .venv\Scripts\python -m freefall run --provider fake:demo --decider local --text "show me a dry run"
 ```
