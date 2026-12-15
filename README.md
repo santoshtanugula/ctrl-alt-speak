@@ -49,6 +49,17 @@ flowchart LR
     F["Files, logs, config, chat"] -. "never" .- W
 ```
 
+## Scorecard (honest numbers)
+
+Five small fixed tasks run in the app's own blank test windows, and each result is checked character
+for character. Nothing is judged by eye and no real document is touched.
+
+```
+.venv\Scripts\python -m freefall scorecard --model openrouter:qwen/qwen4-35b-a3b --live
+```
+
+Repeat `--model` to race several models. Without `--live` it only lists the tasks.
+
 ## Credits
 
 Built on Freefall by Walid Boulanouar, MIT licence. See [NOTICE.md](NOTICE.md).

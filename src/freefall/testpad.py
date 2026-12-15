@@ -17,12 +17,13 @@ def default_path() -> Path:
     return Path.home() / ".freefall" / "testpad.txt"
 
 
-def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, title: str = TITLE) -> int:
+def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, title: str = TITLE,
+        text: str = "") -> int:
     import tkinter as tk
 
     out = out or default_path()
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("", encoding="utf-8")
+    out.write_text(text, encoding="utf-8")
     root = tk.Tk()
     root.title(title)
     # A pad with another title (a decoy) sits lower right, so it never fully covers the real one.
@@ -31,6 +32,8 @@ def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, ti
              anchor="w").pack(fill="x", padx=8, pady=(8, 0))
     box = tk.Text(root, font=("Segoe UI", 14), wrap="word")
     box.pack(fill="both", expand=True, padx=8, pady=8)
+    if text:
+        box.insert("1.0", text)
 
     def mirror(_event=None):
         out.write_text(box.get("1.0", "end-1c"), encoding="utf-8")

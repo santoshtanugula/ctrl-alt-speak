@@ -619,7 +619,46 @@ def cmd_testpad(args) -> int:
 
     from .testpad import TITLE
 
-    return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE)
+    return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE, args.text or "")
+
+
+def cmd_scorecard(args) -> int:
+    from . import scorecard as sc
+
+    tasks = sc.build_tasks()
+    if args.tasks:
+        want = [t.strip() for t in args.tasks.split(",") if t.strip()]
+        unknown = [t for t in want if t not in {x.key for x in tasks}]
+        if unknown:
+            print(f"unknown task(s): {', '.join(unknown)}. Choose from: {', '.join(t.key for t in tasks)}")
+            return 2
+        tasks = [t for t in tasks if t.key in want]
+    models = args.model or [load_config(None, {}).provider]
+    if not args.live:
+        print("Scorecard tasks (add --live to really run them; each opens its own test windows):")
+        for t in tasks:
+            print(f"  {t.key:8} {t.name}")
+        print(f"models: {', '.join(models)}")
+        return 0
+    if sys.platform != "win32":
+        print("The scorecard runs on Windows only for now (it needs the test windows and window focus).")
+        return 2
+    if any(split_spec(m)[0] == "fake" for m in models):
+        print("refusing: a scripted fake model does not look at the screen.")
+        return 2
+    if not args.yes_live:
+        print("LIVE: this moves your mouse and types, only into its own test windows. Hands off until it ends. "
+              "Esc twice stops it.")
+        if input("Type 'live' to continue: ").strip() != "live":
+            print("aborted")
+            return 2
+    extra = (["--max-turns", str(args.max_turns)] if args.max_turns else []) + \
+            (["--decider", args.decider] if args.decider else [])
+    folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "scorecard"
+    scores = sc.run_scorecard(models, tasks, folder, timeout=args.timeout, extra=extra)
+    print("\n" + sc.table(scores))
+    print(f"\nresults: {sc.save(scores, folder)}")
+    return 0 if all(s.passed for s in scores) else 1
 
 
 def cmd_key(args, prompt=None) -> int:
@@ -733,7 +772,18 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--out", help="file that mirrors what was typed (default ~/.freefall/testpad.txt)")
     tp.add_argument("--focus", action="store_true", help="take the keyboard focus when it opens")
     tp.add_argument("--title", help="window title (a second pad with another title makes a decoy)")
+    tp.add_argument("--text", help="text the pad holds when it opens")
     tp.set_defaults(func=cmd_testpad)
+    sc = sub.add_parser("scorecard", help="score a model on five fixed tasks in our own test windows (exact checks)")
+    sc.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
+    sc.add_argument("--tasks", help="comma list of: type, switch, replace, append, read (default all)")
+    sc.add_argument("--live", action="store_true", help="really run: moves the mouse and types into the test windows")
+    sc.add_argument("--yes-live", action="store_true", help="skip the live-mode confirmation")
+    sc.add_argument("--timeout", type=float, default=150.0, help="seconds allowed per task")
+    sc.add_argument("--max-turns", type=int)
+    sc.add_argument("--decider")
+    sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
+    sc.set_defaults(func=cmd_scorecard)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])
     k.add_argument("vendor", choices=KEY_VENDORS)
