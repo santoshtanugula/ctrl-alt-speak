@@ -164,6 +164,7 @@ async def _local_servers(cfg: Config) -> list[tuple[str, str]]:
     return out
 
 
+KEY_VENDORS = ("openai", "anthropic", "gemini", "openrouter", "openai-compatible", "deepgram", "typesafe", "dashscope")
 KEY_ENV_FOR = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY",
                "openrouter": "OPENROUTER_API_KEY"}
 PERM_PANES = {
@@ -219,7 +220,12 @@ def doctor_fixes(perms: list[tuple[str, str, str]], key_vendors: set[str], local
                      f"open 'x-apple.systempreferences:com.apple.preference.security?{pane}'")
     vendor, _ = split_spec(cfg.provider)
     usable = bool(key_vendors) or bool(local_up)
-    if not usable:
+    if not usable and sys.platform == "win32":
+        fixes.append("No model is reachable yet. Add one key (OpenRouter is one key for many models): run "
+                     "python -m freefall key set openrouter and paste the key when asked. Windows keeps it in "
+                     "Credential Manager. To try it with no model at all: "
+                     "python -m freefall run --provider fake:demo --text hi")
+    elif not usable:
         fixes.append("No model is reachable: no API key in the environment and no local server running. Pick one: "
                      "export OPENROUTER_API_KEY=... (one key, many models), or paste a key in Freefall.app > "
                      "Settings > Models, or start Ollama (ollama serve). To try it with no model at all: "
@@ -228,8 +234,9 @@ def doctor_fixes(perms: list[tuple[str, str, str]], key_vendors: set[str], local
         env = KEY_ENV_FOR.get(vendor, f"the {vendor} key")
         alt = next((DEFAULT_PING_MODELS[v] for v in DEFAULT_PING_MODELS if v in key_vendors), None)
         hint = f", or use a model you have a key for: --provider {alt}" if alt else ""
-        fixes.append(f"The configured model {cfg.provider} needs {env}, which is not set. "
-                     f"Export {env}=...{hint}.")
+        how = (f"Run python -m freefall key set {vendor}" if sys.platform == "win32" and vendor in KEY_VENDORS
+               else f"Export {env}=...")
+        fixes.append(f"The configured model {cfg.provider} needs {env}, which is not set. {how}{hint}.")
     return fixes
 
 
@@ -296,7 +303,7 @@ def cmd_doctor(args) -> int:
     print("\nProvider keys (env var names only, values never printed):")
     for vendor in ("openai", "anthropic", "gemini", "openrouter", "openai-compatible", "typesafe", "deepgram"):
         src = cfg.api_key_source(vendor)
-        status = f"found in ${src}" if src else "missing (" + " | ".join(cfg.key_envs.get(vendor, [])) + ")"
+        status = (f"found in {src}" if src == "Windows Credential Manager" else f"found in ${src}") if src else "missing (" + " | ".join(cfg.key_envs.get(vendor, [])) + ")"
         print(f"  {vendor:<18} {status}")
     print("\nLocal OpenAI-compatible servers:")
     local = asyncio.run(_local_servers(cfg))
@@ -305,7 +312,8 @@ def cmd_doctor(args) -> int:
     print(f"\nConfigured: provider={cfg.provider} decider={cfg.decider} stt={cfg.stt}")
     brain_up = _port_open("127.0.0.1", 8765)
     print("Brain on 127.0.0.1:8765: " + ("running" if brain_up else
-          "not running (Freefall.app starts one by itself; by hand: freefall serve)"))
+          ("not running (start it: python -m freefall serve)" if sys.platform == "win32"
+           else "not running (Freefall.app starts one by itself; by hand: freefall serve)")))
     if args.ping:
         print("\nPing (tiny text request, a fraction of a cent each):")
         specs = args.ping_spec or [s for v, s in DEFAULT_PING_MODELS.items() if cfg.api_key(v)]
@@ -587,9 +595,36 @@ def cmd_bench(args) -> int:
     return 0
 
 
+def cmd_key(args, prompt=None) -> int:
+    """Keys go in by hidden typing on this PC only: never as an argument (shell history) or a file."""
+    from . import keystore
+
+    if not keystore.available():
+        print("Saved keys need Windows and the keyring package. Elsewhere, set the environment variable "
+              f"{KEY_ENV_FOR.get(args.vendor, args.vendor.upper() + '_API_KEY')}.", file=sys.stderr)
+        return 2
+    if args.action == "status":
+        print(f"{args.vendor}: {'saved' if keystore.get(args.vendor) else 'not saved'} in {keystore.LABEL}")
+        return 0
+    if args.action == "remove":
+        print(f"{args.vendor}: {'removed' if keystore.remove(args.vendor) else 'nothing saved'}")
+        return 0
+    import getpass
+
+    ask = prompt or getpass.getpass
+    value = ask(f"Paste your {args.vendor} key and press Enter (it stays hidden): ").strip()
+    if not value or len(value) < 16 or any(c.isspace() for c in value) or not value.isprintable():
+        print("That does not look like a key. Nothing saved.", file=sys.stderr)
+        return 1
+    keystore.put(args.vendor, value)
+    print(f"Saved. {args.vendor} key ending ...{value[-4:]} is in {keystore.LABEL}. "
+          "Check it with: python -m freefall doctor --ping")
+    return 0
+
+
 # ------------------------------------------------------------------------ main
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="freefall", description="Voice-and-screen computer-use agent for macOS")
+    p = argparse.ArgumentParser(prog="freefall", description="Voice-and-screen computer-use agent (Ctrl+Alt+Speak)")
     p.add_argument("--version", action="version", version=f"freefall {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -659,6 +694,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
     serve.set_defaults(func=cmd_serve)
+    k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
+    k.add_argument("action", choices=["set", "remove", "status"])
+    k.add_argument("vendor", choices=KEY_VENDORS)
+    k.set_defaults(func=cmd_key)
     mcp = sub.add_parser("mcp", help="expose local brain tools over stdio or HTTP")
     mcp.add_argument("--http", metavar="127.0.0.1:8766")
     mcp.set_defaults(func=cmd_mcp)
@@ -674,8 +713,10 @@ def serve_notes(cfg: Config) -> list[str]:
     if not _vendor_has_key(cfg, cfg.provider):
         vendor, _ = split_spec(cfg.provider)
         env = KEY_ENV_FOR.get(vendor, f"a {vendor} key")
+        where = (f"python -m freefall key set {vendor}" if sys.platform == "win32"
+                 else "Freefall.app > Settings > Models")
         notes.append(f"model {cfg.provider} needs {env}, which is not set: tasks will fail until you add it "
-                     "(Freefall.app > Settings > Models) or pick another model")
+                     f"({where}) or pick another model")
     return notes
 
 
