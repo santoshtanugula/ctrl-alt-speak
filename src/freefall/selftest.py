@@ -46,7 +46,9 @@ def synth(text: str, path: Path, timeout: float = 60.0) -> None:
         raise RuntimeError("the voice file is made with Windows' own voice")
     script = ("Add-Type -AssemblyName System.Speech; "
               "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-              "$s.SetOutputToWaveFile($env:CAS_WAV); $s.Speak($env:CAS_TEXT); $s.Dispose()")
+              "$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, "
+              "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); "
+              "$s.SetOutputToWaveFile($env:CAS_WAV, $f); $s.Speak($env:CAS_TEXT); $s.Dispose()")
     done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                           env={**os.environ, "CAS_WAV": str(path), "CAS_TEXT": text},
                           capture_output=True, text=True, timeout=timeout)
@@ -111,7 +113,8 @@ def run_selftest(word: str, transcribe: Callable[[Path], str], match: Callable[[
 
     def do():
         got = act(box["command"])
-        return WORDS in plain(got), f'the test window holds "{got.strip()[:60]}"'
+        # exactly once: typing it twice is a failure, not a pass
+        return plain(got) == WORDS, f'the test window holds "{got.strip()[:60]}"'
 
     if stage("Voice file (silent)", voice) and stage("Wake word heard", hear) and stage("Command understood", understand):
         if act is not None:

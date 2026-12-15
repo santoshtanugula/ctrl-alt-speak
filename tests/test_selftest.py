@@ -44,6 +44,9 @@ def test_wrong_text_on_screen_and_a_broken_voice_both_fail_plainly(tmp_path):
     stages = st.run_selftest("chotu", lambda wav: "x", hit, make_voice=fake_voice, act=lambda c: "hello wor",
                              folder=tmp_path, say=lambda _: None)
     assert [s.passed for s in stages] == [True, True, True, False]
+    twice = st.run_selftest("chotu", lambda wav: "x", hit, make_voice=fake_voice,
+                            act=lambda c: "hello worldhello world", folder=tmp_path, say=lambda _: None)
+    assert not twice[-1].passed  # typed twice is a failure
 
     def broken(text, path):
         raise RuntimeError("no voice installed")
@@ -59,4 +62,4 @@ def test_windows_voice_makes_a_real_wav_without_playing_it(tmp_path):
     path = tmp_path / "s.wav"
     st.synth("chotu, type hello world in the test pad.", path)
     pcm, rate = read_wav(path)
-    assert rate >= 8000 and len(pcm) > rate  # more than half a second of 16-bit sound
+    assert rate == 16000 and len(pcm) > rate  # more than half a second of 16-bit sound
