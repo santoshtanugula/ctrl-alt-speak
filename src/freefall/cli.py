@@ -667,7 +667,7 @@ def cmd_shortcut(args) -> int:
     from . import shortcut
 
     try:
-        paths = shortcut.install(live=args.live, remove=args.remove)
+        paths = shortcut.install(live=args.live, remove=args.remove, startup=args.startup)
     except Exception as exc:
         print(f"could not {'remove' if args.remove else 'make'} the shortcut: {exc}")
         return 1
@@ -892,6 +892,7 @@ def build_parser() -> argparse.ArgumentParser:
     sc2 = sub.add_parser("shortcut", help="put a Ctrl+Alt+Speak shortcut on the Desktop and in the Start menu")
     sc2.add_argument("--live", action="store_true", help="the shortcut's icon really acts (default: practice mode)")
     sc2.add_argument("--remove", action="store_true")
+    sc2.add_argument("--startup", action="store_true", help="also open the icon each time Windows starts")
     sc2.set_defaults(func=cmd_shortcut)
     mk = sub.add_parser("mark", help="circle or tap something on screen; your next spoken task is about it")
     mk.add_argument("--seconds", type=float, default=20.0, help="give up after this long")

@@ -74,7 +74,15 @@ def start_task(command: str, live: bool, extra: list[str] | None = None):
     cmd = [sys.executable, "-m", "freefall", "run", "--text", command, "--quiet", *(extra or [])]
     if live:
         cmd += ["--live", "--yes-live"]
-    return subprocess.Popen(cmd)
+    import os
+    import uuid
+
+    from ..safety.voiceconfirm import ID_ENV
+
+    confirm_id = uuid.uuid4().hex
+    task = subprocess.Popen(cmd, env={**os.environ, ID_ENV: confirm_id})
+    task.confirm_id = confirm_id  # how the icon finds this task's yes/no question
+    return task
 
 
 async def listen(wake: WakeWords, stt, chunks, seconds: float | None = None, say: Callable = print,

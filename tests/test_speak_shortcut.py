@@ -3,6 +3,10 @@ import asyncio
 import json
 from pathlib import Path
 
+import sys
+
+import pytest
+
 from freefall import orb, shortcut
 from freefall.speak import Speaker, tidy
 from test_brain import make
@@ -72,6 +76,16 @@ def test_shortcut_goes_on_desktop_and_start_menu_and_can_be_removed(tmp_path):
     assert shortcut.install(remove=True, shell=shell) == []
 
 
+def test_start_with_windows_is_opt_in_and_goes_away_again(tmp_path):
+    shell = Shell(tmp_path)
+    assert len(shortcut.install(shell=shell)) == 2
+    paths = shortcut.install(shell=shell, startup=True)
+    assert len(paths) == 3 and all(p.exists() for p in paths)
+    assert len(shortcut.install(shell=shell)) == 2 and not paths[-1].exists()   # asked again without it: gone
+    shortcut.install(shell=shell, startup=True)
+    assert len(shortcut.install(remove=True, shell=shell)) == 3
+
+
 def test_the_icon_shows_the_answer_when_a_task_ends(tmp_path):
     c, views, tasks, started = setup("Chotu, what is the total")
     result = tmp_path / "r.json"
@@ -98,3 +112,25 @@ def test_a_failed_task_says_so_plainly(tmp_path):
     task = type("T", (), {"result_file": f})()
     assert c.outcome(task) == "That did not work."
     assert c.outcome(type("T", (), {})()) == "Done."
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="real Windows shortcut and voice")
+def test_a_real_shortcut_can_be_made_and_read_back(tmp_path):
+    shell = shortcut.real_shell()
+    path = tmp_path / "Ctrl+Alt+Speak.lnk"
+    program, folder = shortcut.target()
+    shortcut.make_link(shell, path, program, shortcut.arguments(True), folder, "test")
+    assert path.exists() and path.stat().st_size > 100
+    back = shortcut.read_link(shell, path)
+    assert back["target"].lower() == program.lower() and back["arguments"] == "-m freefall orb --live"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="real Windows shortcut and voice")
+def test_windows_own_voice_is_found():
+    from freefall.speak import Speaker
+
+    s = Speaker()
+    assert s.works
+    s.voice.Volume = 0
+    s.say("ready")
+    s.finish(5)

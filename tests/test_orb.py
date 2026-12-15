@@ -252,3 +252,52 @@ def test_a_tap_while_it_asks_means_no(tmp_path):
 
     asyncio.run(go())
     assert (tmp_path / "77.answer").read_text() == "no"
+
+
+def test_a_click_on_the_shortcut_never_fails_silently():
+    from types import SimpleNamespace
+
+    said, fetched = [], []
+    none = SimpleNamespace(words={}, model="base")
+    assert "wake word" in orb.get_ready(none, lambda m: True, fetched.append, said.append)
+    some = SimpleNamespace(words={"chotu": []}, model="base")
+    assert orb.get_ready(some, lambda m: True, fetched.append, said.append) == "" and not fetched
+    assert orb.get_ready(some, lambda m: False, fetched.append, said.append) == ""
+    assert fetched == ["base"] and "one time" in said[0]
+
+    def broken(_):
+        raise OSError("no internet")
+
+    assert "no internet" in orb.get_ready(some, lambda m: False, broken, said.append)
+
+
+def test_the_yes_or_no_question_is_found_by_a_name_not_a_process_number(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from freefall.audio import wake_cli
+    from freefall.safety import voiceconfirm as vc
+
+    seen = {}
+
+    def fake_popen(cmd, env=None):
+        seen["env"] = env
+        return SimpleNamespace(pid=1)
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    task = wake_cli.start_task("open notepad", live=False)
+    assert task.confirm_id and seen["env"][vc.ID_ENV] == task.confirm_id
+    assert orb.confirm_id(task) == task.confirm_id and orb.confirm_id(SimpleNamespace(pid=9)) == 9
+
+    monkeypatch.setenv(vc.ID_ENV, task.confirm_id)  # now we are "the task"
+
+    async def go():
+        cmd, verdict = SimpleNamespace(raw='press "enter"'), SimpleNamespace(reason="sends a message")
+        ask = asyncio.create_task(vc.file_confirm(cmd, verdict, timeout=1.0, folder=tmp_path, poll_s=0.02))
+        await asyncio.sleep(0.1)
+        assert vc.pending(1, tmp_path) is None            # the starter's process number finds nothing
+        assert vc.pending(task.confirm_id, tmp_path)
+        vc.answer(task.confirm_id, True, tmp_path)
+        return await ask
+
+    assert asyncio.run(go()) is True
