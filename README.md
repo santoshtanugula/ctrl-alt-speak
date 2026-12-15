@@ -84,6 +84,12 @@ A small dot that stays on top and shows what the assistant is doing. It never ta
 ```
 
 Tap with mouse or pen to sleep or wake it, drag to move it, right-click to close it.
+Before a risky step it turns purple and waits for your "yes" or "no".
+
+## Circle it and say it
+
+Double-tap the icon (or say "chotu, look here"), circle something with your pen or mouse, then say
+what you want: "chotu, what is this?", "chotu, reply to this one". No screenshot to take or paste.
 
 ## Never-look list
 
