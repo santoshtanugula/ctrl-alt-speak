@@ -753,7 +753,9 @@ def cmd_selftest(args) -> int:
             if input("Type 'live' to continue: ").strip() != "live":
                 print("aborted")
                 return 2
-        act = lambda command: st.act_in_pad(command, args.model, folder)  # noqa: E731
+        record = Path(args.record) if args.record else None
+        act = lambda command: st.act_in_pad(  # noqa: E731
+            command, args.model, folder, record=record, caption=f'Said: "{st.sentence(word)}"')
     print(f'Self test with the wake word "{word}" (no microphone, no sound):')
     stages = st.run_selftest(word, lambda wav: stt.transcribe_now(*read_wav(wav)), wake.match, act=act, folder=folder)
     print(st.summary(stages, args.live))
@@ -933,6 +935,7 @@ def build_parser() -> argparse.ArgumentParser:
     stp.add_argument("--yes-live", action="store_true", help="skip the typed confirmation for --live")
     stp.add_argument("--word", help="which of your wake words to test (default: the first)")
     stp.add_argument("--model", help="model for the --live step (default: your configured one)")
+    stp.add_argument("--record", help="with --live: save a GIF of the test window alone (e.g. selftest.gif)")
     stp.set_defaults(func=cmd_selftest)
     sc2 = sub.add_parser("shortcut", help="put a Ctrl+Alt+Speak shortcut on the Desktop and in the Start menu")
     sc2.add_argument("--live", action="store_true", help="the shortcut's icon really acts (default: practice mode)")
