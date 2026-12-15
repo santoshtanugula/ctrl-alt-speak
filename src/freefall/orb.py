@@ -334,6 +334,7 @@ class Icon:
         root.deiconify()
         self._layout()
         never_take_focus(root, had_keyboard)
+        self._guard_start(had_keyboard, time.monotonic() + 3.0)
         root.after(80, self._pump)
 
     def _layout(self, settle: bool = True) -> None:
@@ -379,11 +380,43 @@ class Icon:
         self.canvas.itemconfigure(self.mark, text=SYMBOLS.get(view.state, "?"))
         if view.caption:
             self.caption.configure(text=view.caption[:110], wraplength=360, justify="left")
+            if not self.caption.winfo_ismapped():
+                self._make_room(view.caption[:110])
             self.caption.pack(side="left", padx=(0, 8))
             self._caption_until = time.monotonic() + (3600 if view.state in (HEARD, WORKING, ASKING) else 3.0)
         else:
             self.caption.pack_forget()
         self._layout()
+
+    def _make_room(self, text: str) -> None:
+        """Widen to the LEFT before the caption appears. Without this the window
+        grew to the right for one frame (seen on a real PC, partly off the screen)."""
+        try:
+            from tkinter import font as tkfont
+
+            wide = min(tkfont.Font(font=self.caption["font"]).measure(text), 360) + 20 + 8 + SIZE
+            h = max(self.root.winfo_height(), SIZE)
+            self.root.geometry(f"{wide}x{h}+{self.right - wide}+{self.bottom - h}")
+        except Exception:
+            pass  # the exact layout that follows still puts it right
+
+    def _guard_start(self, give_back, until: float) -> None:
+        """For the first moments, hand the keyboard straight back if Windows makes the
+        new icon the active window (a real PC showed a 50 ms blip at start-up)."""
+        import sys
+
+        if sys.platform != "win32" or not give_back or time.monotonic() > until:
+            return
+        import ctypes
+
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = ctypes.c_void_p
+        u.GetParent.restype = ctypes.c_void_p
+        u.SetForegroundWindow.argtypes = (ctypes.c_void_p,)
+        mine = {u.GetParent(self.root.winfo_id()), self.root.winfo_id()}
+        if u.GetForegroundWindow() in mine:
+            u.SetForegroundWindow(give_back)
+        self.root.after(10, lambda: self._guard_start(give_back, until))
 
     def _pump(self) -> None:
         try:
