@@ -221,3 +221,19 @@ def test_openrouter_error_keeps_upstream_reason():
                        "user_id": "user_made_up"}).encode()
     text = _safe_error_text(body)
     assert "Image too large" in text and "Google" in text and "user_made_up" not in text
+
+
+def test_gate_knows_windows_shortcuts():
+    from freefall.commands import parse_line
+    from freefall.safety.gate import SafetyGate
+
+    gate = SafetyGate()
+    cmd = lambda line: parse_line(line, width=1000, height=500)
+    # Harmless Windows shortcuts skip the (slow) model risk check...
+    for line in ("press windows", "press windows+r", "press ctrl+n", "press alt+tab", "press ctrl+l"):
+        assert gate.rule_check(cmd(line)) is None and not gate.needs_risk_check(cmd(line)), line
+    # ...the ones that can lose work or send something never do.
+    for line in ("press alt+f4", "press shift+delete", "press windows+l", "press ctrl+v"):
+        assert gate.rule_check(cmd(line)).action == "confirm", line
+    for line in ("press enter", "press ctrl+w", "press ctrl+s", 'type "hi"', "click 10 10"):
+        assert gate.needs_risk_check(cmd(line)), line
