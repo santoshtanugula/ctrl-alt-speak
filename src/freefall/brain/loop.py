@@ -137,6 +137,7 @@ class Brain:
         self.user_idle = user_idle
         self.confirmed: list[str] = []
         self.feedback: list[str] = []
+        self._said: set[str] = set()  # say lines already spoken this task
         self.transcript: list[str] = []
         self.hints: list[str] = []
         self.timings: list[ActionTiming] = []
@@ -248,7 +249,13 @@ class Brain:
         elif cmd.verb == "task":
             self._task_cmd(cmd)
         elif cmd.verb == "say":
-            self.print(f'say: "{cmd.args["text"]}"')
+            said = " ".join(cmd.args["text"].lower().split())
+            if said in self._said:
+                # Seen on a real Windows run: the same "I'll open Notepad" each turn.
+                self.feedback.append("You already said that. Do not repeat say lines; continue the task.")
+            else:
+                self._said.add(said)
+                self.print(f'say: "{cmd.args["text"]}"')
         elif cmd.verb == "inspect":
             self._inspect(cmd, frame)
         elif cmd.verb == "done":
@@ -642,6 +649,7 @@ class Brain:
     # -------------------------------------------------------------------- run
     async def run(self, task: str) -> RunResult:
         self.task = task
+        self._said = set()
         start = self.clock.now()
         if self.tasks.active() is None:
             self.tasks.add(task, activate=True)
