@@ -127,3 +127,20 @@ def test_ring_wait_for_change():
         assert f is not None and f.t == 2.0 and f.seq == 2
 
     run(go())
+
+
+def test_text_the_user_dictated_is_typed_without_asking_a_model():
+    d = FakeDecider({"risk": 4})   # a model that would say "risky" to everything
+    gate = SafetyGate(d, threshold=0.6, levels=5)
+    ctx = "Task: Type exactly this into the test pad, then stop: amber-1234\nRecent: "
+    v = run(gate.check(parse_line('type "amber-1234"'), context=ctx))
+    assert v.action == "allow" and v.reason == "text the user asked for" and d.calls == []
+    # Anything the user did not say is still judged, and so is every click.
+    assert run(gate.assess(parse_line('type "something else entirely"'), context=ctx)).action == "confirm"
+    assert run(gate.assess(parse_line("click 10 10"), context=ctx)).action == "confirm"
+    # Dangerous shell text is refused even when the user dictated it.
+    bad = 'Task: type sudo rm -rf / now\nRecent: '
+    assert run(gate.check(parse_line('type "sudo rm -rf /"'), context=bad)).action == "deny"
+    # Too short to mean anything, or not in the request at all.
+    assert not SafetyGate.user_dictated(parse_line('type "ab"'), "Task: ab")
+    assert not SafetyGate.user_dictated(parse_line('type "hello"'), "Recent: hello")
