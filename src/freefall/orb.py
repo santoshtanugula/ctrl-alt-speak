@@ -11,6 +11,8 @@ assistant is doing, and the one place to tap to pause or stop it.
   purple  asking before a risky step: say "yes" or "no" (a tap means no)
 
 Tap (mouse or pen): asleep <-> listening; while working, stop. Drag to move.
+Double-tap (or say "chotu, look here"): circle something on screen, then say
+what to do with it.
 The dot never takes the keyboard, so your typing keeps going where it was.
 """
 from __future__ import annotations
@@ -31,6 +33,7 @@ ASLEEP, LISTENING, HEARD, WORKING, ASKING = "asleep", "listening", "heard", "wor
 COLOURS = {ASLEEP: "#7b8494", LISTENING: "#2f6fed", HEARD: "#17a34a", WORKING: "#f08c00", ASKING: "#9333ea"}
 SYMBOLS = {ASLEEP: "z", LISTENING: "●", HEARD: "✓", WORKING: "▶"}
 SIZE = 56
+MARK_WORDS = {"mark", "look here", "point", "circle", "let me show you", "show you"}  # opens the circle screen
 HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
 
 
@@ -46,9 +49,11 @@ class Controller:
 
     def __init__(self, wake: WakeWords, stt, mic: Callable, runner: Callable[[str], object],
                  show: Callable[[View], None], heard_show_s: float = HEARD_SHOW_S, poll_s: float = 0.2,
-                 confirm_dir: Path | None = None):
+                 confirm_dir: Path | None = None, marker: Callable[[], object] | None = None,
+                 take_mark: Callable[[], tuple | None] | None = None):
         self.wake, self.stt, self.mic, self.runner, self.show = wake, stt, mic, runner, show
         self.heard_show_s, self.poll_s, self.confirm_dir = heard_show_s, poll_s, confirm_dir
+        self.marker, self.take_mark = marker, take_mark
         self.state = ASLEEP
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
@@ -63,6 +68,19 @@ class Controller:
     def tap(self) -> None:
         if self._loop is not None:
             self._loop.call_soon_threadsafe(self._tap)
+
+    def double_tap(self) -> None:
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(self.start_mark)
+
+    def start_mark(self) -> None:
+        """Let the user circle something; the next spoken task is about it."""
+        if self.marker is None or self.state in (WORKING, ASKING):
+            return
+        self.marker()
+        if self._listening is None or self._listening.done():
+            self.wake_up()
+        self._set(LISTENING, "Circle it, then say what to do")
 
     def _tap(self) -> None:
         if self.state == ASKING:
@@ -148,11 +166,15 @@ class Controller:
         if says_stop(hit.command):
             self._set(LISTENING)
             return
+        if self.marker is not None and hit.command.casefold().strip(" .!") in MARK_WORDS:
+            self.start_mark()
+            return
         self._set(HEARD, f"“{hit.command}”")
         await asyncio.sleep(self.heard_show_s)
         if self.state != HEARD:               # tapped asleep meanwhile
             return
-        self.task = self.runner(hit.command)
+        mark = self.take_mark() if self.take_mark else None
+        self.task = self.runner(hit.command, mark) if mark else self.runner(hit.command)
         self._set(WORKING, 'Working… say "stop"')
         asyncio.get_running_loop().create_task(self._watch(self.task))
 
@@ -251,11 +273,13 @@ class Icon:
     TITLE = "Ctrl+Alt+Speak icon"
     CLEAR = "#010203"  # this exact colour is see-through, which makes the window round
 
-    def __init__(self, on_tap: Callable[[], None], on_close: Callable[[], None] | None = None):
+    def __init__(self, on_tap: Callable[[], None], on_close: Callable[[], None] | None = None,
+                 on_double: Callable[[], None] | None = None):
         import tkinter as tk
 
         self.tk = tk
-        self.on_tap, self.on_close = on_tap, on_close
+        self.on_tap, self.on_close, self.on_double = on_tap, on_close, on_double
+        self._tap_timer = None
         self.views: queue.Queue[View] = queue.Queue()
         had_keyboard = window_in_front()
         self.root = root = tk.Tk()
@@ -309,8 +333,18 @@ class Icon:
         drag, self._drag = self._drag, None
         if drag and drag[2]:
             save_place(self.right - SIZE, self.bottom - SIZE)
-        elif drag:
+        elif drag and self.on_double is None:
             self.on_tap()
+        elif drag and self._tap_timer is not None:      # second tap in time: a double-tap
+            self.root.after_cancel(self._tap_timer)
+            self._tap_timer = None
+            self.on_double()
+        elif drag:
+            self._tap_timer = self.root.after(320, self._single_tap)
+
+    def _single_tap(self) -> None:
+        self._tap_timer = None
+        self.on_tap()
 
     def draw(self, view: View) -> None:
         self.canvas.itemconfigure(self.dot, fill=COLOURS.get(view.state, COLOURS[ASLEEP]))
@@ -372,10 +406,26 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
     stt = LocalWhisperSTT(wake.model, wake.language)
     stt.hint = wake.hint()
     box: dict = {}
-    icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit())
-    control = box["c"] = Controller(wake, stt, lambda: mic_chunks(device=mic_device),
-                                    lambda command: start_task(command, live=live, extra=["--confirm-by", "voice"]),
-                                    icon.views.put)
+    import subprocess
+    import sys
+
+    from . import mark
+
+    def runner(command, marked=None):
+        extra = ["--confirm-by", "voice"]
+        if marked:
+            extra += ["--mark", ",".join(str(v) for v in marked)]
+        return start_task(command, live=live, extra=extra)
+
+    def marker():
+        exe = Path(sys.executable)
+        pyw = exe.with_name("pythonw.exe")
+        return subprocess.Popen([str(pyw if pyw.exists() else exe), "-m", "freefall", "mark"])
+
+    icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
+                on_double=lambda: box["c"].double_tap())
+    control = box["c"] = Controller(wake, stt, lambda: mic_chunks(device=mic_device), runner, icon.views.put,
+                                    marker=marker, take_mark=mark.take)
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))

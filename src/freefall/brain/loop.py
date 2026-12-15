@@ -156,6 +156,7 @@ class Brain:
         self.foreground = foreground_window
         self.focus_window = focus_window
         self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
+        self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
@@ -578,6 +579,18 @@ class Brain:
             if t.app_response_t is not None and t.feedback_t is None and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq:
                 t.feedback_t = request_t
         cursor_px = self._cursor_px(frame)
+        hints = list(self.hints)
+        if self.marked and frame.display is not None:
+            from ..commands import NORM1000
+            from ..mark import describe
+
+            d = frame.display
+            box = (max(self.marked[0], d.x), max(self.marked[1], d.y),      # the part that is on this screen
+                   min(self.marked[2], d.x + d.width_pt - 1), min(self.marked[3], d.y + d.height_pt - 1))
+            line = describe(box, Mapping.for_frame(frame).to_shot, frame.width, frame.height,
+                            grid=self.space == NORM1000) if box[2] > box[0] and box[3] > box[1] else None
+            if line:
+                hints.append(line)
         self._skip_rest = None
         self._look_first = False
         a = self.tasks.active()
@@ -593,7 +606,7 @@ class Brain:
             notes=self.tasks.notes(a.id if a else None),
             transcript=self.transcript,
             cursor_px=cursor_px,
-            hints=self.hints,
+            hints=hints,
             dry_run=self.cfg.dry_run,
             space=self.space,
             focused=self._focused(),

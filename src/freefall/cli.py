@@ -395,8 +395,16 @@ async def _run_async(args, cfg: Config) -> int:
     tele.event("session", version=__version__, live=live, provider=provider.name, decider=decider_spec,
                config={k: v for k, v in cfg.public_dict().items() if k not in {"key_envs", "base_urls"}})
 
+    from .mark import parse as parse_mark
+
+    marked = parse_mark(getattr(args, "mark", None))
     try:
         display = pick_display(cfg.display)
+        if marked and not cfg.display:
+            from .capture.displays import display_at
+
+            # Look at the screen the circle is on, not the one the front window is on.
+            display = display_at((marked[0] + marked[2]) / 2, (marked[1] + marked[3]) / 2) or display
         backend = make_backend(args.capture_backend, cfg.exclude_bundle_ids)
     except Exception as exc:
         out(f"capture unavailable: {exc}")
@@ -435,6 +443,7 @@ async def _run_async(args, cfg: Config) -> int:
 
     if sys.platform == "win32":
         brain.never_look = list(cfg.exclude_bundle_ids)
+    brain.marked = marked
     monitor = None
     if not args.no_tap:
         from .act.interrupt import UserInputMonitor
@@ -632,6 +641,12 @@ def cmd_testpad(args) -> int:
     return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE, args.text or "")
 
 
+def cmd_mark(args) -> int:
+    from .mark import run_overlay
+
+    return run_overlay(args.seconds)
+
+
 def cmd_orb(args) -> int:
     from . import orb
 
@@ -769,6 +784,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--dry-run", action="store_true", default=True, help="print commands, inject nothing (default)")
     mode.add_argument("--live", action="store_true", help="inject real input with CGEvent")
     r.add_argument("--yes-live", action="store_true", help="skip the interactive live-mode confirmation")
+    r.add_argument("--mark", metavar="L,T,R,B", help="area of the screen the user circled, in screen pixels")
     r.add_argument("--confirm-by", choices=["terminal", "voice"], default="terminal",
                    help="who is asked before a risky step: this terminal, or the floating icon by voice")
     r.add_argument("--max-turns", type=int)
@@ -834,6 +850,9 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--decider")
     sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
     sc.set_defaults(func=cmd_scorecard)
+    mk = sub.add_parser("mark", help="circle or tap something on screen; your next spoken task is about it")
+    mk.add_argument("--seconds", type=float, default=20.0, help="give up after this long")
+    mk.set_defaults(func=cmd_mark)
     ob = sub.add_parser("orb", help="the floating icon: shows listening / heard / working, tap to pause or stop")
     ob.add_argument("--live", action="store_true", help="really do spoken commands (default: practice mode)")
     ob.add_argument("--asleep", action="store_true", help="start with the microphone closed")
