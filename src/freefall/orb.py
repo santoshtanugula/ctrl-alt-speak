@@ -313,6 +313,11 @@ class Icon:
             root.attributes("-transparentcolor", self.CLEAR)
         except tk.TclError:
             pass
+        # Tk makes the first window a program creates the active one, even while it is
+        # still hidden (a real PC showed the keyboard leaving the user's app for ~80 ms).
+        # So create it now, mark it never-active and hand the keyboard back at once,
+        # before any drawing work is done.
+        never_take_focus(root, had_keyboard)
         self.caption = tk.Label(root, text="", bg="#11151c", fg="white", font=("Segoe UI", 10), padx=10, pady=6)
         self.canvas = tk.Canvas(root, width=SIZE, height=SIZE, bg=self.CLEAR, highlightthickness=0)
         self.canvas.pack(side="right")
