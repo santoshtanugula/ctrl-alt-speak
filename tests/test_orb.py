@@ -1,0 +1,254 @@
+"""The floating icon's brain (no window needed) and, on Windows, the real window."""
+import asyncio
+import sys
+
+import pytest
+
+from freefall import orb
+from freefall.audio.wake import WakeWords
+from test_wake import FakeTask, Script, mic
+
+
+def setup(*lines, phrases=None):
+    wake = WakeWords()
+    wake.add("chotu")
+    views, tasks, started = [], [], []
+
+    def runner(command):
+        started.append(command)
+        tasks.append(FakeTask())
+        return tasks[-1]
+
+    c = orb.Controller(wake, Script(*lines), lambda: mic(*range(phrases or len(lines))), runner, views.append,
+                       heard_show_s=0.01, poll_s=0.01)
+    return c, views, tasks, started
+
+
+async def drive(c, seconds=0.3, start=True, during=None):
+    run = asyncio.create_task(c.run(start))
+    await asyncio.sleep(0.05)
+    if during:
+        await during()
+    for _ in range(300):
+        await asyncio.sleep(0.01)
+        if c._listening is not None and c._listening.done():
+            break
+    await asyncio.sleep(seconds)
+    c.quit()
+    await run
+
+
+def states(views):
+    return [v.state for v in views]
+
+
+def test_wake_word_and_command_go_listening_heard_working_then_back():
+    c, views, tasks, started = setup("Chotu, open notepad")
+
+    async def go():
+        async def finish():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if tasks:
+                    tasks[0].ended = True
+                    return
+        await drive(c, during=finish)
+
+    asyncio.run(go())
+    assert started == ["open notepad"]
+    s = states(views)
+    assert s[:3] == [orb.LISTENING, orb.HEARD, orb.WORKING] and orb.LISTENING in s[3:]
+    assert any("open notepad" in v.caption for v in views if v.state == orb.HEARD)
+    assert any(v.caption == "Done." for v in views)
+
+
+def test_spoken_stop_ends_the_task_and_other_talk_does_not_start_one():
+    c, views, tasks, started = setup("Chotu, open notepad", "what a nice day", "stop")
+    asyncio.run(drive(c))
+    assert started == ["open notepad"] and tasks[0].ended
+    assert any(v.caption == "Stopped." for v in views)
+
+
+def test_tap_while_working_stops_and_tap_again_sleeps_and_wakes():
+    c, views, tasks, started = setup("Chotu, open notepad")
+
+    async def go():
+        async def taps():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if c.state == orb.WORKING:
+                    break
+            c._tap()                                    # working -> stopped
+            assert tasks[0].ended and c.state != orb.WORKING
+            c.sleep()
+            assert c.state == orb.ASLEEP and c._listening is None   # microphone closed
+            c._tap()
+            assert c._listening is not None             # awake again
+        await drive(c, during=taps)
+
+    asyncio.run(go())
+    assert started == ["open notepad"]
+
+
+def test_wake_word_alone_asks_then_takes_the_next_phrase():
+    c, views, tasks, started = setup("Chotu", "scroll down")
+    asyncio.run(drive(c))
+    assert started == ["scroll down"] and any(v.caption == "Yes?" for v in views)
+
+
+def test_starts_asleep_when_asked_and_a_broken_microphone_is_shown():
+    c, views, _, _ = setup()
+    asyncio.run(drive(c, seconds=0.05, start=False))
+    assert set(states(views)) == {orb.ASLEEP}
+
+    def broken():
+        raise RuntimeError("no microphone")
+
+    wake = WakeWords()
+    wake.add("chotu")
+    views = []
+    c = orb.Controller(wake, Script(), broken, lambda command: None, views.append)
+    asyncio.run(drive(c, seconds=0.05))
+    assert views[-1].state == orb.ASLEEP and any("Mic problem" in v.caption for v in views)
+
+
+def test_place_is_remembered(tmp_path):
+    assert orb.load_place(tmp_path / "orb.json") is None
+    orb.save_place(120, 340, tmp_path / "orb.json")
+    assert orb.load_place(tmp_path / "orb.json") == (120, 340)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="real windows")
+def test_real_icon_stays_on_top_and_never_takes_the_keyboard(tmp_path):
+    import ctypes
+    import subprocess
+    import time
+    from pathlib import Path
+
+    pytest.importorskip("tkinter")
+    from freefall import winplatform as wp
+
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    exe = str(pyw if pyw.exists() else sys.executable)
+    pad = subprocess.Popen([exe, "-m", "freefall", "testpad", "--seconds", "40", "--focus", "--out", str(tmp_path / "p.txt")])
+    icon = None
+    try:
+        until = time.time() + 20
+        while time.time() < until and (wp.foreground_window() or ("", ""))[0] != "Ctrl+Alt+Speak test pad":
+            time.sleep(0.2)
+            wp.focus_window("Ctrl+Alt+Speak test pad")
+        assert (wp.foreground_window() or ("", ""))[0] == "Ctrl+Alt+Speak test pad"
+        icon = subprocess.Popen([exe, "-m", "freefall", "orb", "--demo", "--seconds", "8"])
+        u = ctypes.windll.user32
+        u.FindWindowW.restype = ctypes.c_void_p
+        u.GetWindowLongW.argtypes = (ctypes.c_void_p, ctypes.c_int)
+        hwnd = None
+        until = time.time() + 15
+        while time.time() < until and not hwnd:
+            hwnd = u.FindWindowW(None, orb.Icon.TITLE)
+            time.sleep(0.2)
+        assert hwnd, "the icon window never appeared"
+        time.sleep(1.5)                                   # let it draw a few states
+        ex = u.GetWindowLongW(hwnd, -20)
+        assert ex & 0x8, "not always on top"              # WS_EX_TOPMOST
+        assert ex & 0x08000000, "could take the keyboard"  # WS_EX_NOACTIVATE
+        assert (wp.foreground_window() or ("", ""))[0] == "Ctrl+Alt+Speak test pad"   # the pad kept the keyboard
+        assert orb.Icon.TITLE not in wp.window_titles(50)  # not offered to the model as a window to switch to
+        assert icon.wait(20) == 0
+    finally:
+        pad.kill()
+        if icon and icon.poll() is None:
+            icon.kill()
+
+
+# ------------------------------------------------------------ voice confirm
+from freefall.safety import voiceconfirm as vc  # noqa: E402
+
+
+def test_yes_and_no_are_heard_in_plain_words_and_no_wins():
+    assert vc.said("Yes.") is True and vc.said("okay do it") is True and vc.said("haan") is True
+    assert vc.said("No!") is False and vc.said("don't") is False and vc.said("yes no wait") is False
+    assert vc.said("what a nice day") is None and vc.said("") is None
+    assert vc.said("yes I think the weather is nice today is it not") is None   # a sentence is not an answer
+
+
+def test_the_task_side_waits_for_an_answer_and_no_answer_means_no(tmp_path):
+    import os
+    from types import SimpleNamespace
+
+    cmd, verdict = SimpleNamespace(raw="press control+shift+delete"), SimpleNamespace(reason="irreversible key combo")
+
+    async def go(reply):
+        ask = asyncio.create_task(vc.file_confirm(cmd, verdict, timeout=0.6, folder=tmp_path, poll_s=0.02))
+        await asyncio.sleep(0.1)
+        question = vc.pending(os.getpid(), tmp_path)
+        if reply is not None:
+            vc.answer(os.getpid(), reply, tmp_path)
+        return question, await ask
+
+    q, ok = asyncio.run(go(True))
+    assert ok is True and "control+shift+delete" in q and "irreversible" in q
+    assert asyncio.run(go(False))[1] is False
+    assert asyncio.run(go(None))[1] is False                      # silence is never a yes
+    assert list(tmp_path.iterdir()) == []                         # nothing left behind
+    assert vc.pending(None, tmp_path) is None
+
+
+def _asking(tmp_path, *spoken):
+    c, views, tasks, started = setup("Chotu, clear my history")
+    c.confirm_dir = tmp_path
+
+    async def go():
+        async def ask_then_answer():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if tasks:
+                    break
+            tasks[0].pid = 4242
+            (tmp_path / "4242.ask").write_text('{"question": "press control+shift+delete  (irreversible key combo)"}')
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if c.state == orb.ASKING:
+                    break
+            for text in spoken:
+                await c.heard(text)
+        await drive(c, seconds=0.1, during=ask_then_answer)
+
+    asyncio.run(go())
+    return views, tmp_path / "4242.answer"
+
+
+def test_icon_asks_before_a_risky_step_and_a_spoken_yes_lets_it_run(tmp_path):
+    views, reply = _asking(tmp_path, "what is that", "yes")
+    assert orb.ASKING in states(views)
+    assert any("control+shift+delete" in v.caption and 'Say "yes" or "no"' in v.caption for v in views)
+    assert reply.read_text() == "yes"
+
+
+def test_a_spoken_no_skips_the_step(tmp_path):
+    views, reply = _asking(tmp_path, "no")
+    assert reply.read_text() == "no" and any("Skipped" in v.caption for v in views)
+
+
+def test_a_tap_while_it_asks_means_no(tmp_path):
+    c, views, tasks, started = setup("Chotu, clear my history")
+    c.confirm_dir = tmp_path
+
+    async def go():
+        async def ask_then_tap():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if tasks:
+                    break
+            tasks[0].pid = 77
+            (tmp_path / "77.ask").write_text('{"question": "delete it"}')
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if c.state == orb.ASKING:
+                    break
+            c._tap()
+            assert not tasks[0].ended and c.state == orb.WORKING   # the task goes on, minus that step
+        await drive(c, seconds=0.1, during=ask_then_tap)
+
+    asyncio.run(go())
+    assert (tmp_path / "77.answer").read_text() == "no"

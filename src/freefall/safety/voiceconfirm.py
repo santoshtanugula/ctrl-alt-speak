@@ -1,0 +1,82 @@
+"""Ask before a risky step, by voice.
+
+A task runs in its own process and has no microphone: the floating icon owns
+it. So the task leaves a small question file, the icon shows and hears the
+answer ("yes" / "no"), and writes it back. No answer in time means no.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+from pathlib import Path
+
+YES = {"yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "haan", "ha", "avunu", "sare", "send"}
+NO = {"no", "nope", "nah", "dont", "cancel", "stop", "wait", "nahi", "nahin", "vaddu", "ruko"}
+YES_PHRASES = ("do it", "go ahead", "yes send", "send it", "go on")
+TIMEOUT_S = 30.0
+
+
+def ask_dir() -> Path:
+    return Path.home() / ".freefall" / "confirm"
+
+
+def plain(raw: str, reason: str) -> str:
+    """One short line a person can judge by ear or at a glance."""
+    reason = reason.split(" (")[0]
+    return f"{raw[:70]}  ({reason[:60]})" if reason else raw[:70]
+
+
+def said(text: str) -> bool | None:
+    """True = yes, False = no, None = neither (keep waiting). No wins over yes."""
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in text.casefold().replace("'", ""))
+    words = cleaned.split()
+    if not words or len(words) > 6:
+        return None
+    if any(w in NO for w in words):
+        return False
+    if any(w in YES for w in words) or any(p in " ".join(words) for p in YES_PHRASES):
+        return True
+    return None
+
+
+async def file_confirm(cmd, verdict, timeout: float = TIMEOUT_S, folder: Path | None = None, poll_s: float = 0.1) -> bool:
+    """The task's side: leave the question, wait for the answer."""
+    folder = folder or ask_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    ask = folder / f"{os.getpid()}.ask"
+    reply = folder / f"{os.getpid()}.answer"
+    reply.unlink(missing_ok=True)
+    ask.write_text(json.dumps({"pid": os.getpid(), "question": plain(cmd.raw, verdict.reason), "t": time.time()}),
+                   encoding="utf-8")
+    try:
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            if reply.exists():
+                return reply.read_text(encoding="utf-8").strip() == "yes"
+            await asyncio.sleep(poll_s)
+        return False
+    finally:
+        ask.unlink(missing_ok=True)
+        reply.unlink(missing_ok=True)
+
+
+def pending(pid: int | None, folder: Path | None = None) -> str | None:
+    """The icon's side: is this task waiting for an answer? Returns its question."""
+    if pid is None:
+        return None
+    folder = folder or ask_dir()
+    ask = folder / f"{pid}.ask"
+    try:
+        if (folder / f"{pid}.answer").exists():
+            return None
+        return str(json.loads(ask.read_text(encoding="utf-8")).get("question") or "this step")
+    except (OSError, ValueError):
+        return None
+
+
+def answer(pid: int, yes: bool, folder: Path | None = None) -> None:
+    folder = folder or ask_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{pid}.answer").write_text("yes" if yes else "no", encoding="utf-8")

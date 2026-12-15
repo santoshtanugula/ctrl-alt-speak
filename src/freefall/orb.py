@@ -1,0 +1,391 @@
+"""The floating icon: a small dot on top of everything that shows what the
+assistant is doing, and the one place to tap to pause or stop it.
+
+    python -m freefall orb            (practice mode: plans, clicks nothing)
+    python -m freefall orb --live     (really does what you say)
+
+  grey    asleep: the microphone is closed
+  blue    listening for your wake word (speech stays on this PC)
+  green   heard you: shows what it understood
+  orange  working: say "stop" or tap the dot to end it
+  purple  asking before a risky step: say "yes" or "no" (a tap means no)
+
+Tap (mouse or pen): asleep <-> listening; while working, stop. Drag to move.
+The dot never takes the keyboard, so your typing keeps going where it was.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import queue
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from .audio.wake import Hit, WakeWords
+from .audio.wake_cli import COMMAND_WINDOW_S, says_stop, utterances
+
+ASLEEP, LISTENING, HEARD, WORKING, ASKING = "asleep", "listening", "heard", "working", "asking"
+COLOURS = {ASLEEP: "#7b8494", LISTENING: "#2f6fed", HEARD: "#17a34a", WORKING: "#f08c00", ASKING: "#9333ea"}
+SYMBOLS = {ASLEEP: "z", LISTENING: "●", HEARD: "✓", WORKING: "▶"}
+SIZE = 56
+HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
+
+
+@dataclass
+class View:
+    state: str
+    caption: str = ""
+
+
+class Controller:
+    """Microphone -> wake word -> task, with a state the icon can show.
+    No window code here, so it runs the same in tests."""
+
+    def __init__(self, wake: WakeWords, stt, mic: Callable, runner: Callable[[str], object],
+                 show: Callable[[View], None], heard_show_s: float = HEARD_SHOW_S, poll_s: float = 0.2,
+                 confirm_dir: Path | None = None):
+        self.wake, self.stt, self.mic, self.runner, self.show = wake, stt, mic, runner, show
+        self.heard_show_s, self.poll_s, self.confirm_dir = heard_show_s, poll_s, confirm_dir
+        self.state = ASLEEP
+        self.task = None                      # the running task's process
+        self._listening: asyncio.Task | None = None
+        self._waiting: tuple[Hit, float] | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def _set(self, state: str, caption: str = "") -> None:
+        self.state = state
+        self.show(View(state, caption))
+
+    # ---- called from the icon (any thread) ----
+    def tap(self) -> None:
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(self._tap)
+
+    def _tap(self) -> None:
+        if self.state == ASKING:
+            self._answer(False)               # a tap while it asks means no
+        elif self.state == WORKING:
+            self.stop_task("Stopped.")
+        elif self.state == ASLEEP:
+            self.wake_up()
+        else:
+            self.sleep()
+
+    # ---- on the loop ----
+    def wake_up(self) -> None:
+        if self._listening is None or self._listening.done():
+            self._listening = asyncio.get_running_loop().create_task(self._listen())
+
+    def sleep(self) -> None:
+        if self._listening is not None:
+            self._listening.cancel()          # closes the microphone
+            self._listening = None
+        self._waiting = None
+        if self.state not in (WORKING, ASKING):
+            self._set(ASLEEP)
+
+    def _answer(self, yes: bool) -> None:
+        from .safety import voiceconfirm
+
+        pid = getattr(self.task, "pid", None)
+        if pid is not None:
+            voiceconfirm.answer(pid, yes, self.confirm_dir)
+        self._set(WORKING, "OK, doing it\u2026" if yes else "Skipped that step.")
+
+    def stop_task(self, caption: str = "") -> None:
+        if self.task is not None and self.task.poll() is None:
+            self.task.terminate()
+        self.task = None
+        self._set(LISTENING if self._listening else ASLEEP, caption)
+
+    async def _listen(self) -> None:
+        words = ", ".join(self.wake.words) or "no wake word yet"
+        self._set(LISTENING, f'Say "{next(iter(self.wake.words), "...")}"' if self.wake.words else words)
+        chunks = None
+        try:
+            chunks = self.mic()
+            async for pcm, rate in utterances(chunks):
+                await self.heard(await self.stt.transcribe(pcm, rate))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:              # microphone unplugged, model missing, ...
+            self._listening = None
+            self._set(ASLEEP, f"Mic problem: {str(exc)[:80]}")
+        finally:
+            close = getattr(chunks, "aclose", None)
+            if close:
+                try:
+                    await close()
+                except Exception:
+                    pass
+
+    async def heard(self, text: str) -> None:
+        """One spoken phrase, already written down by the speech model."""
+        hit = self.wake.match(text)
+        if self.state == ASKING:
+            from .safety.voiceconfirm import said
+
+            reply = said(hit.command if hit and hit.command else text)
+            if reply is not None:
+                self._answer(reply)
+            return
+        if self.state == WORKING:
+            if says_stop(hit.command if hit else text):
+                self.stop_task("Stopped.")
+            return
+        if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
+            hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
+        self._waiting = None
+        if hit is None:
+            return
+        if not hit.command:
+            self._waiting = (hit, time.monotonic())
+            self._set(HEARD, "Yes?")
+            return
+        if says_stop(hit.command):
+            self._set(LISTENING)
+            return
+        self._set(HEARD, f"“{hit.command}”")
+        await asyncio.sleep(self.heard_show_s)
+        if self.state != HEARD:               # tapped asleep meanwhile
+            return
+        self.task = self.runner(hit.command)
+        self._set(WORKING, 'Working… say "stop"')
+        asyncio.get_running_loop().create_task(self._watch(self.task))
+
+    async def _watch(self, task) -> None:
+        from .safety.voiceconfirm import pending
+
+        while task.poll() is None:
+            await asyncio.sleep(self.poll_s)
+            if self.task is not task:
+                continue
+            question = pending(getattr(task, "pid", None), self.confirm_dir)
+            if question and self.state == WORKING:
+                self._set(ASKING, f'{question}  Say "yes" or "no"')
+            elif not question and self.state == ASKING:
+                self._set(WORKING, "No answer: skipped that step.")
+        if self.task is task:                 # ended by itself, not stopped
+            self.task = None
+            self._set(LISTENING if self._listening else ASLEEP, "Done.")
+
+    async def run(self, start_listening: bool = True) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._quit = asyncio.Event()
+        if start_listening:
+            self.wake_up()
+        else:
+            self._set(ASLEEP)
+        await self._quit.wait()
+        self.sleep()
+        if self.task is not None and self.task.poll() is None:
+            self.task.terminate()
+
+    def quit(self) -> None:
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(self._quit.set)
+
+
+# ------------------------------------------------------------------- window
+def place_path() -> Path:
+    return Path.home() / ".freefall" / "orb.json"
+
+
+def load_place(path: Path | None = None) -> tuple[int, int] | None:
+    try:
+        d = json.loads((path or place_path()).read_text(encoding="utf-8"))
+        return int(d["x"]), int(d["y"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_place(x: int, y: int, path: Path | None = None) -> None:
+    path = path or place_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"x": int(x), "y": int(y)}), encoding="utf-8")
+
+
+def window_in_front():
+    """Handle of the window that has the keyboard now (Windows), else None."""
+    import sys
+
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
+    return ctypes.windll.user32.GetForegroundWindow()
+
+
+def never_take_focus(root, give_back=None) -> None:
+    """Windows: mark the icon as a tool window that cannot become the active
+    window, so a tap on it never moves the keyboard away from the user's app.
+    A new window is made active once when it first appears (a test caught the
+    icon taking the keyboard from a text box), so hand it straight back to
+    `give_back`, the window that had it."""
+    import sys
+
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    u = ctypes.windll.user32
+    u.GetParent.restype = ctypes.c_void_p
+    u.GetWindowLongW.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    u.SetWindowLongW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_long)
+    root.update_idletasks()
+    hwnd = u.GetParent(root.winfo_id()) or root.winfo_id()
+    style = u.GetWindowLongW(hwnd, -20)
+    u.SetWindowLongW(hwnd, -20, style | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    root.update()
+    u.GetForegroundWindow.restype = ctypes.c_void_p
+    u.SetForegroundWindow.argtypes = (ctypes.c_void_p,)
+    if give_back and u.GetForegroundWindow() != give_back:
+        u.SetForegroundWindow(give_back)
+
+
+class Icon:
+    TITLE = "Ctrl+Alt+Speak icon"
+    CLEAR = "#010203"  # this exact colour is see-through, which makes the window round
+
+    def __init__(self, on_tap: Callable[[], None], on_close: Callable[[], None] | None = None):
+        import tkinter as tk
+
+        self.tk = tk
+        self.on_tap, self.on_close = on_tap, on_close
+        self.views: queue.Queue[View] = queue.Queue()
+        had_keyboard = window_in_front()
+        self.root = root = tk.Tk()
+        root.title(self.TITLE)
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.configure(bg=self.CLEAR)
+        try:
+            root.attributes("-transparentcolor", self.CLEAR)
+        except tk.TclError:
+            pass
+        self.caption = tk.Label(root, text="", bg="#11151c", fg="white", font=("Segoe UI", 10), padx=10, pady=6)
+        self.canvas = tk.Canvas(root, width=SIZE, height=SIZE, bg=self.CLEAR, highlightthickness=0)
+        self.canvas.pack(side="right")
+        self.dot = self.canvas.create_oval(3, 3, SIZE - 3, SIZE - 3, fill=COLOURS[ASLEEP], outline="white", width=2)
+        self.mark = self.canvas.create_text(SIZE // 2, SIZE // 2, text=SYMBOLS[ASLEEP], fill="white",
+                                            font=("Segoe UI", 16, "bold"))
+        place = load_place()
+        if place is None:
+            place = (root.winfo_screenwidth() - SIZE - 40, root.winfo_screenheight() - SIZE - 120)
+        self.right, self.bottom = place[0] + SIZE, place[1] + SIZE   # the dot's corner stays put as the caption grows
+        self._drag: tuple[int, int, bool] | None = None
+        self._caption_until = 0.0
+        self.canvas.bind("<ButtonPress-1>", self._press)
+        self.canvas.bind("<B1-Motion>", self._move)
+        self.canvas.bind("<ButtonRelease-1>", self._release)
+        self.canvas.bind("<Button-3>", lambda _e: self.close())
+        self._layout()
+        never_take_focus(root, had_keyboard)
+        root.after(80, self._pump)
+
+    def _layout(self) -> None:
+        self.root.update_idletasks()
+        w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
+        self.root.geometry(f"{w}x{h}+{self.right - w}+{self.bottom - h}")
+
+    def _press(self, e) -> None:
+        self._drag = (e.x_root, e.y_root, False)
+
+    def _move(self, e) -> None:
+        if self._drag is None:
+            return
+        x0, y0, moved = self._drag
+        if moved or abs(e.x_root - x0) + abs(e.y_root - y0) > 6:
+            self.right += e.x_root - x0
+            self.bottom += e.y_root - y0
+            self._drag = (e.x_root, e.y_root, True)
+            self._layout()
+
+    def _release(self, _e) -> None:
+        drag, self._drag = self._drag, None
+        if drag and drag[2]:
+            save_place(self.right - SIZE, self.bottom - SIZE)
+        elif drag:
+            self.on_tap()
+
+    def draw(self, view: View) -> None:
+        self.canvas.itemconfigure(self.dot, fill=COLOURS.get(view.state, COLOURS[ASLEEP]))
+        self.canvas.itemconfigure(self.mark, text=SYMBOLS.get(view.state, "?"))
+        if view.caption:
+            self.caption.configure(text=view.caption[:110], wraplength=360, justify="left")
+            self.caption.pack(side="left", padx=(0, 8))
+            self._caption_until = time.monotonic() + (3600 if view.state in (HEARD, WORKING, ASKING) else 3.0)
+        else:
+            self.caption.pack_forget()
+        self._layout()
+
+    def _pump(self) -> None:
+        try:
+            while True:
+                self.draw(self.views.get_nowait())
+        except queue.Empty:
+            pass
+        if self.caption.winfo_ismapped() and time.monotonic() > self._caption_until:
+            self.caption.pack_forget()
+            self._layout()
+        self.root.attributes("-topmost", True)
+        self.root.after(80, self._pump)
+
+    def close(self) -> None:
+        if self.on_close:
+            self.on_close()
+        self.root.destroy()
+
+    def loop(self) -> None:
+        self.root.mainloop()
+
+
+def demo(seconds: float = 12.0) -> int:
+    """Show the icon cycling through its states, with no microphone: for a look and for tests."""
+    icon = Icon(on_tap=lambda: None)
+    steps = [View(ASLEEP), View(LISTENING, 'Say "chotu"'), View(HEARD, "“open notepad”"),
+             View(WORKING, 'Working… say "stop"'), View(LISTENING, "Done.")]
+    each = max(0.4, seconds / (len(steps) + 1))
+    for i, view in enumerate(steps):
+        icon.root.after(int(i * each * 1000), lambda v=view: icon.views.put(v))
+    icon.root.after(int(seconds * 1000), icon.root.destroy)
+    icon.loop()
+    return 0
+
+
+def run(live: bool = False, mic_device=None, start_listening: bool = True) -> int:
+    from .audio.localwhisper import LocalWhisperSTT, have_model
+    from .audio.sources import mic_chunks
+    from .audio.wake_cli import start_task
+
+    wake = WakeWords.load()
+    if not wake.words:
+        print("No wake word yet. Add one first: python -m freefall wake add chotu")
+        return 2
+    if not have_model(wake.model):
+        print("The speech model is not downloaded yet. Run: python -m freefall wake setup")
+        return 2
+    stt = LocalWhisperSTT(wake.model, wake.language)
+    stt.hint = wake.hint()
+    box: dict = {}
+    icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit())
+    control = box["c"] = Controller(wake, stt, lambda: mic_chunks(device=mic_device),
+                                    lambda command: start_task(command, live=live, extra=["--confirm-by", "voice"]),
+                                    icon.views.put)
+
+    def work() -> None:
+        icon.views.put(View(ASLEEP, "Loading…"))
+        try:
+            stt.load()
+        except Exception as exc:
+            icon.views.put(View(ASLEEP, f"Speech model problem: {str(exc)[:60]}"))
+            return
+        asyncio.run(control.run(start_listening))
+
+    threading.Thread(target=work, daemon=True).start()
+    icon.loop()
+    return 0
