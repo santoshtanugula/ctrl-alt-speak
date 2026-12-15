@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import queue
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -404,23 +405,47 @@ def demo(seconds: float = 12.0) -> int:
     return 0
 
 
+def get_ready(wake, have_model, download, say) -> str:
+    """What stands between a click on the shortcut and a working icon.
+    Returns "" when ready, else the one line to show next to the dot
+    (there is no console to print to when started from the shortcut)."""
+    if not wake.words:
+        return "No wake word yet. Add one: wake add <your word>"
+    if not have_model(wake.model):
+        say("Getting the speech model (one time, about a minute)…")
+        try:
+            download(wake.model)
+        except Exception as exc:
+            return f"Could not get the speech model: {str(exc)[:50]}"
+    return ""
+
+
+def only_one() -> bool:
+    """False when another icon is already open (Windows). Two would both
+    hear the wake word and start the same task twice."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateMutexW.restype = ctypes.c_void_p
+    only_one.handle = k.CreateMutexW(None, False, "Local\\CtrlAltSpeakIcon")  # kept for the life of the program
+    return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
+
+
 def run(live: bool = False, mic_device=None, start_listening: bool = True) -> int:
-    from .audio.localwhisper import LocalWhisperSTT, have_model
+    from .audio.localwhisper import LocalWhisperSTT, download_model, have_model
     from .audio.sources import mic_chunks
     from .audio.wake_cli import start_task
 
+    if not only_one():
+        print("The Ctrl+Alt+Speak icon is already open.")
+        return 0
     wake = WakeWords.load()
-    if not wake.words:
-        print("No wake word yet. Add one first: python -m freefall wake add chotu")
-        return 2
-    if not have_model(wake.model):
-        print("The speech model is not downloaded yet. Run: python -m freefall wake setup")
-        return 2
     stt = LocalWhisperSTT(wake.model, wake.language)
     stt.hint = wake.hint()
     box: dict = {}
     import subprocess
-    import sys
 
     from . import mark
 
@@ -447,6 +472,11 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))
+        problem = get_ready(wake, have_model, lambda size: download_model(size, say=lambda *_: None),
+                            lambda line: icon.views.put(View(ASLEEP, line)))
+        if problem:
+            icon.views.put(View(ASLEEP, problem))
+            return
         try:
             stt.load()
         except Exception as exc:

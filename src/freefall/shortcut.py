@@ -3,6 +3,7 @@ Start menu that opens the floating icon (no console window).
 
     python -m freefall shortcut            (practice mode icon)
     python -m freefall shortcut --live     (icon that really acts)
+    python -m freefall shortcut --startup  (also open the icon each time Windows starts)
     python -m freefall shortcut --remove
 """
 from __future__ import annotations
@@ -28,12 +29,12 @@ def arguments(live: bool) -> str:
     return "-m freefall orb" + (" --live" if live else "")
 
 
-def places(shell) -> list[Path]:
-    return [Path(shell.SpecialFolders("Desktop")) / f"{NAME}.lnk",
-            Path(shell.SpecialFolders("Programs")) / f"{NAME}.lnk"]
+def places(shell, startup: bool = False) -> list[Path]:
+    names = ["Desktop", "Programs"] + (["Startup"] if startup else [])
+    return [Path(shell.SpecialFolders(name)) / f"{NAME}.lnk" for name in names]
 
 
-def install(live: bool = False, remove: bool = False, shell=None) -> list[Path]:
+def install(live: bool = False, remove: bool = False, shell=None, startup: bool = False) -> list[Path]:
     if shell is None:
         if sys.platform != "win32":
             raise RuntimeError("shortcuts are made on Windows only")
@@ -42,7 +43,12 @@ def install(live: bool = False, remove: bool = False, shell=None) -> list[Path]:
         shell = comtypes.client.CreateObject("WScript.Shell")
     done = []
     program, folder = target()
-    for path in places(shell):
+    # removing always clears the start-with-Windows link too; making one without --startup clears an old one
+    stale = [] if (startup or remove) else [places(shell, True)[-1]]
+    for path in stale:
+        if path.exists():
+            path.unlink()
+    for path in places(shell, startup or remove):
         if remove:
             if path.exists():
                 path.unlink()

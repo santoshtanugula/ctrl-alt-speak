@@ -252,3 +252,20 @@ def test_a_tap_while_it_asks_means_no(tmp_path):
 
     asyncio.run(go())
     assert (tmp_path / "77.answer").read_text() == "no"
+
+
+def test_a_click_on_the_shortcut_never_fails_silently():
+    from types import SimpleNamespace
+
+    said, fetched = [], []
+    none = SimpleNamespace(words={}, model="base")
+    assert "wake word" in orb.get_ready(none, lambda m: True, fetched.append, said.append)
+    some = SimpleNamespace(words={"chotu": []}, model="base")
+    assert orb.get_ready(some, lambda m: True, fetched.append, said.append) == "" and not fetched
+    assert orb.get_ready(some, lambda m: False, fetched.append, said.append) == ""
+    assert fetched == ["base"] and "one time" in said[0]
+
+    def broken(_):
+        raise OSError("no internet")
+
+    assert "no internet" in orb.get_ready(some, lambda m: False, broken, said.append)

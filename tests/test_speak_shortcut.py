@@ -72,6 +72,16 @@ def test_shortcut_goes_on_desktop_and_start_menu_and_can_be_removed(tmp_path):
     assert shortcut.install(remove=True, shell=shell) == []
 
 
+def test_start_with_windows_is_opt_in_and_goes_away_again(tmp_path):
+    shell = Shell(tmp_path)
+    assert len(shortcut.install(shell=shell)) == 2
+    paths = shortcut.install(shell=shell, startup=True)
+    assert len(paths) == 3 and all(p.exists() for p in paths)
+    assert len(shortcut.install(shell=shell)) == 2 and not paths[-1].exists()   # asked again without it: gone
+    shortcut.install(shell=shell, startup=True)
+    assert len(shortcut.install(remove=True, shell=shell)) == 3
+
+
 def test_the_icon_shows_the_answer_when_a_task_ends(tmp_path):
     c, views, tasks, started = setup("Chotu, what is the total")
     result = tmp_path / "r.json"
