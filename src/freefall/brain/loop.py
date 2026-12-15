@@ -156,6 +156,7 @@ class Brain:
         self.foreground = foreground_window
         self.focus_window = focus_window
         self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
+        self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
@@ -254,6 +255,18 @@ class Brain:
             if assessment is not None:
                 assessment.cancel()
             return
+        if not self.cfg.dry_run and self._skip_rest is None and self.never_look and cmd.verb in MUTATING:
+            from ..neverlook import is_blocked
+
+            try:
+                front = self.foreground()
+            except Exception:
+                front = None
+            if front and is_blocked(front[1], self.never_look):
+                self._skip_rest = f"{front[1]} is in front and is on the user's never-look list"
+                self.feedback.append(
+                    f"Stopped before {cmd.as_written}: {self._skip_rest}. You may not see or control it. "
+                    'Use focus "name" to go to another window, or tell the user with say and finish.')
         if not self.cfg.dry_run and self._skip_rest is None and self._look_first and cmd.verb in MUTATING:
             # Enter usually launches or submits something. More input now would
             # go to whatever window is in front (a real run typed into the wrong
@@ -420,6 +433,11 @@ class Brain:
             return None
         if not w:
             return None
+        if self.never_look:
+            from ..neverlook import is_blocked
+
+            if is_blocked(w[1], self.never_look):
+                return f"an app on the user's never-look list [{w[1]}]: you may not see or control it"
         title = " ".join(w[0].split())[:80] or "(no title)"
         return f"{title} [{w[1]}]" if w[1] else title
 

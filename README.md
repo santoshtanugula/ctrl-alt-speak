@@ -66,6 +66,17 @@ Small models mishear unusual names in a steady way, so `teach` remembers the spe
 you. That is also how a word in another language works: `--language hi` or `--language te`.
 `wake listen` only prints what it heard for now. It does not act on it yet.
 
+## Never-look list
+
+Apps the agent may never see or touch. Their windows are painted over in every screenshot before it
+leaves your PC, and no click or key press is sent while one of them is in front. Password managers are
+on the list from the start.
+
+```
+.venv\Scripts\python -m freefall neverlook add whatsapp telegram
+.venv\Scripts\python -m freefall neverlook list
+```
+
 ## Scorecard (honest numbers)
 
 Five small fixed tasks run in the app's own blank test windows, and each result is checked character

@@ -43,6 +43,11 @@ def _config_from_args(args) -> Config:
     cfg = load_config(getattr(args, "config", None), overrides)
     if getattr(args, "exclude_app", None):
         cfg.exclude_bundle_ids = list(cfg.exclude_bundle_ids) + list(args.exclude_app)
+    if sys.platform == "win32":
+        from . import neverlook
+
+        cfg.exclude_bundle_ids = list(dict.fromkeys([neverlook.clean(a) for a in cfg.exclude_bundle_ids]
+                                                    + neverlook.load()))
     _apply_key_envs(cfg, getattr(args, "key_env", None))
     return cfg
 
@@ -425,6 +430,8 @@ async def _run_async(args, cfg: Config) -> int:
                            dry_run=not live, show_events=not args.quiet),
     )
 
+    if sys.platform == "win32":
+        brain.never_look = list(cfg.exclude_bundle_ids)
     monitor = None
     if not args.no_tap:
         from .act.interrupt import UserInputMonitor
@@ -622,6 +629,29 @@ def cmd_testpad(args) -> int:
     return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE, args.text or "")
 
 
+def cmd_neverlook(args) -> int:
+    from . import neverlook
+
+    try:
+        if args.action == "add":
+            apps = neverlook.change(add=args.apps)
+        elif args.action == "remove":
+            apps = neverlook.change(remove=args.apps)
+        else:
+            apps = neverlook.load()
+    except ValueError as exc:
+        print(exc)
+        return 2
+    print("Never looked at, never touched: " + (", ".join(apps) if apps else "(nothing)"))
+    if args.action == "list" and sys.platform == "win32":
+        from .winplatform import window_boxes
+
+        open_now = sorted({a for a, _b, _s in window_boxes() if a})
+        hidden = [a for a in open_now if neverlook.is_blocked(a, apps)]
+        print("Open right now: " + ", ".join(f"{a} (HIDDEN)" if a in hidden else a for a in open_now))
+    return 0
+
+
 def cmd_wake(args) -> int:
     from .audio.wake_cli import cmd_wake as run
 
@@ -712,7 +742,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--key-env", action="append", metavar="VENDOR=ENV",
                         help="read VENDOR's key from env var ENV (e.g. anthropic=MY_CLAUDE_KEY)")
         sp.add_argument("--display", type=int, help="0 = the display you are on: the window in front on Windows, else under the cursor (default); N = Nth display")
-        sp.add_argument("--exclude-app", action="append", metavar="BUNDLE_ID", help="hide an app from capture")
+        sp.add_argument("--exclude-app", action="append", metavar="BUNDLE_ID", help="hide an app from capture (Windows: a program name, see neverlook)")
         sp.add_argument("--capture-backend", default="auto", choices=["auto", "sck", "mss"])
 
     r = sub.add_parser("run", help="run the agent loop")
@@ -790,6 +820,10 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--decider")
     sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
     sc.set_defaults(func=cmd_scorecard)
+    nl = sub.add_parser("neverlook", help="apps the agent may never see or touch (painted over in screenshots)")
+    nl.add_argument("action", choices=["add", "remove", "list"])
+    nl.add_argument("apps", nargs="*", help="program names, e.g. whatsapp telegram")
+    nl.set_defaults(func=cmd_neverlook)
     wk = sub.add_parser("wake", help="your own wake word (chotu, mama, ...), heard on this PC only")
     wk.add_argument("action", choices=["setup", "add", "remove", "list", "teach", "listen", "test"])
     wk.add_argument("words", nargs="*", help="the word(s); for test: WAV files")

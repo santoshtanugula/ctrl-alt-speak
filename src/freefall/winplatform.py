@@ -295,6 +295,51 @@ def list_windows(limit: int = 12, task: str = "") -> list[str]:
         return []
 
 
+def window_boxes() -> list[tuple[str, tuple[int, int, int, int], bool]]:
+    """Every window on screen, front to back, as (program, box, solid) for the
+    never-look list. Boxes are in screen pixels. `solid` is an ordinary opaque
+    window; see-through and overlay windows are not, so they never uncover
+    something that should stay hidden."""
+    if not is_windows():
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    try:
+        dwm = ctypes.WinDLL("dwmapi")
+    except OSError:
+        dwm = None
+    out: list[tuple[str, tuple[int, int, int, int], bool]] = []
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, _lparam):
+        if not u.IsWindowVisible(hwnd) or u.IsIconic(hwnd):
+            return True
+        r = wintypes.RECT()
+        got = False
+        if dwm is not None:
+            cloaked = wintypes.DWORD(0)
+            dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+            if cloaked.value:
+                return True
+            got = dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 9, ctypes.byref(r), ctypes.sizeof(r)) == 0
+        if not got and not u.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r)):
+            return True
+        if r.right <= r.left or r.bottom <= r.top:
+            return True
+        ex = u.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+        solid = not ex & (0x80000 | 0x20 | 0x80) and bool(_title(u, hwnd).strip())  # LAYERED, TRANSPARENT, TOOLWINDOW
+        out.append((_app_of(hwnd), (r.left, r.top, r.right, r.bottom), solid))
+        return True
+
+    keep = EnumProc(cb)
+    u.EnumWindows.argtypes = (EnumProc, wintypes.LPARAM)
+    u.EnumWindows(keep, 0)
+    return out
+
+
 def window_titles(limit: int = 50) -> list[str]:
     """Full titles, front to back. For tests and local checks only: never sent to a model."""
     return [t for _h, t in _top_windows()[:limit]] if is_windows() else []
