@@ -629,6 +629,15 @@ def cmd_testpad(args) -> int:
     return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE, args.text or "")
 
 
+def cmd_orb(args) -> int:
+    from . import orb
+
+    if args.demo:
+        return orb.demo(args.seconds or 12.0)
+    device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
+    return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep)
+
+
 def cmd_neverlook(args) -> int:
     from . import neverlook
 
@@ -820,6 +829,13 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--decider")
     sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
     sc.set_defaults(func=cmd_scorecard)
+    ob = sub.add_parser("orb", help="the floating icon: shows listening / heard / working, tap to pause or stop")
+    ob.add_argument("--live", action="store_true", help="really do spoken commands (default: practice mode)")
+    ob.add_argument("--asleep", action="store_true", help="start with the microphone closed")
+    ob.add_argument("--mic", help="microphone number or name")
+    ob.add_argument("--demo", action="store_true", help="only show the icon cycling through its states")
+    ob.add_argument("--seconds", type=float, help="demo: how long")
+    ob.set_defaults(func=cmd_orb)
     nl = sub.add_parser("neverlook", help="apps the agent may never see or touch (painted over in screenshots)")
     nl.add_argument("action", choices=["add", "remove", "list"])
     nl.add_argument("apps", nargs="*", help="program names, e.g. whatsapp telegram")

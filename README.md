@@ -67,6 +67,24 @@ you. That is also how a word in another language works: `--language hi` or `--la
 `wake listen` only prints what it heard. Add `--run` to plan each command in practice mode, or `--live`
 to really do it. While a task runs, say "stop" to end it (Esc twice also works).
 
+## Floating icon
+
+A small dot that stays on top and shows what the assistant is doing. It never takes the keyboard.
+
+| Colour | Meaning |
+|---|---|
+| Grey | Asleep: the microphone is closed |
+| Blue | Listening for your wake word |
+| Green | Heard you: shows what it understood |
+| Orange | Working: say "stop" or tap the dot |
+
+```
+.venv\Scripts\pythonw -m freefall orb            (practice mode)
+.venv\Scripts\pythonw -m freefall orb --live     (really does what you say)
+```
+
+Tap with mouse or pen to sleep or wake it, drag to move it, right-click to close it.
+
 ## Never-look list
 
 Apps the agent may never see or touch. Their windows are painted over in every screenshot before it
