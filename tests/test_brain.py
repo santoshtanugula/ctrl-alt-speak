@@ -281,3 +281,24 @@ def test_settle_gives_up_on_a_screen_that_never_holds_still():
         return _time.perf_counter() - t0
 
     assert asyncio.run(go()) < 0.9
+
+
+def test_settle_waits_for_a_frame_taken_after_the_input_even_without_a_reported_change():
+    from freefall.types import Frame as _Frame
+
+    brain, provider, backend, _ = make(["done\n"], dry_run=False, app_response_timeout_s=0.2)
+    brain.ring.push(_Frame(b"old", 10, 10, brain.clock.now(), changed=False))
+    brain._last_dispatch_t = brain.clock.now() + 0.001
+
+    async def go():
+        async def late():                         # lands after the wait for a change gave up
+            await asyncio.sleep(0.28)
+            brain.ring.push(_Frame(b"new", 10, 10, brain.clock.now() + 1, changed=False))
+
+        t = asyncio.create_task(late())
+        await brain._settle()
+        seen = brain.ring.newest().jpeg           # what the next turn would be shown
+        await t
+        return seen
+
+    assert asyncio.run(go()) == b"new"

@@ -67,3 +67,15 @@ def test_no_second_frame_when_a_change_was_already_seen():
     assert c.capture_once() is not None           # the gate saw this one by itself
     clock.t = 0.9
     assert c.capture_once() is None
+
+
+def test_a_heartbeat_frame_after_an_input_still_counts_as_the_change():
+    # Real run: the owed grab was kept as a heartbeat, not marked changed, and the wait
+    # for a change ran out with a picture from before the input.
+    c, clock, screen = capturer()
+    c.capture_once()
+    screen.text, clock.t = "Hello World", 1.9
+    c.want_fresh(1.9)
+    clock.t = 2.3                                  # > 2 s since the last kept frame: heartbeat
+    frame = c.capture_once()
+    assert frame is not None and frame.changed

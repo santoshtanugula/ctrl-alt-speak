@@ -68,8 +68,10 @@ class Capturer:
         if owed is not None and t >= owed + self.fresh_delay_s:
             self._fresh_after = None
             newest = self.ring.newest()
-            if not keep and (newest is None or newest.t <= owed):
+            if newest is None or newest.t <= owed:
                 # Nothing kept since the input: this grab is the first look at its effect.
+                # (Also when the gate kept it as a mere heartbeat: a real run then never
+                # woke the wait, because the frame was not marked as a change.)
                 keep = changed = True
                 self.gate.last_thumb, self.gate.last_kept_t = thumbnail(img), t
         if not keep:
@@ -107,7 +109,11 @@ class Capturer:
                 self.stats["errors"] += 1
                 self.last_error = str(exc)
             elapsed = time.monotonic() - start
-            self._stop.wait(max(0.0, period - elapsed))
+            pause = max(0.0, period - elapsed)
+            owed = self._fresh_after
+            if owed is not None:  # do not sleep past the moment the owed frame may be taken
+                pause = min(pause, max(0.0, owed + self.fresh_delay_s - self.clock.now()))
+            self._stop.wait(pause)
 
     def start(self) -> "Capturer":
         if self._thread is None:

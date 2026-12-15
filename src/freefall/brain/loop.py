@@ -878,6 +878,16 @@ class Brain:
             first = await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
             # The first changed frame can show a line half typed or a window half drawn; the
             # done check then said "not done" about text that was there a moment later.
+            if first is None:
+                # No change was reported. Still never judge a frame from before the input: a
+                # real grab took ~1 s and landed just after the wait had given up.
+                loop = asyncio.get_running_loop()
+                end = loop.time() + min(1.0, self.cfg.app_response_timeout_s)
+                while loop.time() < end:
+                    newest = self.ring.newest()
+                    if newest is not None and newest.t > self._last_dispatch_t:
+                        break
+                    await asyncio.sleep(0.03)
             quiet, limit = self.cfg.settle_quiet_s, self.cfg.settle_max_s
             if first is not None and quiet > 0 and limit > 0:
                 loop = asyncio.get_running_loop()
