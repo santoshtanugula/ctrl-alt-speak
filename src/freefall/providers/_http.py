@@ -37,6 +37,12 @@ def _safe_error_text(body: bytes, limit: int = 400) -> str:
         err = data.get("error", data) if isinstance(data, dict) else data
         if isinstance(err, dict):
             text = str(err.get("message") or err.get("type") or err.get("status") or err)
+            # OpenRouter wraps the upstream model's own error: "Provider returned
+            # error" alone says nothing, the reason is in metadata.raw.
+            meta = err.get("metadata") if isinstance(err.get("metadata"), dict) else {}
+            if meta.get("raw"):
+                who = meta.get("provider_name")
+                text += f" ({who}: {meta['raw']})" if who else f" ({meta['raw']})"
         elif isinstance(err, list) and err and isinstance(err[0], dict):
             text = str(err[0].get("error", {}).get("message", err[0]))
         else:

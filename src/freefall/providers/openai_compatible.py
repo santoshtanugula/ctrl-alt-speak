@@ -75,8 +75,11 @@ class OpenAICompatibleProvider:
         ):
             if "error" in ev:
                 err = ev["error"]
-                msg = err.get("message", "") if isinstance(err, dict) else str(err)
-                raise ProviderError(f"{self.vendor} error: {msg[:200]}")
+                from ._http import _safe_error_text
+                import json as _json
+
+                msg = _safe_error_text(_json.dumps({"error": err}).encode())
+                raise ProviderError(f"{self.vendor} error: {msg[:400]}")
             for choice in ev.get("choices") or []:
                 text = (choice.get("delta") or {}).get("content")
                 if text:
