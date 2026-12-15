@@ -128,5 +128,11 @@ def build_context(
             "original screen. Assume every confirmed command worked. Do NOT repeat confirmed commands: "
             "continue with the next steps of the task, and write done \"summary\" once all steps are emitted."
         )
+    else:
+        lines.append(
+            "Mode: live. Commands really run on the user's computer. Write done \"summary\" only when the "
+            "latest screenshot shows the whole task finished (e.g. the typed text is visible); otherwise "
+            "continue. Never call this a dry run."
+        )
     lines.append(f"Turn {turn} of {max_turns}. Reply with command lines only.")
     return "\n".join(lines)

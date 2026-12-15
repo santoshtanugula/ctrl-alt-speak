@@ -193,3 +193,26 @@ def test_scripted_sink_refuses_each_line_outside_dry_run():
 def test_cli_refuses_live_with_scripted_model(capsys):
     assert main(["run", "--live", "--yes-live", "--provider", "fake:demo", "--text", "hi", "--no-tap"]) == 2
     assert "dry-run only" in capsys.readouterr().out
+
+
+def test_missing_decider_key_falls_back_to_the_planner_model(monkeypatch):
+    # The offline checker cannot see the screen; a real Windows run said "done"
+    # before typing. With a model key, the model itself checks instead.
+    from freefall.cli import fallback_decider
+
+    _clear_keys(monkeypatch)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "made-up-key-for-tests-0000")
+    cfg = Config(provider="openrouter:qwen/qwen4-35b-a3b", decider="openai:gpt-6-luna")
+    assert fallback_decider(cfg) == "structured:openrouter:qwen/qwen4-35b-a3b"
+    notes = serve_notes(cfg)
+    assert cfg.decider == "structured:openrouter:qwen/qwen4-35b-a3b" and "your model" in notes[0]
+
+
+def test_live_prompt_forbids_early_done():
+    from freefall.brain.prompt import build_context
+    from freefall.types import DisplayGeometry, Frame
+
+    f = Frame(b"", 1000, 500, 0.0, display=DisplayGeometry(1, 0, 0, 1000, 500, 1))
+    ctx = dict(task="t", frame=f, turn=1, max_turns=4, held="none", confirmed=[], feedback=[])
+    live, dry = build_context(**ctx), build_context(**ctx, dry_run=True)
+    assert "Mode: live" in live and "Never call this a dry run" in live and "Mode: live" not in dry
