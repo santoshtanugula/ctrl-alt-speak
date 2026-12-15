@@ -56,7 +56,7 @@ WINDOWS_SWAPS = (
      "wait MS                   (max 10000)\n"
      'waitfor "App or window"   (continues the moment that window is in front, e.g. waitfor "Notepad"; '
      "gives up after 10 s)\n"
-     'focus "Window title"      (brings an open window from the "Open windows" list to the front)\n'),
+     'focus "name"              (brings an open window to the front; use a name from the "Open windows" list)\n'),
     ("- End the turn after anything that changes the screen a lot (opening an app, loading a page, a dialog).",
      "- After you launch or switch to an app, write waitfor \"Name\" before any more input: it continues the "
      "instant that window is in front. Never type or press keys for a window that is not in front; the "
@@ -132,7 +132,7 @@ def build_context(
     if focused:
         lines.append(f"In front (gets your typing and key presses): {focused}")
     if windows:
-        lines.append("Open windows, front to back (use focus \"title\" to switch): " + " | ".join(windows))
+        lines.append("Open windows, front to back (use focus \"name\" to switch): " + " | ".join(windows))
     lines.append("Confirmed commands: " + ("; ".join(confirmed[-12:]) if confirmed else "none"))
     if feedback:
         lines.append("Feedback: " + " | ".join(feedback[-6:]))

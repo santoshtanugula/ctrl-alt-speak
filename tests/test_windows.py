@@ -257,10 +257,14 @@ def test_real_windows_can_be_listed_focused_and_located(tmp_path):
                               "--out", str(tmp_path / "decoy.txt")])
     try:
         deadline = time.time() + 20
-        while time.time() < deadline and not {"Ctrl+Alt+Speak test pad", "Decoy pad"} <= set(wp.list_windows(50)):
+        while time.time() < deadline and not {"Ctrl+Alt+Speak test pad", "Decoy pad"} <= set(wp.window_titles()):
             time.sleep(0.2)
-        titles = wp.list_windows(50)
+        titles = wp.window_titles()
         assert "Ctrl+Alt+Speak test pad" in titles and "Decoy pad" in titles, titles
+        labels = wp.list_windows(50)  # what a model is shown: program names, short title only to tell twins apart
+        twins = [l for l in labels if l.endswith(": Decoy pad") or l.endswith(": Ctrl+Alt+Speak test pad")]
+        assert len(twins) == 2 and all(l.startswith("python") for l in twins), labels
+        assert wp.find_window(twins[0]) is not None and wp.find_window(twins[0]) != wp.find_window(twins[1])
         assert wp.find_window("Ctrl+Alt+Speak test pad") != wp.find_window("Decoy pad")
         assert wp.find_window("no such window 12345") is None and not wp.focus_window("no such window 12345")
 

@@ -152,7 +152,7 @@ def test_planner_sees_open_windows_and_done_is_judged_on_the_task():
 
     brain.provider.stream, brain._decide = spy, spy_decide
     asyncio.run(brain.run("type hello in the test pad"))
-    assert 'Open windows, front to back (use focus "title" to switch): Decoy pad | Ctrl+Alt+Speak test pad' in contexts[0]
+    assert 'Open windows, front to back (use focus "name" to switch): Decoy pad | Ctrl+Alt+Speak test pad' in contexts[0]
     assert any("everything the task asks for is complete" in t and "do not take its word" in t for t in asked)
 
 
@@ -161,3 +161,13 @@ def test_one_shot_runs_start_with_a_clean_task_list():
     store.add("old active", activate=True)
     store.add("old queued")
     assert store.retire_open() == 2 and store.summary() == "none"
+
+
+def test_open_window_list_hides_private_titles():
+    from freefall.winplatform import window_labels
+
+    windows = [("Decoy pad", "pythonw"), ("Ctrl+Alt+Speak test pad", "pythonw"),
+               ("my private medical note - Notepad", "notepad"), ("Bank statement March - Google Chrome", "chrome")]
+    labels = window_labels(windows)
+    assert labels == ["pythonw: Decoy pad", "pythonw: Ctrl+Alt+Speak test pad", "notepad", "chrome"]
+    assert not any("medical" in l or "Bank" in l for l in labels)

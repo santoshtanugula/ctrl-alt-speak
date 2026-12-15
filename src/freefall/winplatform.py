@@ -144,38 +144,11 @@ def foreground_window() -> tuple[str, str] | None:
     keyboard input right now. None off Windows or when nothing is in front."""
     if not is_windows():
         return None
-    import ctypes
-    from ctypes import wintypes
-
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    user32.GetForegroundWindow.restype = wintypes.HWND
-    user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
-    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
-    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.QueryFullProcessImageNameW.argtypes = (
-        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
-    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    hwnd = user32.GetForegroundWindow()
+    u = _win()
+    hwnd = u.GetForegroundWindow()
     if not hwnd:
         return None
-    buf = ctypes.create_unicode_buffer(512)
-    user32.GetWindowTextW(hwnd, buf, 512)
-    title = buf.value
-    pid = wintypes.DWORD(0)
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    app = ""
-    handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
-    if handle:
-        try:
-            size = wintypes.DWORD(1024)
-            path = ctypes.create_unicode_buffer(1024)
-            if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
-                app = path.value.replace("/", "\\").rsplit("\\", 1)[-1].rsplit(".", 1)[0].lower()
-        finally:
-            kernel32.CloseHandle(handle)
-    return title, app
+    return _title(u, hwnd), _app_of(hwnd)
 
 
 def window_matches(want: str, window: tuple[str, str] | None) -> bool:
@@ -220,6 +193,53 @@ def _title(u, hwnd) -> str:
     return buf.value
 
 
+def _app_of(hwnd) -> str:
+    """Program name of a window's process, like "notepad". "" when unknown."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = _win()
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    u.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    pid = wintypes.DWORD(0)
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(1024)
+        path = ctypes.create_unicode_buffer(1024)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+            return ""
+        return path.value.replace("/", "\\").rsplit("\\", 1)[-1].rsplit(".", 1)[0].lower()
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def window_labels(windows: list[tuple[str, str]], limit: int = 12) -> list[str]:
+    """What the planner is shown for each open window (title, app), front to back.
+
+    Titles carry private text (a note's first line, an email subject, a page
+    title), and most of these windows are not even in the screenshot. So a
+    window is named by its program only. When several windows share a program
+    a short piece of the title is added, or they could not be told apart."""
+    apps = [a or "unknown" for _t, a in windows]
+    out: list[str] = []
+    for (title, _a), app in zip(windows, apps):
+        if apps.count(app) == 1:
+            label = app
+        else:
+            label = f"{app}: {' '.join(title.split())[:32]}"
+        if label not in out:
+            out.append(label)
+    return out[:limit]
+
+
 def _top_windows() -> list[tuple[int, str]]:
     """(handle, title) of the windows a person could switch to, front to back."""
     import ctypes
@@ -259,13 +279,19 @@ def _top_windows() -> list[tuple[int, str]]:
 
 
 def list_windows(limit: int = 12) -> list[str]:
-    """Titles of the open windows, front to back. Empty off Windows."""
+    """Privacy-trimmed labels of the open windows, front to back (see
+    window_labels). Empty off Windows."""
     if not is_windows():
         return []
     try:
-        return [" ".join(t.split())[:70] for _h, t in _top_windows()[:limit]]
+        return window_labels([(t, _app_of(h)) for h, t in _top_windows()], limit)
     except Exception:
         return []
+
+
+def window_titles(limit: int = 50) -> list[str]:
+    """Full titles, front to back. For tests and local checks only: never sent to a model."""
+    return [t for _h, t in _top_windows()[:limit]] if is_windows() else []
 
 
 def find_window(want: str) -> int | None:
@@ -280,6 +306,13 @@ def find_window(want: str) -> int | None:
             return hwnd
     for hwnd, title in windows:
         if w in title.lower():
+            return hwnd
+    # A label from the open-windows list: "notepad" or "pythonw: Decoy pad".
+    app_part, _, title_part = w.partition(": ")
+    for hwnd, title in windows:
+        app = _app_of(hwnd)
+        if app and app == app_part and (not title_part or title.lower().startswith(title_part)
+                                        or " ".join(title.split()).lower().startswith(title_part)):
             return hwnd
     return None
 
