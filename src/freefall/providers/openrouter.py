@@ -10,6 +10,23 @@ from .openai_compatible import OpenAICompatibleProvider
 
 class OpenRouterProvider(OpenAICompatibleProvider):
     vendor = "openrouter"
+    _reasoning_off = True
+
+    async def stream(self, messages, **kw):
+        """Some models refuse "reasoning off" (HTTP 400: "Reasoning is mandatory for
+        this endpoint"). Learn that from the first refusal and ask again without it."""
+        sent = False
+        try:
+            async for text in super().stream(messages, **kw):
+                sent = True
+                yield text
+            return
+        except ProviderError as exc:
+            if sent or not self._reasoning_off or "reasoning" not in str(exc).lower():
+                raise
+            self._reasoning_off = False
+        async for text in super().stream(messages, **kw):
+            yield text
 
     def headers(self) -> dict[str, str]:
         if not self._key:
@@ -21,7 +38,8 @@ class OpenRouterProvider(OpenAICompatibleProvider):
     def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
         p = super().payload(messages, images, max_tokens)
         # Keep latency low: no reasoning tokens unless the model requires them.
-        p["reasoning"] = {"enabled": False}
+        if self._reasoning_off:
+            p["reasoning"] = {"enabled": False}
         p["usage"] = {"include": True}
         return p
 
