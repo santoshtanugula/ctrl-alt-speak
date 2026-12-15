@@ -25,7 +25,8 @@ def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, ti
     out.write_text("", encoding="utf-8")
     root = tk.Tk()
     root.title(title)
-    root.geometry("720x360+120+120")
+    # A pad with another title (a decoy) sits lower right, so it never fully covers the real one.
+    root.geometry("720x360+120+120" if title == TITLE else "460x260+520+330")
     tk.Label(root, text="Test pad: typing here is only saved to a scratch file. Closes by itself.",
              anchor="w").pack(fill="x", padx=8, pady=(8, 0))
     box = tk.Text(root, font=("Segoe UI", 14), wrap="word")

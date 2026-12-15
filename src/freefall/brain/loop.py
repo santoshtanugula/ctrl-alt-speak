@@ -148,9 +148,12 @@ class Brain:
         self._last_dispatch_t: float | None = None
         self._interrupt_reason = ""
         # Focus guard (live): who gets the keyboard right now, as (title, app).
-        from ..winplatform import foreground_window
+        from ..winplatform import focus_window, foreground_window, list_windows
 
         self.foreground = foreground_window
+        self.focus_window = focus_window
+        self.list_windows = list_windows
+        self._typed: dict[str, int] = {}  # text -> times typed this run
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -255,7 +258,18 @@ class Brain:
             self._skip_rest = ('the screen changes after Enter: write waitfor "App or window name" before more '
                                "input, or continue next turn")
             self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}.")
-        if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "done", "point"}:
+        if not self.cfg.dry_run and self._skip_rest is None and cmd.verb == "type":
+            # A failed done-check made a real run type the same line six times.
+            text = cmd.args["text"]
+            if len(text) >= 4 and self._typed.get(text, 0) >= 2:
+                self._skip_rest = "that exact text was already typed twice"
+                self.feedback.append(
+                    f"Refused {cmd.as_written}: {self._skip_rest}. It is on the screen or went to another "
+                    "window; look before typing it again, or say what blocks you."
+                )
+            else:
+                self._typed[text] = self._typed.get(text, 0) + 1
+        if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "focus", "done", "point"}:
             self.confirmed.append(f"{cmd.as_written} (skipped: not run)")
             self.print(f"  skipped {cmd.raw}")
             if assessment is not None:
@@ -264,9 +278,24 @@ class Brain:
             timing.extra["verdict"] = "skipped"
             self._finish_timing(timing)
             return
-        if cmd.verb == "waitfor":
+        if cmd.verb in ("waitfor", "focus"):
             if assessment is not None:
                 assessment.cancel()
+            if cmd.verb == "focus" and not self.cfg.dry_run:
+                try:
+                    found = self.focus_window(cmd.args["text"])
+                except Exception:
+                    found = False
+                if not found and sys.platform == "win32":
+                    open_now = "; ".join(self.list_windows()) or "none"
+                    self._skip_rest = f"no open window is called {cmd.args['text']!r}"
+                    self.confirmed.append(f"{cmd.as_written} (failed: no such window)")
+                    self.feedback.append(f"focus failed: {self._skip_rest}. Open windows: {open_now}.")
+                    self.print(f"  focus {cmd.args['text']!r}: no such window; rest of this turn skipped")
+                    timing.dispatched_t = self.clock.now()
+                    timing.extra.update(verdict="allow", error="focus_not_found")
+                    self._finish_timing(timing)
+                    return
             await self._waitfor(cmd, timing)
             return
         if cmd.verb == "point":
@@ -384,6 +413,12 @@ class Brain:
             return None
         title = " ".join(w[0].split())[:80] or "(no title)"
         return f"{title} [{w[1]}]" if w[1] else title
+
+    def _windows(self) -> list[str]:
+        try:
+            return list(self.list_windows())
+        except Exception:
+            return []
 
     async def _point(self, cmd: Command, timing: ActionTiming, frame: Frame) -> None:
         """Hand one instruction to the pointer lane; gate and run each line it returns."""
@@ -535,6 +570,7 @@ class Brain:
             dry_run=self.cfg.dry_run,
             space=self.space,
             focused=self._focused(),
+            windows=None if self.cfg.dry_run else self._windows(),
         )
         self.feedback = []
         images = list(frames) + self.extra_images
@@ -736,7 +772,12 @@ class Brain:
         if frame is None:
             return None
         answers = await self._decide(
-            [dq.step_done()], text=f"Task: {self.task}\nExpected effect: {summary}", images=[frame]
+            [dq.step_done()],
+            # Judge the task, not the agent's own words: "I cannot find the window"
+            # was once accepted as done because the screen agreed with that sentence.
+            text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
+                  f"on screen.\nThe agent's own summary (do not take its word): {summary}"),
+            images=[frame],
         )
         if not answers:
             return None
@@ -748,6 +789,7 @@ class Brain:
     async def run(self, task: str) -> RunResult:
         self.task = task
         self._said = set()
+        self._typed = {}
         start = self.clock.now()
         active = self.tasks.active()
         if active is None or active.title.strip() != task.strip():
@@ -833,7 +875,9 @@ class Brain:
                     if not self.cfg.dry_run and turn < self.cfg.max_turns:
                         self.print(f"not done yet: step_done p={p:.2f} < {self.cfg.done_threshold}, continuing")
                         self.feedback.append(
-                            f"Verifier thinks the task is not done yet (p={p:.2f}). Check the screen and continue."
+                            f"Verifier thinks the task is not done yet (p={p:.2f}). Look at the screenshot: do not "
+                            "repeat commands that already ran unless it shows they had no effect. If the result is "
+                            "in another window or you are blocked, say so."
                         )
                         self._done_summary = None
                         continue

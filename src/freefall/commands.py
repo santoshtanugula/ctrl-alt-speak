@@ -25,13 +25,13 @@ from .act.keys import MODIFIERS, normalize_key, parse_combo
 
 VERBS = {
     "move", "click", "double", "drag", "scroll", "type", "press", "hold", "release",
-    "wait", "waitfor", "inspect", "say", "done", "task", "note", "point",
+    "wait", "waitfor", "focus", "inspect", "say", "done", "task", "note", "point",
 }
 VERB_ALIASES = {
     "doubleclick": "double", "double_click": "double", "dblclick": "double",
     "rightclick": "click", "right_click": "click", "mouse_move": "move", "hover": "move",
     "key": "press", "hotkey": "press", "keypress": "press", "sleep": "wait",
-    "finish": "done", "write": "type", "wait_for": "waitfor",
+    "finish": "done", "write": "type", "wait_for": "waitfor", "switch": "focus", "activate": "focus",
 }
 # Commands that change the outside world (used by safety and timing).
 MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll"}
@@ -245,6 +245,13 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
         if not 0 < ms <= MAX_WAITFOR_MS:
             return bad(f"waitfor time must be 1-{MAX_WAITFOR_MS} ms")
         return Command("waitfor", {"text": mm.group(2).strip(), "ms": ms}, raw, index)
+
+    if verb == "focus":
+        # focus "Window title": bring that open window to the front, then wait until it is.
+        mm = re.fullmatch(r"""(["'])(.+)\1""", rest.strip())
+        if not mm or not mm.group(2).strip() or len(mm.group(2)) > 80:
+            return bad('focus needs "window title"')
+        return Command("focus", {"text": mm.group(2).strip(), "ms": 3000}, raw, index)
 
     if verb == "wait":
         v = _nums(tokens, 1)

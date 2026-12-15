@@ -412,6 +412,7 @@ async def _run_async(args, cfg: Config) -> int:
     gate = SafetyGate(decider, threshold=cfg.risk_threshold, timeout_s=cfg.risk_timeout_s, mode=cfg.risk_check,
                       confirm=terminal_confirm, live=live)
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
+    tasks.retire_open()
     from .act.ax import element_chain
 
     brain = Brain(
@@ -665,7 +666,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--config", help="TOML config path")
         sp.add_argument("--key-env", action="append", metavar="VENDOR=ENV",
                         help="read VENDOR's key from env var ENV (e.g. anthropic=MY_CLAUDE_KEY)")
-        sp.add_argument("--display", type=int, help="0 = display under cursor (default), N = Nth display")
+        sp.add_argument("--display", type=int, help="0 = the display you are on: the window in front on Windows, else under the cursor (default); N = Nth display")
         sp.add_argument("--exclude-app", action="append", metavar="BUNDLE_ID", help="hide an app from capture")
         sp.add_argument("--capture-backend", default="auto", choices=["auto", "sck", "mss"])
 

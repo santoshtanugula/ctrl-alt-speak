@@ -237,3 +237,43 @@ def test_gate_knows_windows_shortcuts():
         assert gate.rule_check(cmd(line)).action == "confirm", line
     for line in ("press enter", "press ctrl+w", "press ctrl+s", 'type "hi"', "click 10 10"):
         assert gate.needs_risk_check(cmd(line)), line
+
+
+@win_only
+def test_real_windows_can_be_listed_focused_and_located(tmp_path):
+    """Two real test pads: the one named is brought forward, never the other."""
+    import subprocess
+    import time
+    from pathlib import Path
+
+    pytest.importorskip("tkinter")
+    from freefall import winplatform as wp
+    from freefall.capture.displays import display_at, list_displays
+
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    exe = str(pyw if pyw.exists() else sys.executable)
+    real = subprocess.Popen([exe, "-m", "freefall", "testpad", "--seconds", "40", "--out", str(tmp_path / "real.txt")])
+    decoy = subprocess.Popen([exe, "-m", "freefall", "testpad", "--seconds", "40", "--focus", "--title", "Decoy pad",
+                              "--out", str(tmp_path / "decoy.txt")])
+    try:
+        deadline = time.time() + 20
+        while time.time() < deadline and not {"Ctrl+Alt+Speak test pad", "Decoy pad"} <= set(wp.list_windows(50)):
+            time.sleep(0.2)
+        titles = wp.list_windows(50)
+        assert "Ctrl+Alt+Speak test pad" in titles and "Decoy pad" in titles, titles
+        assert wp.find_window("Ctrl+Alt+Speak test pad") != wp.find_window("Decoy pad")
+        assert wp.find_window("no such window 12345") is None and not wp.focus_window("no such window 12345")
+
+        for want in ("Ctrl+Alt+Speak test pad", "Decoy pad", "Ctrl+Alt+Speak test pad"):
+            wp.focus_window(want)
+            until = time.time() + 5
+            while time.time() < until and not wp.window_matches(want, wp.foreground_window()):
+                time.sleep(0.05)
+            front = wp.foreground_window()
+            assert front is not None and front[0] == want, (want, front)
+            assert front[1].startswith("python"), front
+        centre = wp.foreground_center()
+        assert centre is not None and display_at(centre[0], centre[1], list_displays()) is not None
+    finally:
+        for p in (real, decoy):
+            p.kill()

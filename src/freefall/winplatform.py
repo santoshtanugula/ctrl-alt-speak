@@ -185,3 +185,139 @@ def window_matches(want: str, window: tuple[str, str] | None) -> bool:
     w = want.strip().lower()
     title, app = window[0].lower(), window[1].lower()
     return w in title or (bool(app) and (w in app or app in w.replace(" ", "")))
+
+
+def _win():
+    """user32 with the argument types the window helpers need."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    u.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+    u.IsWindowVisible.argtypes = (wintypes.HWND,)
+    u.IsIconic.argtypes = (wintypes.HWND,)
+    u.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+    u.SetForegroundWindow.argtypes = (wintypes.HWND,)
+    u.BringWindowToTop.argtypes = (wintypes.HWND,)
+    u.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+    u.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+    u.GetWindowLongW.restype = ctypes.c_long
+    u.GetWindow.argtypes = (wintypes.HWND, ctypes.c_uint)
+    u.GetWindow.restype = wintypes.HWND
+    return u
+
+
+def _title(u, hwnd) -> str:
+    import ctypes
+
+    n = u.GetWindowTextLengthW(hwnd)
+    if n <= 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(n + 1)
+    u.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value
+
+
+def _top_windows() -> list[tuple[int, str]]:
+    """(handle, title) of the windows a person could switch to, front to back."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = _win()
+    dwm = None
+    try:
+        dwm = ctypes.WinDLL("dwmapi")
+    except OSError:
+        pass
+    out: list[tuple[int, str]] = []
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, _lparam):
+        if not u.IsWindowVisible(hwnd):
+            return True
+        title = _title(u, hwnd)
+        if not title.strip():
+            return True
+        if u.GetWindowLongW(hwnd, -20) & 0x80:  # GWL_EXSTYLE & WS_EX_TOOLWINDOW
+            return True
+        if u.GetWindow(hwnd, 4):  # GW_OWNER: an owned popup, not a window of its own
+            return True
+        if dwm is not None:
+            cloaked = wintypes.DWORD(0)  # DWMWA_CLOAKED: hidden store apps, other virtual desktops
+            dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+            if cloaked.value:
+                return True
+        out.append((int(hwnd), title))
+        return True
+
+    keep = EnumProc(cb)
+    u.EnumWindows.argtypes = (EnumProc, wintypes.LPARAM)
+    u.EnumWindows(keep, 0)
+    return out
+
+
+def list_windows(limit: int = 12) -> list[str]:
+    """Titles of the open windows, front to back. Empty off Windows."""
+    if not is_windows():
+        return []
+    try:
+        return [" ".join(t.split())[:70] for _h, t in _top_windows()[:limit]]
+    except Exception:
+        return []
+
+
+def find_window(want: str) -> int | None:
+    """Handle of the open window `want` names: exact title first, then the
+    front-most title that contains it."""
+    w = want.strip().lower()
+    if not w or not is_windows():
+        return None
+    windows = _top_windows()
+    for hwnd, title in windows:
+        if title.strip().lower() == w:
+            return hwnd
+    for hwnd, title in windows:
+        if w in title.lower():
+            return hwnd
+    return None
+
+
+def focus_window(want: str) -> bool:
+    """Bring the named window to the front. True when Windows accepted it;
+    the caller still checks foreground_window() before sending input."""
+    import ctypes
+
+    hwnd = find_window(want)
+    if hwnd is None:
+        return False
+    u = _win()
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)  # SW_RESTORE
+    if u.SetForegroundWindow(hwnd):
+        return True
+    # Windows refuses focus changes from a background program unless it has
+    # just sent input. A tap of Alt (tagged as ours) is the documented way in.
+    from .act.win32input import OUR_TAG
+
+    u.keybd_event.argtypes = (ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_ulong, ctypes.c_size_t)
+    u.keybd_event(0x12, 0, 0, OUR_TAG)
+    u.keybd_event(0x12, 0, 2, OUR_TAG)  # KEYEVENTF_KEYUP
+    u.BringWindowToTop(hwnd)
+    return bool(u.SetForegroundWindow(hwnd))
+
+
+def foreground_center() -> tuple[float, float] | None:
+    """Middle of the window in front, in the same coordinates as the displays."""
+    if not is_windows():
+        return None
+    from ctypes import byref, wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    hwnd = u.GetForegroundWindow()
+    r = wintypes.RECT()
+    if not hwnd or not u.GetWindowRect(hwnd, byref(r)) or r.right <= r.left:
+        return None
+    return (r.left + r.right) / 2, (r.top + r.bottom) / 2

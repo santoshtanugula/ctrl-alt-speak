@@ -99,3 +99,65 @@ def test_old_active_task_does_not_pose_as_this_one():
     asyncio.run(brain.run("open notepad"))
     assert store.active() is None or store.active().title != "show me a dry run"
     assert [t.title for t in store.list("done")] == ["open notepad"]
+
+
+def test_focus_brings_the_named_window_forward_then_types(monkeypatch):
+    brain, backend = live(['focus "Ctrl+Alt+Speak test pad"\ntype "hello"\ndone "ok"\n'])
+    front = [("Decoy pad", "pythonw")]
+    brain.foreground = lambda: front[0]
+
+    def focus(want):
+        front[0] = (want, "pythonw")
+        return True
+
+    brain.focus_window = focus
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello"]
+
+
+def test_focus_on_a_missing_window_types_nothing(monkeypatch):
+    monkeypatch.setattr("sys.platform", "win32")
+    brain, backend = live(['focus "Nope"\ntype "hello"\n', 'say "x"\n'], max_turns=1)
+    brain.foreground = lambda: ("Decoy pad", "pythonw")
+    brain.focus_window = lambda want: False
+    brain.list_windows = lambda: ["Decoy pad", "Ctrl+Alt+Speak test pad"]
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == []
+    assert any("focus failed" in f and "Ctrl+Alt+Speak test pad" in f for f in brain.feedback)
+
+
+def test_same_text_is_not_typed_a_third_time():
+    script = ['type "hello-abc"\n'] * 4
+    brain, backend = live(script, max_turns=4)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello-abc", "hello-abc"]
+
+
+def test_planner_sees_open_windows_and_done_is_judged_on_the_task():
+    brain, provider, backend, _ = make(['done "I cannot find the window"\n'], dry_run=False,
+                                       early_done_threshold=None, replan_check=False)
+    brain.foreground = lambda: ("Decoy pad", "pythonw")
+    brain.list_windows = lambda: ["Decoy pad", "Ctrl+Alt+Speak test pad"]
+    contexts, asked = [], []
+    stream, decide = brain.provider.stream, brain._decide
+
+    def spy(messages, **kw):
+        contexts.append(messages[-1].content)
+        return stream(messages, **kw)
+
+    async def spy_decide(questions, text="", images=()):
+        asked.append(text)
+        return await decide(questions, text=text, images=images)
+
+    brain.provider.stream, brain._decide = spy, spy_decide
+    asyncio.run(brain.run("type hello in the test pad"))
+    assert 'Open windows, front to back (use focus "title" to switch): Decoy pad | Ctrl+Alt+Speak test pad' in contexts[0]
+    assert any("everything the task asks for is complete" in t and "do not take its word" in t for t in asked)
+
+
+def test_one_shot_runs_start_with_a_clean_task_list():
+    store = TaskStore()
+    store.add("old active", activate=True)
+    store.add("old queued")
+    assert store.retire_open() == 2 and store.summary() == "none"
