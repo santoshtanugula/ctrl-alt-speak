@@ -85,6 +85,15 @@ class TaskStore:
         self.log("task_done", "", task_id)
         return self.get(task_id)
 
+    def retire_open(self) -> int:
+        """Close every task still open. A one-shot run starts clean: tasks left
+        by earlier runs must not show up as this run's queue."""
+        cur = self.db.execute(
+            "UPDATE tasks SET status='done', updated=? WHERE status IN ('active', 'queued')", (time.time(),)
+        )
+        self.db.commit()
+        return cur.rowcount
+
     def get(self, task_id: int) -> Task | None:
         r = self.db.execute("SELECT id, title, status FROM tasks WHERE id=?", (task_id,)).fetchone()
         return self._row(r) if r else None

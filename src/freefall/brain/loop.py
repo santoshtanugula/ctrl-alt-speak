@@ -147,6 +147,15 @@ class Brain:
         self._done_summary: str | None = None
         self._last_dispatch_t: float | None = None
         self._interrupt_reason = ""
+        # Focus guard (live): who gets the keyboard right now, as (title, app).
+        from ..winplatform import focus_window, foreground_window, list_windows
+
+        self.foreground = foreground_window
+        self.focus_window = focus_window
+        self.list_windows = list_windows
+        self._typed: dict[str, int] = {}  # text -> times typed this run
+        self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
+        self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
@@ -242,6 +251,53 @@ class Brain:
             if assessment is not None:
                 assessment.cancel()
             return
+        if not self.cfg.dry_run and self._skip_rest is None and self._look_first and cmd.verb in MUTATING:
+            # Enter usually launches or submits something. More input now would
+            # go to whatever window is in front (a real run typed into the wrong
+            # app while Notepad was still opening).
+            self._skip_rest = ('the screen changes after Enter: write waitfor "App or window name" before more '
+                               "input, or continue next turn")
+            self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}.")
+        if not self.cfg.dry_run and self._skip_rest is None and cmd.verb == "type":
+            # A failed done-check made a real run type the same line six times.
+            text = cmd.args["text"]
+            if len(text) >= 4 and self._typed.get(text, 0) >= 2:
+                self._skip_rest = "that exact text was already typed twice"
+                self.feedback.append(
+                    f"Refused {cmd.as_written}: {self._skip_rest}. It is on the screen or went to another "
+                    "window; look before typing it again, or say what blocks you."
+                )
+            else:
+                self._typed[text] = self._typed.get(text, 0) + 1
+        if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "focus", "done", "point"}:
+            self.confirmed.append(f"{cmd.as_written} (skipped: not run)")
+            self.print(f"  skipped {cmd.raw}")
+            if assessment is not None:
+                assessment.cancel()
+            timing.dispatched_t = self.clock.now()
+            timing.extra["verdict"] = "skipped"
+            self._finish_timing(timing)
+            return
+        if cmd.verb in ("waitfor", "focus"):
+            if assessment is not None:
+                assessment.cancel()
+            if cmd.verb == "focus" and not self.cfg.dry_run:
+                try:
+                    found = self.focus_window(cmd.args["text"])
+                except Exception:
+                    found = False
+                if not found and sys.platform == "win32":
+                    open_now = "; ".join(self.list_windows()) or "none"
+                    self._skip_rest = f"no open window is called {cmd.args['text']!r}"
+                    self.confirmed.append(f"{cmd.as_written} (failed: no such window)")
+                    self.feedback.append(f"focus failed: {self._skip_rest}. Open windows: {open_now}.")
+                    self.print(f"  focus {cmd.args['text']!r}: no such window; rest of this turn skipped")
+                    timing.dispatched_t = self.clock.now()
+                    timing.extra.update(verdict="allow", error="focus_not_found")
+                    self._finish_timing(timing)
+                    return
+            await self._waitfor(cmd, timing)
+            return
         if cmd.verb == "point":
             if assessment is not None:
                 assessment.cancel()  # each line the pointer returns is gated on its own
@@ -287,6 +343,8 @@ class Brain:
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
+        if cmd.verb == "press" and {"return", "enter"} & set(cmd.args.get("keys", [])):
+            self._look_first = True
         status = "ok" if res.error is None else f"error: {res.error}"
         if self.cfg.dry_run and res.events:
             status = "ok, simulated"
@@ -298,6 +356,69 @@ class Brain:
             timing.extra["error"] = res.error
             self.feedback.append(f"{cmd.as_written} failed: {res.error}")
         self._finish_timing(timing)
+
+    async def _waitfor(self, cmd: Command, timing: ActionTiming) -> None:
+        """Hold the turn until the named window has the keyboard. On timeout the
+        rest of the turn is dropped: nothing is typed into the wrong window."""
+        from ..winplatform import window_matches
+
+        want, limit = cmd.args["text"], cmd.args["ms"] / 1000
+        start = self.clock.now()
+        timing.extra["verdict"] = "allow"
+        self._expect_change_until = start + limit + 1.0  # this change is the one we asked for
+        seen = None
+        if self.cfg.dry_run:
+            ok = True
+        elif self.foreground() is None and not sys.platform == "win32":
+            await asyncio.sleep(min(limit, 1.5))  # no focus information on this system
+            ok = True
+        else:
+            ok = False
+            while not self.killswitch.stopped and not self.interrupted.is_set():
+                seen = self.foreground()
+                if window_matches(want, seen):
+                    await asyncio.sleep(0.15)  # let it finish taking focus
+                    ok = window_matches(want, self.foreground())
+                    if ok:
+                        break
+                if self.clock.now() - start >= limit:
+                    break
+                await asyncio.sleep(0.05)
+        waited = self.clock.now() - start
+        timing.dispatched_t = self.clock.now()
+        timing.extra["waitfor_ms"] = round(waited * 1000)
+        if ok:
+            self._look_first = False
+            self._expect_change_until = self.clock.now() + 1.0
+            self.confirmed.append(f"{cmd.as_written} (in front after {waited:.1f} s)")
+            self.print(f"  waitfor {want!r}: in front after {waited:.1f} s")
+        else:
+            front = f"{seen[0]!r} ({seen[1]})" if seen else "nothing"
+            self._skip_rest = f"{want!r} did not come to the front in {waited:.0f} s (in front: {front})"
+            self.confirmed.append(f"{cmd.as_written} (failed: not in front)")
+            self.feedback.append(f"waitfor failed: {self._skip_rest}. Look at the screenshot and decide again.")
+            self.print(f"  waitfor {want!r}: NOT in front after {waited:.1f} s; rest of this turn skipped")
+            timing.extra["error"] = "waitfor_timeout"
+        self._finish_timing(timing)
+
+    def _focused(self) -> str | None:
+        """Plain description of the window in front, for the planner."""
+        if self.cfg.dry_run:
+            return None
+        try:
+            w = self.foreground()
+        except Exception:
+            return None
+        if not w:
+            return None
+        title = " ".join(w[0].split())[:80] or "(no title)"
+        return f"{title} [{w[1]}]" if w[1] else title
+
+    def _windows(self) -> list[str]:
+        try:
+            return list(self.list_windows())
+        except Exception:
+            return []
 
     async def _point(self, cmd: Command, timing: ActionTiming, frame: Frame) -> None:
         """Hand one instruction to the pointer lane; gate and run each line it returns."""
@@ -430,6 +551,8 @@ class Brain:
             if t.app_response_t is not None and t.feedback_t is None and t.extra.get("app_frame_seq", 1 << 30) <= frame.seq:
                 t.feedback_t = request_t
         cursor_px = self._cursor_px(frame)
+        self._skip_rest = None
+        self._look_first = False
         a = self.tasks.active()
         context = build_context(
             task=self.task,
@@ -446,6 +569,8 @@ class Brain:
             hints=self.hints,
             dry_run=self.cfg.dry_run,
             space=self.space,
+            focused=self._focused(),
+            windows=None if self.cfg.dry_run else self._windows(),
         )
         self.feedback = []
         images = list(frames) + self.extra_images
@@ -647,7 +772,12 @@ class Brain:
         if frame is None:
             return None
         answers = await self._decide(
-            [dq.step_done()], text=f"Task: {self.task}\nExpected effect: {summary}", images=[frame]
+            [dq.step_done()],
+            # Judge the task, not the agent's own words: "I cannot find the window"
+            # was once accepted as done because the screen agreed with that sentence.
+            text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
+                  f"on screen.\nThe agent's own summary (do not take its word): {summary}"),
+            images=[frame],
         )
         if not answers:
             return None
@@ -659,9 +789,14 @@ class Brain:
     async def run(self, task: str) -> RunResult:
         self.task = task
         self._said = set()
+        self._typed = {}
         start = self.clock.now()
-        if self.tasks.active() is None:
-            self.tasks.add(task, activate=True)
+        active = self.tasks.active()
+        if active is None or active.title.strip() != task.strip():
+            # A task left active by an earlier run must not pose as this one
+            # (the planner was shown "show me a dry run" during a Notepad task).
+            active = self.tasks.add(task, activate=True)
+        self._task_id = active.id
         first = await self.ring.wait_first(timeout=5.0)
         if first is None:
             return RunResult("error", error="no frames captured (Screen Recording permission?)")
@@ -740,7 +875,9 @@ class Brain:
                     if not self.cfg.dry_run and turn < self.cfg.max_turns:
                         self.print(f"not done yet: step_done p={p:.2f} < {self.cfg.done_threshold}, continuing")
                         self.feedback.append(
-                            f"Verifier thinks the task is not done yet (p={p:.2f}). Check the screen and continue."
+                            f"Verifier thinks the task is not done yet (p={p:.2f}). Look at the screenshot: do not "
+                            "repeat commands that already ran unless it shows they had no effect. If the result is "
+                            "in another window or you are blocked, say so."
                         )
                         self._done_summary = None
                         continue
@@ -757,6 +894,8 @@ class Brain:
             # Let the screen react before the next observation.
             await self._settle()
         result.turns = turn
+        if result.status == "done" and getattr(self, "_task_id", None) is not None:
+            self.tasks.done(self._task_id)  # or the next run would inherit it as its active task
         # Clocks still waiting for a screen change are not worth waiting for.
         for w in self._watchers:
             w.cancel()

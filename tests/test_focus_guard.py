@@ -1,0 +1,176 @@
+"""Focus guard: live input only goes to the window the planner asked for.
+
+A real Windows run typed into the wrong app while Notepad was still opening
+(it had waited a fixed 1.5 s; Notepad took 8 s)."""
+import asyncio
+
+from freefall.commands import Command, parse_line
+from freefall.tasks import TaskStore
+from freefall.winplatform import window_matches
+from test_brain import make
+
+
+def typed(backend):
+    return [e.text for e in backend.posted if e.kind == "unicode"]
+
+
+def live(script, **cfg):
+    brain, provider, backend, _ = make(script, dry_run=False, early_done_threshold=None, verify_done=False,
+                                       replan_check=False, app_response_timeout_s=0.01, **cfg)
+    return brain, backend
+
+
+def test_window_matches_title_or_program():
+    assert window_matches("Notepad", ("Untitled - Notepad", "notepad"))
+    assert window_matches("notepad", ("*hello - Bloc-notes", "notepad"))  # other language, same program
+    assert window_matches("Google Chrome", ("Inbox - Google Chrome", "chrome"))
+    assert not window_matches("Notepad", ("ChatGPT", "chatgpt"))
+    assert not window_matches("Notepad", None) and not window_matches(" ", ("x", "y"))
+
+
+def test_waitfor_parses():
+    cmd = parse_line('waitfor "Notepad" 5000', width=100, height=100)
+    assert isinstance(cmd, Command) and cmd.args == {"text": "Notepad", "ms": 5000}
+    assert not isinstance(parse_line("waitfor Notepad", width=100, height=100), Command)
+
+
+def test_typing_waits_until_the_app_is_in_front():
+    brain, backend = live(['press return\nwaitfor "Notepad" 3000\ntype "hello"\ndone "ok"\n'])
+    front = [("ChatGPT", "chatgpt")]
+    brain.foreground = lambda: front[0]
+
+    async def go():
+        async def app_opens():
+            await asyncio.sleep(0.3)
+            assert typed(backend) == []  # nothing typed while the other app is in front
+            front[0] = ("Untitled - Notepad", "notepad")
+
+        opener = asyncio.create_task(app_opens())
+        result = await brain.run("t")
+        await opener
+        return result
+
+    result = asyncio.run(go())
+    assert typed(backend) == ["hello"] and result.status == "done"
+
+
+def test_waitfor_timeout_types_nothing_and_tells_the_planner():
+    brain, backend = live(['press return\nwaitfor "Notepad" 300\ntype "hello"\ndone "ok"\n', 'say "hm"\n'], max_turns=1)
+    brain.foreground = lambda: ("ChatGPT", "chatgpt")
+    result = asyncio.run(brain.run("t"))
+    assert typed(backend) == [] and result.status != "done"
+    assert any("waitfor failed" in f and "ChatGPT" in f for f in brain.feedback)
+
+
+def test_input_after_enter_needs_a_fresh_look():
+    brain, backend = live(['type "notepad"\npress return\ntype "hello"\n', 'done "ok"\n'], max_turns=1)
+    brain.foreground = lambda: ("Search", "searchhost")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["notepad"]
+    assert any("waitfor" in f for f in brain.feedback)
+
+
+def test_dry_run_is_not_slowed_or_blocked():
+    brain, provider, backend, _ = make(['press return\nwaitfor "Notepad"\ntype "hello"\ndone "ok"\n'])
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello"]
+
+
+def test_planner_is_told_which_window_is_in_front():
+    brain, backend = live(['done "ok"\n'])
+    brain.foreground = lambda: ("Untitled - Notepad", "notepad")
+    seen = []
+    orig = brain.provider.stream
+
+    def spy(messages, **kw):
+        seen.append(messages[-1].content)
+        return orig(messages, **kw)
+
+    brain.provider.stream = spy
+    asyncio.run(brain.run("t"))
+    assert "In front (gets your typing and key presses): Untitled - Notepad [notepad]" in seen[0]
+
+
+def test_old_active_task_does_not_pose_as_this_one():
+    store = TaskStore()
+    store.add("show me a dry run", activate=True)
+    brain, provider, backend, _ = make(['done "ok"\n'])
+    brain.tasks = store
+    asyncio.run(brain.run("open notepad"))
+    assert store.active() is None or store.active().title != "show me a dry run"
+    assert [t.title for t in store.list("done")] == ["open notepad"]
+
+
+def test_focus_brings_the_named_window_forward_then_types(monkeypatch):
+    brain, backend = live(['focus "Ctrl+Alt+Speak test pad"\ntype "hello"\ndone "ok"\n'])
+    front = [("Decoy pad", "pythonw")]
+    brain.foreground = lambda: front[0]
+
+    def focus(want):
+        front[0] = (want, "pythonw")
+        return True
+
+    brain.focus_window = focus
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello"]
+
+
+def test_focus_on_a_missing_window_types_nothing(monkeypatch):
+    monkeypatch.setattr("sys.platform", "win32")
+    brain, backend = live(['focus "Nope"\ntype "hello"\n', 'say "x"\n'], max_turns=1)
+    brain.foreground = lambda: ("Decoy pad", "pythonw")
+    brain.focus_window = lambda want: False
+    brain.list_windows = lambda: ["Decoy pad", "Ctrl+Alt+Speak test pad"]
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == []
+    assert any("focus failed" in f and "Ctrl+Alt+Speak test pad" in f for f in brain.feedback)
+
+
+def test_same_text_is_not_typed_a_third_time():
+    script = ['type "hello-abc"\n'] * 4
+    brain, backend = live(script, max_turns=4)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello-abc", "hello-abc"]
+
+
+def test_planner_sees_open_windows_and_done_is_judged_on_the_task():
+    brain, provider, backend, _ = make(['done "I cannot find the window"\n'], dry_run=False,
+                                       early_done_threshold=None, replan_check=False)
+    brain.foreground = lambda: ("Decoy pad", "pythonw")
+    brain.list_windows = lambda: ["Decoy pad", "Ctrl+Alt+Speak test pad"]
+    contexts, asked = [], []
+    stream, decide = brain.provider.stream, brain._decide
+
+    def spy(messages, **kw):
+        contexts.append(messages[-1].content)
+        return stream(messages, **kw)
+
+    async def spy_decide(questions, text="", images=()):
+        asked.append(text)
+        return await decide(questions, text=text, images=images)
+
+    brain.provider.stream, brain._decide = spy, spy_decide
+    asyncio.run(brain.run("type hello in the test pad"))
+    assert 'Open windows, front to back (use focus "name" to switch): Decoy pad | Ctrl+Alt+Speak test pad' in contexts[0]
+    assert any("everything the task asks for is complete" in t and "do not take its word" in t for t in asked)
+
+
+def test_one_shot_runs_start_with_a_clean_task_list():
+    store = TaskStore()
+    store.add("old active", activate=True)
+    store.add("old queued")
+    assert store.retire_open() == 2 and store.summary() == "none"
+
+
+def test_open_window_list_never_carries_titles():
+    from freefall.winplatform import window_labels
+
+    windows = [("Decoy pad", "pythonw"), ("(3) Home / X - Google Chrome", "chrome"),
+               ("my private medical note - Notepad", "notepad"), ("Bank statement March - Google Chrome", "chrome"),
+               ("Ctrl+Alt+Speak test pad", "pythonw"), ("Payments dashboard - Google Chrome", "chrome")]
+    labels = window_labels(windows)
+    assert labels == ["pythonw", "chrome", "notepad", "chrome (2)", "pythonw (2)", "chrome (3)"]
+    sent = " ".join(labels).lower()
+    for private in ("home / x", "medical", "bank", "payments", "decoy", "test pad"):
+        assert private not in sent

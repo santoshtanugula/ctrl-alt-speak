@@ -11,6 +11,7 @@ physical pixels even with 125% / 150% scaling.
 """
 from __future__ import annotations
 
+import re
 import sys
 
 from .types import DisplayGeometry
@@ -137,3 +138,221 @@ def make_live_backend():
     from .act.quartz import QuartzBackend
 
     return QuartzBackend()
+
+
+def foreground_window() -> tuple[str, str] | None:
+    """(window title, program name like "notepad") of the window that gets
+    keyboard input right now. None off Windows or when nothing is in front."""
+    if not is_windows():
+        return None
+    u = _win()
+    hwnd = u.GetForegroundWindow()
+    if not hwnd:
+        return None
+    return _title(u, hwnd), _app_of(hwnd)
+
+
+def window_matches(want: str, window: tuple[str, str] | None) -> bool:
+    """True when `want` names the window in front: part of its title or its program name."""
+    if not window or not want.strip():
+        return False
+    w = want.strip().lower()
+    title, app = window[0].lower(), window[1].lower()
+    return w in title or (bool(app) and (w in app or app in w.replace(" ", "")))
+
+
+def _win():
+    """user32 with the argument types the window helpers need."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    u.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+    u.IsWindowVisible.argtypes = (wintypes.HWND,)
+    u.IsIconic.argtypes = (wintypes.HWND,)
+    u.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+    u.SetForegroundWindow.argtypes = (wintypes.HWND,)
+    u.BringWindowToTop.argtypes = (wintypes.HWND,)
+    u.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+    u.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+    u.GetWindowLongW.restype = ctypes.c_long
+    u.GetWindow.argtypes = (wintypes.HWND, ctypes.c_uint)
+    u.GetWindow.restype = wintypes.HWND
+    return u
+
+
+def _title(u, hwnd) -> str:
+    import ctypes
+
+    n = u.GetWindowTextLengthW(hwnd)
+    if n <= 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(n + 1)
+    u.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value
+
+
+def _app_of(hwnd) -> str:
+    """Program name of a window's process, like "notepad". "" when unknown."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = _win()
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    u.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    pid = wintypes.DWORD(0)
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(1024)
+        path = ctypes.create_unicode_buffer(1024)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+            return ""
+        return path.value.replace("/", "\\").rsplit("\\", 1)[-1].rsplit(".", 1)[0].lower()
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def window_labels(windows: list[tuple[str, str]], limit: int = 12) -> list[str]:
+    """What the planner is shown for each open window (title, app), front to back.
+
+    Titles carry private text (a note's first line, an email subject, a page
+    title), and most of these windows are not even in the screenshot. So no
+    title is ever sent: a window is named by its program, and several windows
+    of one program are numbered front to back: chrome, chrome (2), chrome (3).
+    A title the user says out loud still works with focus: it is matched on
+    this PC, not by the model."""
+    seen: dict[str, int] = {}
+    out: list[str] = []
+    for _title, app in windows:
+        app = app or "unknown"
+        seen[app] = seen.get(app, 0) + 1
+        out.append(app if seen[app] == 1 else f"{app} ({seen[app]})")
+    return out[:limit]
+
+
+def _top_windows() -> list[tuple[int, str]]:
+    """(handle, title) of the windows a person could switch to, front to back."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = _win()
+    dwm = None
+    try:
+        dwm = ctypes.WinDLL("dwmapi")
+    except OSError:
+        pass
+    out: list[tuple[int, str]] = []
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, _lparam):
+        if not u.IsWindowVisible(hwnd):
+            return True
+        title = _title(u, hwnd)
+        if not title.strip():
+            return True
+        if u.GetWindowLongW(hwnd, -20) & 0x80:  # GWL_EXSTYLE & WS_EX_TOOLWINDOW
+            return True
+        if u.GetWindow(hwnd, 4):  # GW_OWNER: an owned popup, not a window of its own
+            return True
+        if dwm is not None:
+            cloaked = wintypes.DWORD(0)  # DWMWA_CLOAKED: hidden store apps, other virtual desktops
+            dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+            if cloaked.value:
+                return True
+        out.append((int(hwnd), title))
+        return True
+
+    keep = EnumProc(cb)
+    u.EnumWindows.argtypes = (EnumProc, wintypes.LPARAM)
+    u.EnumWindows(keep, 0)
+    return out
+
+
+def list_windows(limit: int = 12) -> list[str]:
+    """Privacy-trimmed labels of the open windows, front to back (see
+    window_labels). Empty off Windows."""
+    if not is_windows():
+        return []
+    try:
+        return window_labels([(t, _app_of(h)) for h, t in _top_windows()], limit)
+    except Exception:
+        return []
+
+
+def window_titles(limit: int = 50) -> list[str]:
+    """Full titles, front to back. For tests and local checks only: never sent to a model."""
+    return [t for _h, t in _top_windows()[:limit]] if is_windows() else []
+
+
+def find_window(want: str) -> int | None:
+    """Handle of the open window `want` names. In order: an exact title, a
+    label from the open-windows list ("notepad", "chrome (2)" = second chrome
+    window from the front), then the front-most title that contains it."""
+    w = want.strip().lower()
+    if not w or not is_windows():
+        return None
+    windows = _top_windows()
+    for hwnd, title in windows:
+        if title.strip().lower() == w:
+            return hwnd
+    m = re.fullmatch(r"(.+?)(?: \((\d+)\))?", w)
+    app_part, nth = m.group(1).strip(), int(m.group(2) or 1)
+    count = 0
+    for hwnd, _title in windows:
+        if _app_of(hwnd) == app_part:
+            count += 1
+            if count == nth:
+                return hwnd
+    for hwnd, title in windows:
+        if w in title.lower():
+            return hwnd
+    return None
+
+
+def focus_window(want: str) -> bool:
+    """Bring the named window to the front. True when Windows accepted it;
+    the caller still checks foreground_window() before sending input."""
+    import ctypes
+
+    hwnd = find_window(want)
+    if hwnd is None:
+        return False
+    u = _win()
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)  # SW_RESTORE
+    if u.SetForegroundWindow(hwnd):
+        return True
+    # Windows refuses focus changes from a background program unless it has
+    # just sent input. A tap of Alt (tagged as ours) is the documented way in.
+    from .act.win32input import OUR_TAG
+
+    u.keybd_event.argtypes = (ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_ulong, ctypes.c_size_t)
+    u.keybd_event(0x12, 0, 0, OUR_TAG)
+    u.keybd_event(0x12, 0, 2, OUR_TAG)  # KEYEVENTF_KEYUP
+    u.BringWindowToTop(hwnd)
+    return bool(u.SetForegroundWindow(hwnd))
+
+
+def foreground_center() -> tuple[float, float] | None:
+    """Middle of the window in front, in the same coordinates as the displays."""
+    if not is_windows():
+        return None
+    from ctypes import byref, wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    hwnd = u.GetForegroundWindow()
+    r = wintypes.RECT()
+    if not hwnd or not u.GetWindowRect(hwnd, byref(r)) or r.right <= r.left:
+        return None
+    return (r.left + r.right) / 2, (r.top + r.bottom) / 2
