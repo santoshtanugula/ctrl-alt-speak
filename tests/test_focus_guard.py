@@ -174,3 +174,23 @@ def test_open_window_list_never_carries_titles():
     sent = " ".join(labels).lower()
     for private in ("home / x", "medical", "bank", "payments", "decoy", "test pad"):
         assert private not in sent
+
+
+def test_a_correction_after_select_all_may_type_the_same_text_again():
+    # Real scorecard run: text went in twice, the model pressed Ctrl+A to replace it, and was refused.
+    script = ['type "hello-abc"\n', 'type "hello-abc"\n', 'press ctrl+a\ntype "hello-abc"\n', 'type "hello-abc"\n',
+              'type "hello-abc"\n']
+    brain, backend = live(script, max_turns=5)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello-abc"] * 4  # two, the correction, one more; the fifth is refused again
+
+
+def test_only_a_window_the_request_names_is_listed_by_its_title():
+    from freefall.winplatform import window_labels
+
+    open_now = [("Other notes", "pythonw"), ("Ctrl+Alt+Speak test pad", "pythonw"),
+                ("Inbox (3) - a private subject", "chrome"), ("Pay", "chrome")]
+    task = 'Switch to the window titled "ctrl+alt+speak  test pad" and type hi. Do not pay anyone.'
+    assert window_labels(open_now, task=task) == ["pythonw", "Ctrl+Alt+Speak test pad", "chrome", "chrome (2)"]
+    assert window_labels(open_now) == ["pythonw", "pythonw (2)", "chrome", "chrome (2)"]

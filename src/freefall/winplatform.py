@@ -222,21 +222,27 @@ def _app_of(hwnd) -> str:
         kernel32.CloseHandle(handle)
 
 
-def window_labels(windows: list[tuple[str, str]], limit: int = 12) -> list[str]:
+def window_labels(windows: list[tuple[str, str]], limit: int = 12, task: str = "") -> list[str]:
     """What the planner is shown for each open window (title, app), front to back.
 
     Titles carry private text (a note's first line, an email subject, a page
     title), and most of these windows are not even in the screenshot. So no
     title is ever sent: a window is named by its program, and several windows
     of one program are numbered front to back: chrome, chrome (2), chrome (3).
-    A title the user says out loud still works with focus: it is matched on
-    this PC, not by the model."""
+    The one exception is a window the user's own request names in full: that
+    title came from the user, so it is shown as is (two unnamed "pythonw"
+    windows made a model guess which one it was asked to type in)."""
+    said = " ".join(task.split()).casefold()
     seen: dict[str, int] = {}
     out: list[str] = []
-    for _title, app in windows:
+    for title, app in windows:
         app = app or "unknown"
         seen[app] = seen.get(app, 0) + 1
-        out.append(app if seen[app] == 1 else f"{app} ({seen[app]})")
+        name = " ".join(title.split())
+        if len(name) >= 4 and name.casefold() in said:
+            out.append(name)
+        else:
+            out.append(app if seen[app] == 1 else f"{app} ({seen[app]})")
     return out[:limit]
 
 
@@ -278,13 +284,13 @@ def _top_windows() -> list[tuple[int, str]]:
     return out
 
 
-def list_windows(limit: int = 12) -> list[str]:
+def list_windows(limit: int = 12, task: str = "") -> list[str]:
     """Privacy-trimmed labels of the open windows, front to back (see
     window_labels). Empty off Windows."""
     if not is_windows():
         return []
     try:
-        return window_labels([(t, _app_of(h)) for h, t in _top_windows()], limit)
+        return window_labels([(t, _app_of(h)) for h, t in _top_windows()], limit, task)
     except Exception:
         return []
 
