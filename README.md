@@ -1,0 +1,38 @@
+# Ctrl+Alt+Speak
+
+**Talk to your Windows PC. Point with your pen. It does the work.**
+Open source, any AI model, built on [Freefall](https://github.com/walidboulanouar/freefall).
+
+> Status: early. Dry run (practice mode) works; live control is being tested on real PCs.
+
+```mermaid
+flowchart LR
+    V["You say it<br/>(wake word, no keys)"] --> B
+    P["You point<br/>(pen or mouse)"] --> B
+    S["Your screen"] --> B
+    B["Brain<br/>any AI model"] --> G{"Safety check<br/>asks before send/delete"}
+    G --> A["Mouse + keyboard<br/>on Windows"]
+    U["Esc twice = stop<br/>touch mouse = take over"] -.-> A
+```
+
+| | Ctrl+Alt+Speak |
+|---|---|
+| Windows | 10 and 11, any display scaling, multiple screens |
+| Models | OpenAI, Anthropic, Gemini, OpenRouter, or a model on your PC |
+| Safe by default | Practice mode until you choose live |
+| Price | Free (you pay only your model, free models work) |
+
+## Try it (practice mode, clicks nothing)
+
+Needs the official Python 3.11+ from python.org (Windows Smart App Control blocks unsigned builds).
+
+```powershell
+git clone https://github.com/santoshtanugula/ctrl-alt-speak; cd ctrl-alt-speak
+py -3.11 -m venv .venv; .venv\Scripts\pip install -e ".[voice]"
+.venv\Scripts\ctrl-alt-speak doctor
+.venv\Scripts\ctrl-alt-speak run --provider fake:demo --decider local --text "show me a dry run"
+```
+
+## Credits
+
+Built on Freefall by Walid Boulanouar, MIT licence. See [NOTICE.md](NOTICE.md).

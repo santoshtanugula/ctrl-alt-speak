@@ -1,0 +1,200 @@
+"""Windows port: pure parts run everywhere, Win32 smoke tests only on Windows."""
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+import pytest
+
+from freefall.act.events import HeldState, OSEvent, plan_events
+from freefall.act.keys import normalize_key, parse_combo
+from freefall.act.win32input import (
+    KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP,
+    KEYEVENTF_UNICODE,
+    MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_HWHEEL,
+    MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_MOVE,
+    MOUSEEVENTF_VIRTUALDESK,
+    MOUSEEVENTF_WHEEL,
+    VK,
+    VirtualDesktop,
+    Win32Backend,
+    plan_inputs,
+    vk_for,
+)
+from freefall.brain.prompt import platform_prompt, SYSTEM_PROMPT
+from freefall.commands import parse_line
+
+# A 150% laptop (2880x1800 physical) with a 1920x1080 monitor to its left.
+DESK = VirtualDesktop(-1920, 0, 1920 + 2880, 1800)
+ABS = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
+
+
+def test_normalise_corners_and_clamp():
+    assert DESK.normalise(-1920, 0) == (0, 0)
+    assert DESK.normalise(-1920 + DESK.width - 1, DESK.height - 1) == (65535, 65535)
+    assert DESK.normalise(-5000, -10) == (0, 0)
+    assert DESK.normalise(99999, 99999) == (65535, 65535)
+    # primary monitor origin sits 40% across this desktop
+    nx, ny = DESK.normalise(0, 0)
+    assert abs(nx - round(1920 * 65535 / (DESK.width - 1))) <= 1 and ny == 0
+
+
+def test_click_is_move_then_down_up():
+    recs = plan_inputs(OSEvent("mouse_move", 100.0, 200.0), DESK)
+    assert recs == [("mouse", *DESK.normalise(100, 200), 0, ABS)]
+    down = plan_inputs(OSEvent("mouse_down", 100.0, 200.0, button="left"), DESK)
+    assert down[-1] == ("mouse", 0, 0, 0, MOUSEEVENTF_LEFTDOWN)
+    up = plan_inputs(OSEvent("mouse_up", None, None, button="left"), DESK)
+    assert up == [("mouse", 0, 0, 0, MOUSEEVENTF_LEFTUP)]  # at the cursor: no move
+
+
+def test_scroll_signs_match_windows_wheel():
+    # events.py: negative dy = scroll down; Windows wheel negative = down.
+    recs = plan_inputs(OSEvent("scroll", 10.0, 10.0, dx=0, dy=-3), DESK)
+    assert recs[-1] == ("mouse", 0, 0, -360, MOUSEEVENTF_WHEEL)
+    # events.py horizontal: positive = left; Windows HWHEEL positive = right.
+    recs = plan_inputs(OSEvent("scroll", 10.0, 10.0, dx=2, dy=0), DESK)
+    assert recs[-1] == ("mouse", 0, 0, -240, MOUSEEVENTF_HWHEEL)
+
+
+def test_keys_extended_and_keyup():
+    assert plan_inputs(OSEvent("key_down", key="a", keycode=0), DESK) == [("key", 0x41, 0, 0)]
+    assert plan_inputs(OSEvent("key_up", key="left", keycode=123), DESK) == [
+        ("key", 0x25, 0, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)]
+
+
+def test_cmd_means_ctrl_and_win_is_the_windows_key():
+    assert vk_for("cmd") == 0x11 == vk_for("control")
+    assert normalize_key("win") == "windows" and vk_for("windows") == 0x5B
+    assert parse_combo("ctrl+shift+t") == ["control", "shift", "t"]
+    assert parse_combo("win+d") == ["windows", "d"]
+
+
+def test_every_named_key_has_a_windows_code():
+    from freefall.act.keys import KEY_CODES
+
+    missing = [k for k in KEY_CODES if k not in VK]
+    assert missing == []
+    with pytest.raises(ValueError):
+        vk_for("fn")  # no Windows equivalent: refuse, never press something else
+
+
+def test_unicode_typing_handles_emoji_and_newline():
+    recs = plan_inputs(OSEvent("unicode", text="hi\n😀"), DESK)
+    chars = [r for r in recs if r[3] & KEYEVENTF_UNICODE and not r[3] & KEYEVENTF_KEYUP]
+    assert [r[2] for r in chars] == [ord("h"), ord("i"), 0xD83D, 0xDE00]  # emoji = surrogate pair
+    enters = [r for r in recs if r[1] == 0x0D]
+    assert len(enters) == 2  # Enter down + up for the newline
+
+
+def test_backend_sends_each_event_and_reports_blocks():
+    sent: list[list[tuple]] = []
+
+    def sender(records):
+        sent.append(records)
+        return len(records)
+
+    b = Win32Backend(sender=sender, desktop=lambda: DESK)
+    cmd = parse_line("click 50 60")
+    from freefall.act.mapping import Mapping
+
+    for ev in plan_events(cmd, Mapping(100, 100, 0.0, 0.0, 2880.0, 1800.0), HeldState()):
+        b.post(ev)
+    flat = [r for batch in sent for r in batch]
+    buttons = [r[4] for r in flat if r[4] in (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP)]
+    assert buttons == [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP]
+    assert flat[0][4] == ABS  # moves there first
+
+    blocked = Win32Backend(sender=lambda recs: 0, desktop=lambda: DESK)
+    with pytest.raises(OSError, match="admin window"):
+        blocked.post(OSEvent("key_down", key="a", keycode=0))
+
+
+def test_windows_prompt_swaps_mac_wording():
+    win = platform_prompt(SYSTEM_PROMPT, "win32")
+    assert "macOS" not in win and "Spotlight" not in win and "cmd+" not in win
+    assert "Windows computer" in win and "alt+tab" in win
+    assert platform_prompt(SYSTEM_PROMPT, "darwin") == SYSTEM_PROMPT
+
+
+def test_hook_events_follow_the_same_rules():
+    from freefall.act.interrupt import ESC_KEYCODE, UserInputMonitor
+    from freefall.act.win32input import OUR_TAG  # noqa: F401  same tag as macOS
+    from freefall.safety import KillSwitch
+
+    ks = KillSwitch()
+    seen = []
+    mon = UserInputMonitor(ks, on_user_input=seen.append)
+    mon.handle("mouse_move", None, tagged=True, now=1.0)  # our own injected move: ignored
+    assert seen == []
+    mon.handle("mouse_down", None, tagged=False, now=1.1)  # pen tap or real click
+    assert seen == ["mouse_down"]
+    mon.handle("key_down", ESC_KEYCODE, tagged=False, now=2.0)
+    mon.handle("key_down", ESC_KEYCODE, tagged=False, now=2.5)
+    assert ks.stopped
+
+
+# ---------------------------------------------------------------- Windows only
+win_only = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
+
+
+@win_only
+def test_win_displays_cursor_and_desktop():
+    from freefall.capture.displays import cursor_position, list_displays
+    from freefall.winplatform import ensure_dpi_aware, virtual_desktop
+
+    assert ensure_dpi_aware() != "unaware"
+    ds = list_displays()
+    assert ds and ds[0].is_main
+    desk = virtual_desktop()
+    for d in ds:
+        assert desk.x <= d.x and d.x + d.width_pt <= desk.x + desk.width
+    x, y = cursor_position()
+    assert desk.x <= x < desk.x + desk.width and desk.y <= y < desk.y + desk.height
+
+
+@win_only
+def test_win_capture_grabs_main_screen():
+    from freefall.capture.backends import make_backend
+    from freefall.capture.displays import pick_display
+
+    img = make_backend("auto").grab(pick_display(1), 800)
+    assert max(img.size) <= 800 and min(img.size) > 0
+
+
+@win_only
+def test_win_hooks_install_and_stop():
+    from freefall.act.interrupt import UserInputMonitor
+    from freefall.safety import KillSwitch
+
+    mon = UserInputMonitor(KillSwitch()).start()
+    assert mon.error is None
+    mon.stop()
+
+
+@win_only
+@pytest.mark.skipif(os.environ.get("CAS_LIVE_INPUT_TEST") != "1",
+                    reason="moves the real mouse: set CAS_LIVE_INPUT_TEST=1")
+def test_win_sendinput_moves_the_real_cursor_and_hooks_ignore_it():
+    from freefall.act.interrupt import UserInputMonitor
+    from freefall.capture.displays import cursor_position, pick_display
+    from freefall.safety import KillSwitch
+
+    seen = []
+    mon = UserInputMonitor(KillSwitch(), on_user_input=seen.append).start()
+    d = pick_display(1)
+    start = cursor_position()
+    target = (d.x + d.width_pt / 2, d.y + d.height_pt / 2)
+    b = Win32Backend()
+    b.post(OSEvent("mouse_move", *target))
+    time.sleep(0.2)
+    x, y = cursor_position()
+    b.post(OSEvent("mouse_move", *start))
+    mon.stop()
+    assert abs(x - target[0]) <= 2 and abs(y - target[1]) <= 2
+    assert seen == [], "our own tagged move must not count as user input"
