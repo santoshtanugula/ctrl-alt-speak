@@ -172,6 +172,8 @@ class UserInputMonitor:
 
         # Keep the callbacks alive for the hook's lifetime.
         self._win_procs = (HOOKPROC(on_key), HOOKPROC(on_mouse))
+        kernel32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
+        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
         hmod = kernel32.GetModuleHandleW(None)
         kb = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._win_procs[0], hmod, 0)
         ms = user32.SetWindowsHookExW(WH_MOUSE_LL, self._win_procs[1], hmod, 0)

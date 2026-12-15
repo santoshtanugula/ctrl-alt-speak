@@ -130,7 +130,8 @@ def test_prompt_names_the_grid_only_for_grid_models():
     assert "0-1000 grid" not in system_prompt(PIXELS)
 
 
-def test_prompt_uses_menus_by_keyboard_and_its_keys_parse():
+def test_prompt_uses_menus_by_keyboard_and_its_keys_parse(monkeypatch):
+    monkeypatch.setattr("sys.platform", "darwin")  # the macOS wording; Windows: tests/test_windows.py
     for space in (PIXELS, NORM1000):
         assert "never by clicking the menu bar" in system_prompt(space)
     for line in ("press cmd+shift+/", "press cmd+,", "press down", "press return"):
