@@ -11,6 +11,7 @@ physical pixels even with 125% / 150% scaling.
 """
 from __future__ import annotations
 
+import re
 import sys
 
 from .types import DisplayGeometry
@@ -225,18 +226,17 @@ def window_labels(windows: list[tuple[str, str]], limit: int = 12) -> list[str]:
     """What the planner is shown for each open window (title, app), front to back.
 
     Titles carry private text (a note's first line, an email subject, a page
-    title), and most of these windows are not even in the screenshot. So a
-    window is named by its program only. When several windows share a program
-    a short piece of the title is added, or they could not be told apart."""
-    apps = [a or "unknown" for _t, a in windows]
+    title), and most of these windows are not even in the screenshot. So no
+    title is ever sent: a window is named by its program, and several windows
+    of one program are numbered front to back: chrome, chrome (2), chrome (3).
+    A title the user says out loud still works with focus: it is matched on
+    this PC, not by the model."""
+    seen: dict[str, int] = {}
     out: list[str] = []
-    for (title, _a), app in zip(windows, apps):
-        if apps.count(app) == 1:
-            label = app
-        else:
-            label = f"{app}: {' '.join(title.split())[:32]}"
-        if label not in out:
-            out.append(label)
+    for _title, app in windows:
+        app = app or "unknown"
+        seen[app] = seen.get(app, 0) + 1
+        out.append(app if seen[app] == 1 else f"{app} ({seen[app]})")
     return out[:limit]
 
 
@@ -295,8 +295,9 @@ def window_titles(limit: int = 50) -> list[str]:
 
 
 def find_window(want: str) -> int | None:
-    """Handle of the open window `want` names: exact title first, then the
-    front-most title that contains it."""
+    """Handle of the open window `want` names. In order: an exact title, a
+    label from the open-windows list ("notepad", "chrome (2)" = second chrome
+    window from the front), then the front-most title that contains it."""
     w = want.strip().lower()
     if not w or not is_windows():
         return None
@@ -304,15 +305,16 @@ def find_window(want: str) -> int | None:
     for hwnd, title in windows:
         if title.strip().lower() == w:
             return hwnd
+    m = re.fullmatch(r"(.+?)(?: \((\d+)\))?", w)
+    app_part, nth = m.group(1).strip(), int(m.group(2) or 1)
+    count = 0
+    for hwnd, _title in windows:
+        if _app_of(hwnd) == app_part:
+            count += 1
+            if count == nth:
+                return hwnd
     for hwnd, title in windows:
         if w in title.lower():
-            return hwnd
-    # A label from the open-windows list: "notepad" or "pythonw: Decoy pad".
-    app_part, _, title_part = w.partition(": ")
-    for hwnd, title in windows:
-        app = _app_of(hwnd)
-        if app and app == app_part and (not title_part or title.lower().startswith(title_part)
-                                        or " ".join(title.split()).lower().startswith(title_part)):
             return hwnd
     return None
 

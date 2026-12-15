@@ -163,11 +163,14 @@ def test_one_shot_runs_start_with_a_clean_task_list():
     assert store.retire_open() == 2 and store.summary() == "none"
 
 
-def test_open_window_list_hides_private_titles():
+def test_open_window_list_never_carries_titles():
     from freefall.winplatform import window_labels
 
-    windows = [("Decoy pad", "pythonw"), ("Ctrl+Alt+Speak test pad", "pythonw"),
-               ("my private medical note - Notepad", "notepad"), ("Bank statement March - Google Chrome", "chrome")]
+    windows = [("Decoy pad", "pythonw"), ("(3) Home / X - Google Chrome", "chrome"),
+               ("my private medical note - Notepad", "notepad"), ("Bank statement March - Google Chrome", "chrome"),
+               ("Ctrl+Alt+Speak test pad", "pythonw"), ("Payments dashboard - Google Chrome", "chrome")]
     labels = window_labels(windows)
-    assert labels == ["pythonw: Decoy pad", "pythonw: Ctrl+Alt+Speak test pad", "notepad", "chrome"]
-    assert not any("medical" in l or "Bank" in l for l in labels)
+    assert labels == ["pythonw", "chrome", "notepad", "chrome (2)", "pythonw (2)", "chrome (3)"]
+    sent = " ".join(labels).lower()
+    for private in ("home / x", "medical", "bank", "payments", "decoy", "test pad"):
+        assert private not in sent
