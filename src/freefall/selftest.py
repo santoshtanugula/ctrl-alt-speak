@@ -56,13 +56,21 @@ def synth(text: str, path: Path, timeout: float = 60.0) -> None:
         raise RuntimeError((done.stderr or "no voice file was made").strip().splitlines()[-1][:160])
 
 
-def act_in_pad(command: str, model: str | None, folder: Path, timeout: float = 120.0) -> str:
-    """Do the command for real in a fresh test window; return what the window holds after."""
+def act_in_pad(command: str, model: str | None, folder: Path, timeout: float = 120.0,
+               record: Path | None = None, caption: str = "") -> str:
+    """Do the command for real in a fresh test window; return what the window holds after.
+    With `record`, a GIF of that test window alone is saved (see record.py)."""
     from . import scorecard as sc
     from .testpad import TITLE
 
     task = sc.Task("selftest", "self test", command, [sc.Pad("pad", TITLE, front=True)], {})
     procs, files = sc.open_pads(task, folder, timeout + 30)
+    recorder = None
+    if record is not None:
+        from .record import WindowRecorder
+
+        recorder = WindowRecorder(TITLE)
+        recorder.start()
     try:
         cmd = [sc._python(False), "-m", "freefall", "run", "--text", command, "--live", "--yes-live", "--quiet",
                "--runs-dir", str(folder / "runs")]
@@ -73,6 +81,11 @@ def act_in_pad(command: str, model: str | None, folder: Path, timeout: float = 1
         except subprocess.TimeoutExpired:
             pass
         time.sleep(0.5)
+        if recorder is not None:
+            total = recorder.stop()
+            saved = recorder.save(record, caption or command, total)
+            print(f"  recording: {record if saved else 'no frames (the test window was never in front)'}"
+                  + (f" ({recorder.skipped} frames skipped: another window was in front)" if recorder.skipped else ""))
         return files["pad"].read_text(encoding="utf-8", errors="replace") if files["pad"].exists() else ""
     finally:
         sc.close_pads(procs)

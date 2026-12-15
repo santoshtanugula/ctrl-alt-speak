@@ -5,6 +5,12 @@ Open source, any AI model, built on [Freefall](https://github.com/walidboulanoua
 
 > Status: early. Practice mode and live control both work on a real Windows 11 PC; see the scorecard and self test below.
 
+![A spoken sentence typed into the test window in a few seconds](docs/selftest.gif)
+
+Real recording from a Windows 11 PC, in real time: the built-in self test speaks a sentence (Windows' own
+voice, from a file), the local speech model hears the wake word, and the model types into a blank test
+window. Make your own with `python -m freefall selftest --live --record my.gif`.
+
 ```mermaid
 flowchart LR
     V["You say it<br/>(wake word, no keys)"] --> B
