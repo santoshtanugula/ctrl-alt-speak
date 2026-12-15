@@ -192,7 +192,20 @@ class Controller:
                 self._set(WORKING, "No answer: skipped that step.")
         if self.task is task:                 # ended by itself, not stopped
             self.task = None
-            self._set(LISTENING if self._listening else ASLEEP, "Done.")
+            self._set(LISTENING if self._listening else ASLEEP, self.outcome(task))
+
+    def outcome(self, task) -> str:
+        """What to show when a task ends: its answer if it left one."""
+        path = getattr(task, "result_file", None)
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+            Path(path).unlink(missing_ok=True) if path else None
+        except (OSError, ValueError):
+            data = {}
+        said = (data.get("said") or [])[-1:] or [data.get("summary") or ""]
+        if data.get("status") in {"error", "timeout"}:
+            return "That did not work."
+        return said[0][:110] or "Done."
 
     async def run(self, start_listening: bool = True) -> None:
         self._loop = asyncio.get_running_loop()
@@ -412,10 +425,15 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
     from . import mark
 
     def runner(command, marked=None):
-        extra = ["--confirm-by", "voice"]
+        import tempfile
+
+        result = Path(tempfile.gettempdir()) / f"ctrl-alt-speak-result-{time.time_ns()}.json"
+        extra = ["--confirm-by", "voice", "--speak", "--result-file", str(result)]
         if marked:
             extra += ["--mark", ",".join(str(v) for v in marked)]
-        return start_task(command, live=live, extra=extra)
+        task = start_task(command, live=live, extra=extra)
+        task.result_file = result
+        return task
 
     def marker():
         exe = Path(sys.executable)
