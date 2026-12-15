@@ -20,6 +20,8 @@ classifiers = [
 # Exact pins on purpose: this tool injects input into your Mac, so the
 # dependency set is fixed and reviewed. Bump deliberately.
 dependencies = [
+  # Saved API keys in Windows Credential Manager (python -m freefall key set ...)
+  "keyring==25.7.0; sys_platform == 'win32'",
   # MCP SDK and its additional runtime dependencies
   "mcp==1.26.0",
   "annotated-types==0.8.0",

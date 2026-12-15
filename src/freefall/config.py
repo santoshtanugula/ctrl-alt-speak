@@ -120,14 +120,18 @@ class Config:
             value = os.environ.get(name)
             if value:
                 return value
-        return None
+        from . import keystore
+
+        return keystore.get(vendor)
 
     def api_key_source(self, vendor: str) -> str | None:
         """Name of the env var that supplies the key (never the value)."""
         for name in self.key_envs.get(vendor, []):
             if os.environ.get(name):
                 return name
-        return None
+        from . import keystore
+
+        return keystore.LABEL if keystore.get(vendor) else None
 
     def base_url(self, vendor: str) -> str:
         env = os.environ.get(f"FREEFALL_{vendor.upper().replace('-', '_')}_BASE_URL")

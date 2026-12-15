@@ -28,9 +28,25 @@ Needs the official Python 3.11+ from python.org (Windows Smart App Control block
 
 ```powershell
 git clone https://github.com/santoshtanugula/ctrl-alt-speak; cd ctrl-alt-speak
-py -3.11 -m venv .venv; .venv\Scripts\pip install -e ".[voice]"
-.venv\Scripts\ctrl-alt-speak doctor
-.venv\Scripts\ctrl-alt-speak run --provider fake:demo --decider local --text "show me a dry run"
+py -3.11 -m venv .venv; .venv\Scripts\python -m pip install -e ".[voice]"
+.venv\Scripts\python -m freefall doctor
+.venv\Scripts\python -m freefall run --provider fake:demo --decider local --text "show me a dry run"
+```
+
+Use `python -m freefall`, not `ctrl-alt-speak.exe`: Smart App Control blocks that unsigned launcher.
+
+## Add a model (one key)
+
+```powershell
+.venv\Scripts\python -m freefall key set openrouter   # paste the key; it stays hidden
+.venv\Scripts\python -m freefall doctor --ping
+```
+
+```mermaid
+flowchart LR
+    K["You paste the key<br/>(hidden prompt)"] --> W["Windows Credential Manager<br/>encrypted, your user only"]
+    W --> A["Ctrl+Alt+Speak<br/>reads it at call time"]
+    F["Files, logs, config, chat"] -. "never" .- W
 ```
 
 ## Credits
