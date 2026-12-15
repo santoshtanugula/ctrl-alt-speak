@@ -47,6 +47,18 @@ def _config_from_args(args) -> Config:
     return cfg
 
 
+def fallback_decider(cfg: Config) -> str:
+    """Decider to use when the configured one has no key.
+
+    The offline 'local' checker cannot look at the screen, so it cannot tell
+    whether a step worked (a real Windows run declared "done" before typing).
+    If the planner model has a key, ask it the same questions as JSON instead.
+    """
+    if _vendor_has_key(cfg, cfg.provider) and split_spec(cfg.provider)[0] not in {"fake", "local"}:
+        return f"structured:{cfg.provider}"
+    return "local"
+
+
 def _vendor_has_key(cfg: Config, spec: str) -> bool:
     vendor, rest = split_spec(spec)
     if vendor in {"local", "heuristic", "none", "fake"}:
@@ -245,8 +257,13 @@ def doctor_notes(cfg: Config) -> list[str]:
     """Things that work but could be better. Not problems."""
     notes = []
     if not _vendor_has_key(cfg, cfg.decider):
-        notes.append(f"The safety checker {cfg.decider} has no key, so Freefall uses the offline 'local' checker. "
-                     "That works; set OPENAI_API_KEY for a smarter one.")
+        fallback = fallback_decider(cfg)
+        if fallback == "local":
+            notes.append(f"The safety checker {cfg.decider} has no key, so Freefall uses the offline 'local' checker. "
+                         "It cannot check the screen, so 'done' is not verified. Add a model key for a real check.")
+        else:
+            notes.append(f"The safety checker {cfg.decider} has no key, so your model checks the screen instead "
+                         f"({fallback}).")
     return notes
 
 
@@ -366,8 +383,8 @@ async def _run_async(args, cfg: Config) -> int:
     provider = get_provider(cfg.provider, cfg)
     decider_spec = cfg.decider
     if not _vendor_has_key(cfg, decider_spec):
-        out(f"decider {decider_spec}: key missing, using offline 'local' decider")
-        decider_spec = "local"
+        decider_spec = fallback_decider(cfg)
+        out(f"decider {cfg.decider}: key missing, using {decider_spec}")
     decider = get_decider(decider_spec, cfg)
     out(f"provider={provider.name} decider={getattr(decider, 'name', decider_spec)}")
     tele.event("session", version=__version__, live=live, provider=provider.name, decider=decider_spec,
@@ -716,8 +733,10 @@ def serve_notes(cfg: Config) -> list[str]:
     """Adjust cfg for an unattended brain and say what changed, in plain words."""
     notes = []
     if not _vendor_has_key(cfg, cfg.decider):
-        notes.append(f"safety checker {cfg.decider} has no key, using the offline 'local' checker")
-        cfg.decider = "local"
+        fallback = fallback_decider(cfg)
+        what = "the offline 'local' checker" if fallback == "local" else f"your model ({fallback})"
+        notes.append(f"safety checker {cfg.decider} has no key, using {what}")
+        cfg.decider = fallback
     if not _vendor_has_key(cfg, cfg.provider):
         vendor, _ = split_spec(cfg.provider)
         env = KEY_ENV_FOR.get(vendor, f"a {vendor} key")
