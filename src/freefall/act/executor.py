@@ -62,15 +62,15 @@ class Executor:
 
     async def _post_events(self, res: ExecResult) -> None:
         prev: OSEvent | None = None
-        typing_into = None
+        typing_into = _UNSET = object()
         for ev in res.events:
             if ev.kind == "unicode" and self.live and self.front_id is not None:
                 try:
                     now = self.front_id()
                 except Exception:
                     now = None
-                if typing_into is None:
-                    typing_into = now
+                if typing_into is _UNSET:
+                    typing_into = now  # may be None (nothing in front); a window showing up later is a change too
                 elif now != typing_into:
                     res.error = WINDOW_CHANGED
                     break

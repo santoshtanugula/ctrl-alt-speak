@@ -358,3 +358,13 @@ def test_long_text_stops_when_another_window_comes_to_the_front():
     asyncio.run(brain.run("t"))
     assert "".join(typed(backend)) == "a" * 20 + "b" * 20
     assert any("another window came to the front" in f for f in brain.feedback)
+
+
+def test_a_window_appearing_from_nothing_in_front_also_stops_long_text():
+    text = "a" * 20 + "b" * 20
+    brain, backend = live([f'type "{text}"\n', "done\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.executor.live = True
+    brain.executor.front_id = lambda: None if len(typed(backend)) < 1 else 7
+    asyncio.run(brain.run("t"))
+    assert "".join(typed(backend)) == "a" * 20
