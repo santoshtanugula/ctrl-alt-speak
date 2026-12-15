@@ -166,6 +166,7 @@ class Brain:
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
         self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
+        self._seen_fronts: dict[str, Frame] = {}  # window in front -> newest frame taken with it in front
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -386,6 +387,15 @@ class Brain:
                     self._finish_timing(timing)
                     return
             await self._waitfor(cmd, timing)
+            if cmd.verb == "focus" and not self.cfg.dry_run:
+                # Another window is in front now. Real runs judged the next turn on a
+                # picture from before the switch (focus was not counted as an input).
+                self._last_dispatch_t = self.clock.now()
+                if self.want_fresh is not None:
+                    try:
+                        self.want_fresh(self._last_dispatch_t)
+                    except Exception:
+                        pass
             return
         if cmd.verb == "point":
             if assessment is not None:
@@ -649,6 +659,7 @@ class Brain:
         """Run one planner turn. Returns (#commands, stopped_early)."""
         frames = self.ring.latest(self.cfg.frames_per_turn)
         frame = frames[-1]
+        self._remember_front(frame)
         request_t = self.clock.now()
         obs_t = max(frame.t, frame.meta.get("verified_t", frame.t))
         # feedback clock: this request includes the frames that showed earlier effects
@@ -899,15 +910,48 @@ class Brain:
                     if now_seen != seen:
                         seen, still_since = now_seen, loop.time()
 
+    def _front_key(self) -> str | None:
+        try:
+            front = self.foreground()
+        except Exception:
+            return None
+        return "|".join(str(x) for x in front) if front else None
+
+    def _remember_front(self, frame: Frame) -> None:
+        if self.cfg.dry_run:
+            return
+        key = self._front_key()
+        if key:
+            self._seen_fronts[key] = frame
+
+    def _judge_pictures(self, frame: Frame) -> tuple[list[Frame], str]:
+        """Pictures for the done check: the screen now, and, when the task went through
+        another window, the newest picture of that one.
+
+        On a real PC "read a code in one window, type it in another" was typed right and
+        then judged "not done" three times in a row: the judge saw only the window with the
+        typed code, not the one it came from. It passed once both happened to be visible.
+        """
+        self._remember_front(frame)
+        now = self._front_key()
+        others = [f for k, f in self._seen_fronts.items() if k != now and f is not frame and f.t < frame.t]
+        if now is None or not others:
+            return [frame], ""
+        other = max(others, key=lambda f: f.t)
+        return [other, frame], ("\nPictures: the first is from earlier in this task, when another window was "
+                                "in front (it shows what was there to read). The last is the screen now: "
+                                "judge whether the task is complete by the screen now.")
+
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""
         frame = self.ring.newest()
         if frame is None:
             return None
+        pictures, note = self._judge_pictures(frame)
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.task}\nExpected effect: everything the task asks for is complete.",
-            images=[frame],
+            text=f"Task: {self.task}\nExpected effect: everything the task asks for is complete.{note}",
+            images=pictures,
         )
         if not answers or answers[0].probability is None:
             return None
@@ -919,13 +963,14 @@ class Brain:
         frame = self.ring.newest()
         if frame is None:
             return None
+        pictures, note = self._judge_pictures(frame)
         answers = await self._decide(
             [dq.step_done()],
             # Judge the task, not the agent's own words: "I cannot find the window"
             # was once accepted as done because the screen agreed with that sentence.
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
-                  f"on screen.\nThe agent's own summary (do not take its word): {summary}"),
-            images=[frame],
+                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}"),
+            images=pictures,
         )
         if not answers:
             return None
@@ -939,6 +984,7 @@ class Brain:
         self._said = set()
         self._typed = {}
         self._enter_owed = None
+        self._seen_fronts = {}
         self._nudged = set()
         start = self.clock.now()
         active = self.tasks.active()

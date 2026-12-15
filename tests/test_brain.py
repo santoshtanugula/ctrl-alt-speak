@@ -302,3 +302,35 @@ def test_settle_waits_for_a_frame_taken_after_the_input_even_without_a_reported_
         return seen
 
     assert asyncio.run(go()) == b"new"
+
+
+def test_the_done_check_also_gets_the_other_window_the_task_went_through():
+    # Real scorecard: a code read in one window and typed right into another was judged
+    # "not done" three times, because the judge only saw the second window.
+    from freefall.types import Frame as _Frame
+
+    brain, provider, backend, _ = make(["done\n"], dry_run=False)
+    front = ["Source pad|pythonw"]
+    brain.foreground = lambda: tuple(front[0].split("|"))
+    source = _Frame(b"source", 10, 10, 1.0)
+    pad = _Frame(b"pad", 10, 10, 2.0)
+    brain._remember_front(source)
+    assert brain._judge_pictures(source) == ([source], "")        # one window so far: one picture
+    front[0] = "Test pad|pythonw"
+    pictures, note = brain._judge_pictures(pad)
+    assert pictures == [source, pad] and "screen now" in note
+    later = _Frame(b"pad2", 10, 10, 3.0)
+    assert brain._judge_pictures(later)[0] == [source, later]     # never two pictures of the same window
+
+
+def test_switching_windows_asks_for_a_new_picture():
+    asked = []
+    brain, backend = None, None
+    from test_focus_guard import live
+
+    brain, backend = live(['focus "pad"\n', "done\n"], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.focus_window = lambda name: True
+    brain.want_fresh = asked.append
+    asyncio.run(brain.run("go to the pad"))
+    assert len(asked) == 1 and brain._last_dispatch_t is not None
