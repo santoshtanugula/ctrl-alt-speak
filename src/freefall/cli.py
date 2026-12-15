@@ -1035,6 +1035,9 @@ def cmd_mcp(args):
     run(args.http)
 
 
+WINDOWLESS = "CTRL_ALT_SPEAK_WINDOWLESS"
+
+
 def windowless_safe() -> None:
     """Started without a console (pythonw: the Desktop shortcut, tasks the icon starts)
     there is nowhere to print, and Python leaves the outputs empty. Printing then
@@ -1044,6 +1047,7 @@ def windowless_safe() -> None:
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
+            os.environ[WINDOWLESS] = "1"  # tasks we start then keep their own output in a log file
 
 
 def main(argv: list[str] | None = None) -> int:

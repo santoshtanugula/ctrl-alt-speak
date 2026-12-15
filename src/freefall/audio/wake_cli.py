@@ -81,7 +81,7 @@ def start_task(command: str, live: bool, extra: list[str] | None = None):
 
     confirm_id = uuid.uuid4().hex
     log = None
-    if sys.stdout is None or not hasattr(sys.stdout, "fileno"):
+    if sys.stdout is None or os.environ.get("CTRL_ALT_SPEAK_WINDOWLESS"):
         # no console (started from the icon): keep what the task prints, for when something goes wrong
         from pathlib import Path
 

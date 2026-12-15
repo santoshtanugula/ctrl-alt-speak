@@ -355,3 +355,26 @@ def test_a_task_that_died_silently_is_not_called_done(tmp_path):
     assert c.outcome(dead) == "That did not work."
     fine = SimpleNamespace(result_file=tmp_path / "none.json", returncode=0)
     assert c.outcome(fine) == "Done."
+
+
+def test_a_console_less_program_logs_its_tasks_to_a_file(tmp_path, monkeypatch):
+    # Real PC: the log was never made, because the check ran after stdout had been replaced.
+    import subprocess
+    import sys
+    from types import SimpleNamespace
+
+    from freefall import cli
+    from freefall.audio import wake_cli
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.delenv(cli.WINDOWLESS, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    cli.windowless_safe()
+    assert sys.stdout is not None and cli.WINDOWLESS in __import__("os").environ
+    seen = {}
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.update(kw) or SimpleNamespace(pid=1))
+    wake_cli.start_task("open notepad", live=False)
+    assert seen["stderr"] == subprocess.STDOUT and seen["stdout"].name.endswith("last-task.log")
+    seen["stdout"].close()
+    sys.stdout.close()
