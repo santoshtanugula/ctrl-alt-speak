@@ -447,6 +447,7 @@ async def _run_async(args, cfg: Config) -> int:
 
         brain.own_boxes = own_boxes
     brain.marked = marked
+    brain.want_fresh = capturer.want_fresh
     speaker = None
     if getattr(args, "speak", False):
         from .speak import Speaker

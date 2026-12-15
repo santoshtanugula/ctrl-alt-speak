@@ -165,6 +165,7 @@ class Brain:
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
+        self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -437,6 +438,11 @@ class Brain:
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
+            if self.want_fresh is not None:
+                try:
+                    self.want_fresh(self.clock.now())  # after the input is fully out
+                except Exception:
+                    pass
         if cmd.verb == "press" and {"return", "enter"} & set(cmd.args.get("keys", [])):
             self._look_first = True
         status = "ok" if res.error is None else f"error: {res.error}"

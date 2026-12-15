@@ -9,7 +9,7 @@ from PIL import Image
 
 from ..clock import SessionClock
 from ..types import DisplayGeometry, Frame
-from .gate import ChangeGate, encode_jpeg
+from .gate import ChangeGate, encode_jpeg, thumbnail
 from .ring import FrameRing
 
 
@@ -29,6 +29,7 @@ class Capturer:
         jpeg_quality: int = 70,
         gate: ChangeGate | None = None,
         on_frame: Callable[[Frame], None] | None = None,
+        fresh_delay_s: float = 0.3,
     ):
         self.backend = backend
         self.display = display
@@ -43,6 +44,17 @@ class Capturer:
         self._thread: threading.Thread | None = None
         self.stats = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
         self.last_error: str | None = None
+        self.fresh_delay_s = fresh_delay_s
+        self._fresh_after: float | None = None  # an input went out then: a newer frame is owed
+
+    def want_fresh(self, t: float) -> None:
+        """Input went out at session time `t`: make sure a frame taken after it gets kept.
+
+        The change gate compares small grey thumbnails, so a short typed line does not count
+        as a change. On a real PC about half of the turns after an input judged a frame from
+        BEFORE the input (and waited the full 1.5 s for a change that was never reported).
+        """
+        self._fresh_after = t
 
     def capture_once(self) -> Frame | None:
         t = self.clock.now()
@@ -52,6 +64,14 @@ class Capturer:
         self.stats["grabs"] += 1
         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
         keep, changed, score = self.gate.check(img, t)
+        owed = self._fresh_after
+        if owed is not None and t >= owed + self.fresh_delay_s:
+            self._fresh_after = None
+            newest = self.ring.newest()
+            if not keep and (newest is None or newest.t <= owed):
+                # Nothing kept since the input: this grab is the first look at its effect.
+                keep = changed = True
+                self.gate.last_thumb, self.gate.last_kept_t = thumbnail(img), t
         if not keep:
             # The screen still matches the newest kept frame: record that so the
             # observation clock measures real staleness, not gate hold time.
