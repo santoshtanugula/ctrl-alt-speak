@@ -333,20 +333,30 @@ def focus_window(want: str) -> bool:
     hwnd = find_window(want)
     if hwnd is None:
         return False
-    u = _win()
-    if u.IsIconic(hwnd):
-        u.ShowWindow(hwnd, 9)  # SW_RESTORE
-    if u.SetForegroundWindow(hwnd):
-        return True
-    # Windows refuses focus changes from a background program unless it has
-    # just sent input. A tap of Alt (tagged as ours) is the documented way in.
+    import time
+
     from .act.win32input import OUR_TAG
 
+    u = _win()
     u.keybd_event.argtypes = (ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_ulong, ctypes.c_size_t)
-    u.keybd_event(0x12, 0, 0, OUR_TAG)
-    u.keybd_event(0x12, 0, 2, OUR_TAG)  # KEYEVENTF_KEYUP
-    u.BringWindowToTop(hwnd)
-    return bool(u.SetForegroundWindow(hwnd))
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)  # SW_RESTORE
+    # A window that is still opening can take the front back a moment later (seen
+    # on a slow machine), so check that the change held and ask again if not.
+    for attempt in range(3):
+        if not u.SetForegroundWindow(hwnd) or attempt:
+            # Windows refuses focus changes from a background program unless it has
+            # just sent input. A tap of Alt (tagged as ours) is the documented way in.
+            u.keybd_event(0x12, 0, 0, OUR_TAG)
+            u.keybd_event(0x12, 0, 2, OUR_TAG)  # KEYEVENTF_KEYUP
+            u.BringWindowToTop(hwnd)
+            u.SetForegroundWindow(hwnd)
+        held = time.monotonic() + 0.25
+        while time.monotonic() < held and u.GetForegroundWindow() == hwnd:
+            time.sleep(0.05)
+        if u.GetForegroundWindow() == hwnd:
+            return True
+    return False
 
 
 def foreground_center() -> tuple[float, float] | None:
