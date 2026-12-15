@@ -86,6 +86,10 @@ A small dot that stays on top and shows what the assistant is doing. It never ta
 Tap with mouse or pen to sleep or wake it, drag to move it, right-click to close it.
 Before a risky step it turns purple and waits for your "yes" or "no".
 
+It also talks back: short answers are spoken with Windows' own voice and shown next to the dot.
+For a one-click start, `python -m freefall shortcut` puts a Ctrl+Alt+Speak shortcut on the Desktop
+and in the Start menu.
+
 ## Circle it and say it
 
 Double-tap the icon (or say "chotu, look here"), circle something with your pen or mouse, then say
