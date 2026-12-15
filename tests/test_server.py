@@ -1,6 +1,7 @@
 """No TCP, external services or real OS input. Exercise actual WebSocket frames."""
 
 import asyncio
+import os
 import json
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -8,10 +9,9 @@ from tempfile import TemporaryDirectory
 
 import pytest
 from PIL import Image
-from websockets.asyncio.server import unix_serve
-from websockets.asyncio.client import unix_connect
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from _wsutil import ws_server
 from freefall.config import Config
 from freefall.mcp import build
 from freefall.providers.fake import FakeProvider
@@ -19,6 +19,9 @@ from freefall.server import Hub
 from freefall.server.session import HEADER, Session
 from freefall.server.dispatch import stale
 from freefall.commands import parse_line
+
+# Short socket paths on macOS/Linux; Windows has no /tmp.
+SHORT_TMP = "/tmp" if os.name != "nt" else None
 
 
 def frame(seq=17, color="white"):
@@ -45,12 +48,8 @@ async def until(ws, kind, **fields):
 @asynccontextmanager
 async def client(mode="dry-run"):
     hub = Hub(Config(provider="fake", decider="fake", stt="fake:search"))
-    with TemporaryDirectory(dir="/tmp") as tmp:
-        path = tmp + "/ws"
-        async with (
-            unix_serve(hub.websocket, path),
-            unix_connect(path, uri="ws://localhost/v1/session") as ws,
-        ):
+    with TemporaryDirectory(dir=SHORT_TMP) as tmp:
+        async with ws_server(hub.websocket, tmp, "ws") as connect_ws, connect_ws("ws://localhost/v1/session") as ws:
             await send(
                 ws,
                 "session.create",
@@ -232,7 +231,7 @@ def test_brain_rejects_browser_origins_and_bad_handshakes(monkeypatch):
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    with TemporaryDirectory(dir="/tmp") as directory:
+    with TemporaryDirectory(dir=SHORT_TMP) as directory:
         asyncio.run(run())
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed
 
+from .control import control_server
 from .dispatch import DryRunOnly
 from .session import Session
 
@@ -16,6 +17,8 @@ from .session import Session
 def socket_path(port):
     directory = Path.home() / ".freefall"
     directory.mkdir(mode=0o700, exist_ok=True)
+    if os.name == "nt":  # profile folders are private by default ACL; see control.py
+        return directory / f"control-{port}.json"
     info = directory.stat()
     if info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("~/.freefall must be private (0700)")
@@ -95,5 +98,5 @@ class Hub:
 async def serve(host, port, cfg):
     hub = Hub(cfg)
     async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None]):
-        async with await asyncio.start_unix_server(hub.control, socket_path(port)):
+        async with control_server(hub.control, socket_path(port)):
             await asyncio.Future()

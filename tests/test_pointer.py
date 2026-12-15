@@ -2,6 +2,7 @@
 over a unix socket, the frame guard and the session wiring. No TCP, no model."""
 
 import asyncio
+import os
 import json
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -10,9 +11,8 @@ from tempfile import TemporaryDirectory
 import msgpack
 import pytest
 from PIL import Image
-from websockets.asyncio.client import unix_connect
-from websockets.asyncio.server import unix_serve
 
+from _wsutil import ws_server
 from freefall.act.executor import Executor
 from freefall.act.quartz import DryRunBackend
 from freefall.brain import Brain, BrainConfig
@@ -32,6 +32,9 @@ from freefall.safety.gate import SafetyGate
 from freefall.safety.killswitch import KillSwitch
 from freefall.server.session import Session
 from freefall.types import Frame
+
+# Short socket paths on macOS/Linux; Windows has no /tmp.
+SHORT_TMP = "/tmp" if os.name != "nt" else None
 
 W, H = 400, 300
 APP = (100, 80, 300, 220)  # the target app's window in frame px; black elsewhere
@@ -109,10 +112,9 @@ class FakeDexter:
 @asynccontextmanager
 async def dexter(steps, **kw):
     fake = FakeDexter(steps, **kw)
-    with TemporaryDirectory(dir="/tmp") as tmp:
-        path = tmp + "/dx"
-        async with unix_serve(fake.handler, path):
-            yield fake, (lambda url: unix_connect(path, uri=url))
+    with TemporaryDirectory(dir=SHORT_TMP) as tmp:
+        async with ws_server(fake.handler, tmp, "dx") as connect_ws:
+            yield fake, connect_ws
 
 
 async def run_pointer(steps, *, guard=None, jpeg=None, dispatch_ok=True, **kw):
@@ -365,12 +367,8 @@ def test_background_point_goes_through_session_brain_and_wire_sink(monkeypatch):
 
     async def run():
         hub = Hub(Config(provider="fake", decider="fake", stt="fake:search"))
-        with TemporaryDirectory(dir="/tmp") as tmp:
-            path = tmp + "/ws"
-            async with (
-                unix_serve(hub.websocket, path),
-                unix_connect(path, uri="ws://localhost/v1/session") as ws,
-            ):
+        with TemporaryDirectory(dir=SHORT_TMP) as tmp:
+            async with ws_server(hub.websocket, tmp, "ws") as connect_ws, connect_ws("ws://localhost/v1/session") as ws:
                 await send(ws, "session.create", mode="background", modes=["dry-run", "background"],
                            target_app="FixtureApp")
                 async with asyncio.timeout(3):

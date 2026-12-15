@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..config import load_config
 from ..server import Session, socket_path
+from ..server.control import open_control
 
 Mode = Literal["dry-run", "background", "drive"]
 
@@ -60,7 +61,7 @@ class Bridge:
     async def call(self, op, **args):
         path = socket_path(int(os.getenv("FREEFALL_PORT", "8765")))
         try:
-            reader, writer = await asyncio.open_unix_connection(path, limit=16 << 20)
+            reader, writer = await open_control(path)
         except (FileNotFoundError, ConnectionRefusedError):
             pass
         else:
