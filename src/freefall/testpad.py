@@ -43,6 +43,11 @@ def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, ti
         root.after(200, tick)
 
     box.bind("<KeyRelease>", mirror)
+    # The text box takes the keyboard whenever the window does. Without this, the first key
+    # after another program brought the pad to the front was swallowed (10 of 10 times on a
+    # real PC: "birch-9801" arrived as "irch-9801").
+    box.focus_set()
+    root.bind("<FocusIn>", lambda e: box.focus_set() if e.widget is root else None)
     root.after(200, tick)
     if focus:
         root.after(200, lambda: (root.lift(), box.focus_force()))
