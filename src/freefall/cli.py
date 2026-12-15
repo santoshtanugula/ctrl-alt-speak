@@ -616,7 +616,9 @@ def cmd_bench(args) -> int:
 def cmd_testpad(args) -> int:
     from .testpad import run
 
-    return run(args.seconds, Path(args.out) if args.out else None, args.focus)
+    from .testpad import TITLE
+
+    return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE)
 
 
 def cmd_key(args, prompt=None) -> int:
@@ -729,6 +731,7 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--seconds", type=float, default=120.0, help="close by itself after this long")
     tp.add_argument("--out", help="file that mirrors what was typed (default ~/.freefall/testpad.txt)")
     tp.add_argument("--focus", action="store_true", help="take the keyboard focus when it opens")
+    tp.add_argument("--title", help="window title (a second pad with another title makes a decoy)")
     tp.set_defaults(func=cmd_testpad)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])

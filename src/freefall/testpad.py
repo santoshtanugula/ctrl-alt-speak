@@ -17,14 +17,14 @@ def default_path() -> Path:
     return Path.home() / ".freefall" / "testpad.txt"
 
 
-def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False) -> int:
+def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, title: str = TITLE) -> int:
     import tkinter as tk
 
     out = out or default_path()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("", encoding="utf-8")
     root = tk.Tk()
-    root.title(TITLE)
+    root.title(title)
     root.geometry("720x360+120+120")
     tk.Label(root, text="Test pad: typing here is only saved to a scratch file. Closes by itself.",
              anchor="w").pack(fill="x", padx=8, pady=(8, 0))
