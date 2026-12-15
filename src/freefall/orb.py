@@ -437,6 +437,11 @@ def only_one() -> bool:
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
+def task_options(result, speak: bool = True) -> list[str]:
+    """How the icon starts a task. Without `speak` answers are only shown next to the dot."""
+    return ["--confirm-by", "voice", *(["--speak"] if speak else []), "--result-file", str(result)]
+
+
 async def file_then_silence(path, quiet_s: float | None = None):
     """A sound file played once as if it were the microphone, then silence
     (so the icon can be tried and shown with no microphone and no sound)."""
@@ -453,7 +458,8 @@ async def file_then_silence(path, quiet_s: float | None = None):
         yield quiet, rate
 
 
-def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None) -> int:
+def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None,
+        speak: bool = True) -> int:
     from .audio.localwhisper import LocalWhisperSTT, download_model, have_model
     from .audio.sources import mic_chunks
     from .audio.wake_cli import start_task
@@ -473,7 +479,7 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
         import tempfile
 
         result = Path(tempfile.gettempdir()) / f"ctrl-alt-speak-result-{time.time_ns()}.json"
-        extra = ["--confirm-by", "voice", "--speak", "--result-file", str(result)]
+        extra = task_options(result, speak)
         if marked:
             extra += ["--mark", ",".join(str(v) for v in marked)]
         task = start_task(command, live=live, extra=extra)

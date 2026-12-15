@@ -108,6 +108,7 @@ Tap with mouse or pen to sleep or wake it, drag to move it, right-click to close
 Before a risky step it turns purple and waits for your "yes" or "no".
 
 It also talks back: short answers are spoken with Windows' own voice and shown next to the dot.
+Add `--no-voice` to keep it silent and only show them.
 For a one-click start, `python -m freefall shortcut` puts a Ctrl+Alt+Speak shortcut on the Desktop
 and in the Start menu. Add `--startup` if you want the icon to open each time Windows starts.
 

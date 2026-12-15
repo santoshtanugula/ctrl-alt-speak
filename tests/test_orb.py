@@ -316,3 +316,9 @@ def test_a_sound_file_can_stand_in_for_the_microphone(tmp_path):
     got = asyncio.run(go())
     assert b"".join(got).startswith(b"\x01\x00" * 1600)
     assert len(got) >= 3 and set(got[-1]) == {0}          # the file, then silence
+
+
+def test_the_icon_can_be_told_not_to_talk():
+    assert "--speak" in orb.task_options("r.json")
+    quiet = orb.task_options("r.json", speak=False)
+    assert "--speak" not in quiet and quiet[:2] == ["--confirm-by", "voice"] and quiet[-1] == "r.json"
