@@ -175,6 +175,8 @@ class Brain:
         self._seen_fronts: dict[str, Frame] = {}  # window in front -> newest frame taken with it in front
         self._noted_fronts: set[str] = set()  # windows in front while the agent wrote a note
         self._enter_front: str | None = None  # window in front when a plain Enter went out
+        self._enter_front_id: int | None = None  # ... and its handle
+        self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -317,7 +319,8 @@ class Brain:
             # On a real PC every "add a line" task paid a whole extra turn (4-5 s) for the cut.
             await self._settle()
             program = self._enter_front.rsplit("|", 1)[-1].lower().removesuffix(".exe")
-            if self._front_key() == self._enter_front and program not in LAUNCHERS:
+            if (self._front_key() == self._enter_front and program not in LAUNCHERS
+                    and self._enter_front_id is not None and self._front_id() == self._enter_front_id):
                 self._look_first = False
         if not self.cfg.dry_run and self._skip_rest is None and self._look_first and cmd.verb in MUTATING:
             # Enter usually launches or submits something. More input now would
@@ -467,6 +470,7 @@ class Brain:
         enter = cmd.verb == "press" and bool({"return", "enter"} & set(cmd.args.get("keys", [])))
         if enter and not self.cfg.dry_run:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
+            self._enter_front_id = self._front_id() if self._enter_front else None
         res = await self.executor.execute(cmd, frame)
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
@@ -487,6 +491,10 @@ class Brain:
         self._report(cmd, res.events, verdict, timing)
         if res.error:
             timing.extra["error"] = res.error
+            if "another window came to the front" in res.error and self._skip_rest is None:
+                self._skip_rest = res.error
+                self.feedback.append(f"Stopped in the middle of {cmd.as_written}: {res.error}. Look at the "
+                                     "screenshot: part of the text is in the first window.")
             self.feedback.append(f"{cmd.as_written} failed: {res.error}")
         self._finish_timing(timing)
 
@@ -932,6 +940,17 @@ class Brain:
                     now_seen = self.ring.pushes_changed()
                     if now_seen != seen:
                         seen, still_since = now_seen, loop.time()
+
+    def _front_id(self) -> int | None:
+        """Which window is in front, exactly. Title and program are not enough: on a real PC a
+        second window with the same title took the front and looked identical. Without a
+        handle (no `front_id`) nothing counts as "the same window"."""
+        if self.front_id is None:
+            return None
+        try:
+            return self.front_id() or None
+        except Exception:
+            return None
 
     def _front_key(self) -> str | None:
         try:

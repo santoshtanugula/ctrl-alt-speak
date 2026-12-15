@@ -152,6 +152,14 @@ def foreground_window() -> tuple[str, str] | None:
     return _title(u, hwnd), _app_of(hwnd)
 
 
+def foreground_hwnd() -> int | None:
+    """Handle of the window in front. Two windows of one program can share a title
+    (shown with two test pads on a real PC); only the handle tells them apart."""
+    if not is_windows():
+        return None
+    return int(_win().GetForegroundWindow() or 0) or None
+
+
 def window_matches(want: str, window: tuple[str, str] | None) -> bool:
     """True when `want` names the window in front: part of its title or its program name."""
     if not window or not want.strip():
