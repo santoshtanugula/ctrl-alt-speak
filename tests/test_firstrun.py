@@ -32,6 +32,8 @@ def _clear_keys(monkeypatch):
     for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
                  "OPENROUTER_API_KEY", "TYPESAFE_API_KEY"):
         monkeypatch.delenv(name, raising=False)
+    # and the PC's own key store: on a PC with a saved key these tests saw it and failed
+    monkeypatch.setattr("freefall.keystore.get", lambda vendor: None)
 
 
 def test_doctor_all_good(monkeypatch):

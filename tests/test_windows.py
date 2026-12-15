@@ -264,7 +264,8 @@ def test_real_windows_can_be_listed_focused_and_located(tmp_path):
         labels = wp.list_windows(50)  # what a model is shown: program names only, twins numbered
         me = wp._app_of(wp.find_window("Decoy pad"))
         assert me.startswith("python") and me in labels and f"{me} (2)" in labels, labels
-        assert not any("pad" in l.lower() for l in labels), labels
+        # our own titles never show; another app with "pad" in its name (Notepad) may be open
+        assert not any("test pad" in l.lower() or "decoy" in l.lower() for l in labels), labels
         both = {wp.find_window(me), wp.find_window(f"{me} (2)")}
         assert both == {wp.find_window("Decoy pad"), wp.find_window("Ctrl+Alt+Speak test pad")}
         assert wp.find_window("Ctrl+Alt+Speak test pad") != wp.find_window("Decoy pad")
