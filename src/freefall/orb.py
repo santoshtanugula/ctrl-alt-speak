@@ -496,6 +496,22 @@ def only_one() -> bool:
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
+def start_voice():
+    """The icon runs for hours, so it owns the natural voice (loaded once) and lends
+    it to each task over a local socket. Returns the service, or None when the
+    natural voice is not downloaded (tasks then use Windows' voice)."""
+    try:
+        from .voice import NaturalVoice, VoiceService, pick_voice
+
+        own = pick_voice(own=True)
+        if isinstance(own, NaturalVoice):
+            start_voice.service = VoiceService(own)
+            return start_voice.service
+    except Exception:
+        pass
+    return None
+
+
 def task_options(result, speak: bool = True) -> list[str]:
     """How the icon starts a task. Without `speak` answers are only shown next to the dot."""
     return ["--confirm-by", "voice", *(["--speak"] if speak else []), "--result-file", str(result)]
@@ -558,6 +574,8 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))
+        if speak:
+            start_voice()
         problem = get_ready(wake, have_model, lambda size: download_model(size, say=lambda *_: None),
                             lambda line: icon.views.put(View(ASLEEP, line)))
         if problem:
