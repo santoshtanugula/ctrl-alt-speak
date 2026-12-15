@@ -3,7 +3,7 @@
 **Talk to your Windows PC. Point with your pen. It does the work.**
 Open source, any AI model, built on [Freefall](https://github.com/walidboulanouar/freefall).
 
-> Status: early. Dry run (practice mode) works; live control is being tested on real PCs.
+> Status: early. Practice mode and live control both work on a real Windows 11 PC; see the scorecard and self test below.
 
 ```mermaid
 flowchart LR
@@ -71,12 +71,17 @@ to really do it. While a task runs, say "stop" to end it (Esc twice also works).
 
 A small dot that stays on top and shows what the assistant is doing. It never takes the keyboard.
 
+![The floating icon: asleep, listening, heard you, working, done](docs/icon-states.png)
+
+Real pictures from a Windows 11 PC.
+
 | Colour | Meaning |
 |---|---|
 | Grey | Asleep: the microphone is closed |
 | Blue | Listening for your wake word |
 | Green | Heard you: shows what it understood |
 | Orange | Working: say "stop" or tap the dot |
+| Purple | Asking before a risky step: say "yes" or "no" |
 
 ```
 .venv\Scripts\pythonw -m freefall orb            (practice mode)
