@@ -55,6 +55,9 @@ class BrainConfig:
     coordinate_space: str = "auto"
 
 
+MAX_TURN_COMMANDS = 12  # a garbled reply once sent about 30 lines in one turn
+
+
 @dataclass
 class RunResult:
     status: str  # done | unverified | max_turns | timeout | stopped | error
@@ -257,7 +260,8 @@ class Brain:
             # app while Notepad was still opening).
             self._skip_rest = ('the screen changes after Enter: write waitfor "App or window name" before more '
                                "input, or continue next turn")
-            self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}.")
+            self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}. Enter was already "
+                                 "pressed once: do not press it again, only send what was not run.")
         if cmd.verb == "press" and ("delete" in cmd.args["keys"] or (
                 "control" in cmd.args["keys"] and cmd.args["keys"][-1] in {"a", "z", "x"})):
             # Clearing or selecting what is there is how a wrong entry gets fixed: the
@@ -629,8 +633,16 @@ class Brain:
                     self.print(f"rejected: {p.raw!r} ({p.reason})")
                     self.feedback.append(f"rejected {p.raw!r}: {p.reason}")
                     self._log("rejected", raw=p.raw, reason=p.reason)
+                    if not self.cfg.dry_run and self._skip_rest is None:
+                        # A plan with an unreadable step is not safe to finish blind.
+                        self._skip_rest = "a line this turn could not be read"
+                        self.feedback.append("Because of that line, the commands of that turn that had not run "
+                                             "yet were skipped. Look at the screenshot and send clean lines.")
                     continue
                 n_cmds += 1
+                if n_cmds > MAX_TURN_COMMANDS and self._skip_rest is None:
+                    self._skip_rest = f"more than {MAX_TURN_COMMANDS} commands in one turn"
+                    self.feedback.append(f"Stopped after {MAX_TURN_COMMANDS} commands: send fewer per turn.")
                 t = ActionTiming(
                     turn=turn,
                     index=n_cmds,
