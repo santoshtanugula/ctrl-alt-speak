@@ -690,7 +690,8 @@ def cmd_orb(args) -> int:
     if args.demo:
         return orb.demo(args.seconds or 12.0)
     device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
-    return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep)
+    return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep, mic_file=args.mic_file,
+                   speak=not args.no_voice)
 
 
 def cmd_neverlook(args) -> int:
@@ -949,6 +950,8 @@ def build_parser() -> argparse.ArgumentParser:
     ob.add_argument("--live", action="store_true", help="really do spoken commands (default: practice mode)")
     ob.add_argument("--asleep", action="store_true", help="start with the microphone closed")
     ob.add_argument("--mic", help="microphone number or name")
+    ob.add_argument("--no-voice", action="store_true", help="do not talk back: answers are only shown next to the dot")
+    ob.add_argument("--mic-file", help="play this sound file once in place of the microphone (for trying it silently)")
     ob.add_argument("--demo", action="store_true", help="only show the icon cycling through its states")
     ob.add_argument("--seconds", type=float, help="demo: how long")
     ob.set_defaults(func=cmd_orb)
@@ -1032,7 +1035,23 @@ def cmd_mcp(args):
     run(args.http)
 
 
+WINDOWLESS = "CTRL_ALT_SPEAK_WINDOWLESS"
+
+
+def windowless_safe() -> None:
+    """Started without a console (pythonw: the Desktop shortcut, tasks the icon starts)
+    there is nowhere to print, and Python leaves the outputs empty. Printing then
+    crashed every task the icon started. Give them somewhere harmless to go."""
+    import os
+
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
+            os.environ[WINDOWLESS] = "1"  # tasks we start then keep their own output in a log file
+
+
 def main(argv: list[str] | None = None) -> int:
+    windowless_safe()
     args = build_parser().parse_args(argv)
     return int(args.func(args) or 0)
 

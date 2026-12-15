@@ -301,3 +301,80 @@ def test_the_yes_or_no_question_is_found_by_a_name_not_a_process_number(tmp_path
         return await ask
 
     assert asyncio.run(go()) is True
+
+
+def test_a_sound_file_can_stand_in_for_the_microphone(tmp_path):
+    from freefall.audio.sources import write_wav
+
+    path = tmp_path / "s.wav"
+    write_wav(path, b"\x01\x00" * 1600, 16000)  # 0.1 s of sound
+
+    async def go():
+        got = [pcm async for pcm, rate in orb.file_then_silence(path, quiet_s=0.1)]
+        return got
+
+    got = asyncio.run(go())
+    assert b"".join(got).startswith(b"\x01\x00" * 1600)
+    assert len(got) >= 3 and set(got[-1]) == {0}          # the file, then silence
+
+
+def test_the_icon_can_be_told_not_to_talk():
+    assert "--speak" in orb.task_options("r.json")
+    quiet = orb.task_options("r.json", speak=False)
+    assert "--speak" not in quiet and quiet[:2] == ["--confirm-by", "voice"] and quiet[-1] == "r.json"
+
+
+def test_a_task_started_without_a_console_does_not_crash(tmp_path):
+    # Real PC: the icon runs under pythonw, so the tasks it starts have no stdout at all.
+    # The first log line crashed every one of them, and the icon showed "Done.".
+    import subprocess
+    import sys
+
+    note = tmp_path / "note.txt"
+    script = (
+        "import sys, traceback\n"
+        "sys.stdout = None; sys.stderr = None\n"
+        "from freefall.cli import main\n"
+        "try:\n"
+        "    code = main(['run', '--provider', 'fake:demo', '--decider', 'local', '--text', 'show me a dry run',\n"
+        f"                 '--quiet', '--runs-dir', r'{tmp_path / 'runs'}'])\n"
+        "    text = f'exit {code}'\n"
+        "except BaseException:\n"
+        "    text = traceback.format_exc()\n"
+        f"open(r'{note}', 'w').write(text)\n"
+    )
+    subprocess.run([sys.executable, "-c", script], timeout=120, cwd=tmp_path)
+    assert note.read_text().startswith("exit "), note.read_text()
+
+
+def test_a_task_that_died_silently_is_not_called_done(tmp_path):
+    from types import SimpleNamespace
+
+    c = orb.Controller(SimpleNamespace(words={}), None, None, None, lambda v: None)
+    dead = SimpleNamespace(result_file=tmp_path / "none.json", returncode=1)
+    assert c.outcome(dead) == "That did not work."
+    fine = SimpleNamespace(result_file=tmp_path / "none.json", returncode=0)
+    assert c.outcome(fine) == "Done."
+
+
+def test_a_console_less_program_logs_its_tasks_to_a_file(tmp_path, monkeypatch):
+    # Real PC: the log was never made, because the check ran after stdout had been replaced.
+    import subprocess
+    import sys
+    from types import SimpleNamespace
+
+    from freefall import cli
+    from freefall.audio import wake_cli
+
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.delenv(cli.WINDOWLESS, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    cli.windowless_safe()
+    assert sys.stdout is not None and cli.WINDOWLESS in __import__("os").environ
+    seen = {}
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.update(kw) or SimpleNamespace(pid=1))
+    wake_cli.start_task("open notepad", live=False)
+    assert seen["stderr"] == subprocess.STDOUT and seen["stdout"].name.endswith("last-task.log")
+    seen["stdout"].close()
+    sys.stdout.close()

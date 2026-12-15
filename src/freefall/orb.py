@@ -202,13 +202,16 @@ class Controller:
     def outcome(self, task) -> str:
         """What to show when a task ends: its answer if it left one."""
         path = getattr(task, "result_file", None)
+        missing = False
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
             Path(path).unlink(missing_ok=True) if path else None
         except (OSError, ValueError):
-            data = {}
+            data, missing = {}, True
         said = (data.get("said") or [])[-1:] or [data.get("summary") or ""]
-        if data.get("status") in {"error", "timeout"}:
+        code = getattr(task, "returncode", None)
+        if data.get("status") in {"error", "timeout"} or (missing and code not in (None, 0)):
+            # a task that died without a word must never be shown as "Done."
             return "That did not work."
         return said[0][:110] or "Done."
 
@@ -301,6 +304,7 @@ class Icon:
         self.views: queue.Queue[View] = queue.Queue()
         had_keyboard = window_in_front()
         self.root = root = tk.Tk()
+        root.withdraw()  # placed and marked "never active" before it is first shown (it flashed top-left)
         root.title(self.TITLE)
         root.overrideredirect(True)
         root.attributes("-topmost", True)
@@ -325,14 +329,21 @@ class Icon:
         self.canvas.bind("<B1-Motion>", self._move)
         self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind("<Button-3>", lambda _e: self.close())
+        self._layout(settle=False)
+        never_take_focus(root, None)
+        root.deiconify()
         self._layout()
         never_take_focus(root, had_keyboard)
+        self._guard_start(had_keyboard, time.monotonic() + 3.0)
         root.after(80, self._pump)
 
-    def _layout(self) -> None:
+    def _layout(self, settle: bool = True) -> None:
         self.root.update_idletasks()
         w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         self.root.geometry(f"{w}x{h}+{self.right - w}+{self.bottom - h}")
+        if settle:
+            # seen on a real PC: the first caption widened the window to the right for a moment
+            self.root.after(40, lambda: self._layout(settle=False))
 
     def _press(self, e) -> None:
         self._drag = (e.x_root, e.y_root, False)
@@ -369,11 +380,43 @@ class Icon:
         self.canvas.itemconfigure(self.mark, text=SYMBOLS.get(view.state, "?"))
         if view.caption:
             self.caption.configure(text=view.caption[:110], wraplength=360, justify="left")
+            if not self.caption.winfo_ismapped():
+                self._make_room(view.caption[:110])
             self.caption.pack(side="left", padx=(0, 8))
             self._caption_until = time.monotonic() + (3600 if view.state in (HEARD, WORKING, ASKING) else 3.0)
         else:
             self.caption.pack_forget()
         self._layout()
+
+    def _make_room(self, text: str) -> None:
+        """Widen to the LEFT before the caption appears. Without this the window
+        grew to the right for one frame (seen on a real PC, partly off the screen)."""
+        try:
+            from tkinter import font as tkfont
+
+            wide = min(tkfont.Font(font=self.caption["font"]).measure(text), 360) + 20 + 8 + SIZE
+            h = max(self.root.winfo_height(), SIZE)
+            self.root.geometry(f"{wide}x{h}+{self.right - wide}+{self.bottom - h}")
+        except Exception:
+            pass  # the exact layout that follows still puts it right
+
+    def _guard_start(self, give_back, until: float) -> None:
+        """For the first moments, hand the keyboard straight back if Windows makes the
+        new icon the active window (a real PC showed a 50 ms blip at start-up)."""
+        import sys
+
+        if sys.platform != "win32" or not give_back or time.monotonic() > until:
+            return
+        import ctypes
+
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = ctypes.c_void_p
+        u.GetParent.restype = ctypes.c_void_p
+        u.SetForegroundWindow.argtypes = (ctypes.c_void_p,)
+        mine = {u.GetParent(self.root.winfo_id()), self.root.winfo_id()}
+        if u.GetForegroundWindow() in mine:
+            u.SetForegroundWindow(give_back)
+        self.root.after(10, lambda: self._guard_start(give_back, until))
 
     def _pump(self) -> None:
         try:
@@ -437,7 +480,29 @@ def only_one() -> bool:
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
-def run(live: bool = False, mic_device=None, start_listening: bool = True) -> int:
+def task_options(result, speak: bool = True) -> list[str]:
+    """How the icon starts a task. Without `speak` answers are only shown next to the dot."""
+    return ["--confirm-by", "voice", *(["--speak"] if speak else []), "--result-file", str(result)]
+
+
+async def file_then_silence(path, quiet_s: float | None = None):
+    """A sound file played once as if it were the microphone, then silence
+    (so the icon can be tried and shown with no microphone and no sound)."""
+    from .audio.sources import CHUNK_MS, wav_chunks
+
+    rate = 16000
+    async for pcm, rate in wav_chunks(path):
+        yield pcm, rate
+    quiet = b"\x00\x00" * (rate * CHUNK_MS // 1000)
+    sent = 0.0
+    while quiet_s is None or sent < quiet_s:
+        await asyncio.sleep(CHUNK_MS / 1000)
+        sent += CHUNK_MS / 1000
+        yield quiet, rate
+
+
+def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None,
+        speak: bool = True) -> int:
     from .audio.localwhisper import LocalWhisperSTT, download_model, have_model
     from .audio.sources import mic_chunks
     from .audio.wake_cli import start_task
@@ -457,7 +522,7 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
         import tempfile
 
         result = Path(tempfile.gettempdir()) / f"ctrl-alt-speak-result-{time.time_ns()}.json"
-        extra = ["--confirm-by", "voice", "--speak", "--result-file", str(result)]
+        extra = task_options(result, speak)
         if marked:
             extra += ["--mark", ",".join(str(v) for v in marked)]
         task = start_task(command, live=live, extra=extra)
@@ -471,7 +536,8 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
 
     icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
                 on_double=lambda: box["c"].double_tap())
-    control = box["c"] = Controller(wake, stt, lambda: mic_chunks(device=mic_device), runner, icon.views.put,
+    mic = (lambda: file_then_silence(mic_file)) if mic_file else (lambda: mic_chunks(device=mic_device))
+    control = box["c"] = Controller(wake, stt, mic, runner, icon.views.put,
                                     marker=marker, take_mark=mark.take)
 
     def work() -> None:

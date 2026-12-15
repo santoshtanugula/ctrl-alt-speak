@@ -917,7 +917,8 @@ class Brain:
                     self._hold = None
                     self._log("early_done", turn=turn, p=p)
                     result.status, result.verified_p = "done", p
-                    result.summary = f"verified complete by step_done (p={p:.2f}) without another planner turn"
+                    # The summary is shown and spoken to the user; the how is in the log (early_done).
+                    result.summary = "Done."
                     turn -= 1  # that planner turn was abandoned before it acted
                     break
                 self._hold.set()
