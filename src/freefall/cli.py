@@ -444,6 +444,12 @@ async def _run_async(args, cfg: Config) -> int:
     if sys.platform == "win32":
         brain.never_look = list(cfg.exclude_bundle_ids)
     brain.marked = marked
+    speaker = None
+    if getattr(args, "speak", False):
+        from .speak import Speaker
+
+        speaker = Speaker()
+        brain.on_say = speaker.say
     monitor = None
     if not args.no_tap:
         from .act.interrupt import UserInputMonitor
@@ -489,6 +495,22 @@ async def _run_async(args, cfg: Config) -> int:
             voice_task.cancel()
         await aclose_all()
 
+    spoken = list(getattr(brain, "_said", []))
+    if speaker is not None:
+        if result.status == "done" and result.summary and not speaker.spoken:
+            speaker.say(result.summary)      # an answer nobody hears is no answer
+        elif result.status in {"error", "timeout"}:
+            speaker.say("Sorry, that did not work.")
+        speaker.finish()
+    if getattr(args, "result_file", None):
+        import json as _json
+
+        try:
+            Path(args.result_file).write_text(_json.dumps({
+                "status": result.status, "summary": result.summary or "", "error": result.error or "",
+                "said": (speaker.spoken if speaker else spoken)[-3:], "turns": result.turns}), encoding="utf-8")
+        except OSError:
+            pass
     if result.status == "unverified":
         out(f"result: unverified after {result.turns} turn(s), {result.commands} command(s); "
             f"model claimed: {result.summary}")
@@ -641,6 +663,21 @@ def cmd_testpad(args) -> int:
     return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE, args.text or "")
 
 
+def cmd_shortcut(args) -> int:
+    from . import shortcut
+
+    try:
+        paths = shortcut.install(live=args.live, remove=args.remove)
+    except Exception as exc:
+        print(f"could not {'remove' if args.remove else 'make'} the shortcut: {exc}")
+        return 1
+    for path in paths:
+        print(f"{'removed' if args.remove else 'made'}: {path}")
+    if not paths:
+        print("nothing to remove")
+    return 0
+
+
 def cmd_mark(args) -> int:
     from .mark import run_overlay
 
@@ -784,6 +821,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--dry-run", action="store_true", default=True, help="print commands, inject nothing (default)")
     mode.add_argument("--live", action="store_true", help="inject real input with CGEvent")
     r.add_argument("--yes-live", action="store_true", help="skip the interactive live-mode confirmation")
+    r.add_argument("--speak", action="store_true", help="say the assistant's short lines aloud (Windows voice)")
+    r.add_argument("--result-file", help="write a small JSON summary of the run here (used by the floating icon)")
     r.add_argument("--mark", metavar="L,T,R,B", help="area of the screen the user circled, in screen pixels")
     r.add_argument("--confirm-by", choices=["terminal", "voice"], default="terminal",
                    help="who is asked before a risky step: this terminal, or the floating icon by voice")
@@ -850,6 +889,10 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--decider")
     sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
     sc.set_defaults(func=cmd_scorecard)
+    sc2 = sub.add_parser("shortcut", help="put a Ctrl+Alt+Speak shortcut on the Desktop and in the Start menu")
+    sc2.add_argument("--live", action="store_true", help="the shortcut's icon really acts (default: practice mode)")
+    sc2.add_argument("--remove", action="store_true")
+    sc2.set_defaults(func=cmd_shortcut)
     mk = sub.add_parser("mark", help="circle or tap something on screen; your next spoken task is about it")
     mk.add_argument("--seconds", type=float, default=20.0, help="give up after this long")
     mk.set_defaults(func=cmd_mark)

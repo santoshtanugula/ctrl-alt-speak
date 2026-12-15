@@ -156,6 +156,7 @@ class Brain:
         self.foreground = foreground_window
         self.focus_window = focus_window
         self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
+        self.on_say: Callable[[str], None] | None = None  # e.g. speak it aloud
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self._typed: dict[str, int] = {}  # text -> times typed this run
@@ -338,6 +339,8 @@ class Brain:
             else:
                 self._said.add(said)
                 self.print(f'say: "{cmd.args["text"]}"')
+                if self.on_say:
+                    self.on_say(cmd.args["text"])
         elif cmd.verb == "inspect":
             self._inspect(cmd, frame)
         elif cmd.verb == "done":
