@@ -722,6 +722,44 @@ def cmd_wake(args) -> int:
     return run(args)
 
 
+def cmd_selftest(args) -> int:
+    from . import selftest as st
+    from .audio.localwhisper import LocalWhisperSTT, download_model
+    from .audio.sources import read_wav
+    from .audio.wake import WakeWords
+
+    if sys.platform != "win32":
+        print("The self test runs on Windows only (it uses Windows' own voice and the test window).")
+        return 2
+    wake = WakeWords.load()
+    if not wake.words:
+        print("No wake word yet. Add one first: python -m freefall wake add chotu")
+        return 2
+    word = args.word or next(iter(wake.words))
+    stt = LocalWhisperSTT(wake.model, wake.language)
+    stt.hint = wake.hint()
+    try:
+        download_model(wake.model)
+        stt.load()
+    except Exception as exc:
+        print(f"speech model problem: {exc}")
+        return 1
+    act = None
+    folder = Path.home() / ".freefall" / "selftest"
+    folder.mkdir(parents=True, exist_ok=True)
+    if args.live:
+        if not args.yes_live:
+            print("LIVE: this types into its own blank test window. Hands off until it ends. Esc twice stops it.")
+            if input("Type 'live' to continue: ").strip() != "live":
+                print("aborted")
+                return 2
+        act = lambda command: st.act_in_pad(command, args.model, folder)  # noqa: E731
+    print(f'Self test with the wake word "{word}" (no microphone, no sound):')
+    stages = st.run_selftest(word, lambda wav: stt.transcribe_now(*read_wav(wav)), wake.match, act=act, folder=folder)
+    print(st.summary(stages, args.live))
+    return 0 if all(s.passed for s in stages) and len(stages) == (4 if args.live else 3) else 1
+
+
 def cmd_scorecard(args) -> int:
     from . import scorecard as sc
 
@@ -889,6 +927,13 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--decider")
     sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
     sc.set_defaults(func=cmd_scorecard)
+
+    stp = sub.add_parser("selftest", help="prove the chain on this PC: voice file -> wake word -> command (no mic, no sound)")
+    stp.add_argument("--live", action="store_true", help="also do the command in our own test window and check it")
+    stp.add_argument("--yes-live", action="store_true", help="skip the typed confirmation for --live")
+    stp.add_argument("--word", help="which of your wake words to test (default: the first)")
+    stp.add_argument("--model", help="model for the --live step (default: your configured one)")
+    stp.set_defaults(func=cmd_selftest)
     sc2 = sub.add_parser("shortcut", help="put a Ctrl+Alt+Speak shortcut on the Desktop and in the Start menu")
     sc2.add_argument("--live", action="store_true", help="the shortcut's icon really acts (default: practice mode)")
     sc2.add_argument("--remove", action="store_true")
