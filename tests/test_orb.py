@@ -378,3 +378,10 @@ def test_a_console_less_program_logs_its_tasks_to_a_file(tmp_path, monkeypatch):
     assert seen["stderr"] == subprocess.STDOUT and seen["stdout"].name.endswith("last-task.log")
     seen["stdout"].close()
     sys.stdout.close()
+
+
+def test_the_listening_caption_names_every_wake_word():
+    # Seen on a real PC: three words were set, the icon only ever said 'Say "chotu"'.
+    assert orb.say_caption(["chotu"]) == 'Say "chotu"'
+    assert orb.say_caption(["chotu", "mama", "chiccha"]) == 'Say "chotu" or "mama" or "chiccha"'
+    assert orb.say_caption(["a", "b", "c", "d"]) == 'Say "a" or "b" or "c" ...'

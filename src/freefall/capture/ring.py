@@ -15,6 +15,7 @@ class FrameRing:
         self._seq = 0
         self.pushes = 0  # count of frames ever pushed; never goes back
         self.last_changed_t: float | None = None
+        self._changed = 0  # count of pushed frames that passed the change gate
 
     def push(self, frame: Frame, *, seq: int | None = None) -> Frame:
         with self._lock:
@@ -24,7 +25,11 @@ class FrameRing:
             self.pushes += 1
             if frame.changed:
                 self.last_changed_t = frame.t
+                self._changed += 1
         return frame
+
+    def pushes_changed(self) -> int:
+        return self._changed
 
     def latest(self, n: int = 1) -> list[Frame]:
         with self._lock:

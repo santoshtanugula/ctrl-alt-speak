@@ -39,6 +39,16 @@ HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
 
 
 @dataclass
+def say_caption(words) -> str:
+    """Every wake word works, so the caption names them all (up to three)."""
+    names = [str(w) for w in words]
+    if len(names) <= 1:
+        return f'Say "{names[0]}"' if names else ""
+    shown = names[:3]
+    more = " ..." if len(names) > 3 else ""
+    return "Say " + " or ".join(f'"{w}"' for w in shown) + more
+
+
 class View:
     state: str
     caption: str = ""
@@ -126,7 +136,7 @@ class Controller:
 
     async def _listen(self) -> None:
         words = ", ".join(self.wake.words) or "no wake word yet"
-        self._set(LISTENING, f'Say "{next(iter(self.wake.words), "...")}"' if self.wake.words else words)
+        self._set(LISTENING, say_caption(self.wake.words) if self.wake.words else words)
         chunks = None
         try:
             chunks = self.mic()

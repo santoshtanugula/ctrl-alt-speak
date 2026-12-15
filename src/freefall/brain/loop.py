@@ -40,6 +40,8 @@ class BrainConfig:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    settle_quiet_s: float = 0.25  # after the first reaction, wait until the screen holds still this long
+    settle_max_s: float = 1.0  # ... but never longer than this
     dry_run: bool = True
     verify_done: bool = True
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
@@ -867,7 +869,19 @@ class Brain:
     async def _settle(self) -> None:
         """Wait (bounded) until the screen shows a reaction to our last action."""
         if not self.cfg.dry_run and self._last_dispatch_t is not None:
-            await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
+            first = await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
+            # The first changed frame can show a line half typed or a window half drawn; the
+            # done check then said "not done" about text that was there a moment later.
+            quiet, limit = self.cfg.settle_quiet_s, self.cfg.settle_max_s
+            if first is not None and quiet > 0 and limit > 0:
+                loop = asyncio.get_running_loop()
+                end = loop.time() + limit
+                seen, still_since = self.ring.pushes_changed(), loop.time()
+                while loop.time() < end and loop.time() - still_since < quiet:
+                    await asyncio.sleep(0.03)
+                    now_seen = self.ring.pushes_changed()
+                    if now_seen != seen:
+                        seen, still_since = now_seen, loop.time()
 
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""

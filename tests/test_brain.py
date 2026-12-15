@@ -231,3 +231,53 @@ def test_replan_interrupt_is_not_blamed_on_the_user():
     asyncio.run(brain.run("t"))
     assert not any("waiting for the user" in line for line in printed)
     assert not any("user interrupted" in f for f in brain.feedback)
+
+
+def test_settle_waits_until_the_screen_holds_still():
+    # A done check judged a frame that showed a line half typed and said "not done".
+    import time as _time
+
+    from freefall.types import Frame as _Frame
+
+    brain, provider, backend, _ = make(["done\n"], dry_run=False, app_response_timeout_s=0.5,
+                                       settle_quiet_s=0.15, settle_max_s=1.0)
+    brain._last_dispatch_t = brain.clock.now()
+
+    async def go():
+        async def painter():                      # the app paints three times, 60 ms apart
+            for _ in range(3):
+                await asyncio.sleep(0.06)
+                brain.ring.push(_Frame(b"x", 10, 10, brain.clock.now() + 0.001, changed=True))
+            return _time.perf_counter()
+
+        paint = asyncio.create_task(painter())
+        await brain._settle()
+        return _time.perf_counter(), await paint
+
+    settled, last_paint = asyncio.run(go())
+    assert settled - last_paint >= 0.12           # it waited for quiet after the LAST paint
+    assert settled - last_paint < 0.6
+
+
+def test_settle_gives_up_on_a_screen_that_never_holds_still():
+    import time as _time
+
+    from freefall.types import Frame as _Frame
+
+    brain, provider, backend, _ = make(["done\n"], dry_run=False, app_response_timeout_s=0.5,
+                                       settle_quiet_s=0.2, settle_max_s=0.4)
+    brain._last_dispatch_t = brain.clock.now()
+
+    async def go():
+        async def video():
+            while True:
+                await asyncio.sleep(0.03)
+                brain.ring.push(_Frame(b"x", 10, 10, brain.clock.now() + 0.001, changed=True))
+
+        v = asyncio.create_task(video())
+        t0 = _time.perf_counter()
+        await brain._settle()
+        v.cancel()
+        return _time.perf_counter() - t0
+
+    assert asyncio.run(go()) < 0.9
