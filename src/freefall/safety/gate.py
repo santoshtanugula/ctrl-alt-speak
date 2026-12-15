@@ -80,13 +80,49 @@ def normalized_score(a: Answer, levels: int) -> float | None:
     return max(0.0, min(1.0, s))
 
 
+LOOK_W, LOOK_H = 512, 384
+
+
+def close_look(cmd: Command, frame: Frame) -> Frame:
+    """A small picture for the risk check, so it answers in time.
+
+    Measured on a real PC: with the full 1280 px frame the check's median was ~1.5 s with
+    a tail past the 2.5 s limit, so it kept falling back to the local rules. At 512 px the
+    median was ~1.0 s. A click is judged by what is under it, so it gets that part of the
+    screen at full detail; anything else gets the whole frame, shrunk.
+    """
+    if max(frame.width, frame.height) <= LOOK_W:
+        return frame
+    try:
+        import io
+
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(frame.jpeg)).convert("RGB")
+        x, y = cmd.args.get("x"), cmd.args.get("y")
+        if cmd.verb in ("click", "double") and isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            w, h = min(LOOK_W, img.width), min(LOOK_H, img.height)
+            left = int(max(0, min(img.width - w, x - w / 2)))
+            top = int(max(0, min(img.height - h, y - h / 2)))
+            img = img.crop((left, top, left + w, top + h))
+            label = f"part of the screen around the click ({int(x)},{int(y)})"
+        else:
+            img.thumbnail((LOOK_W, LOOK_W))
+            label = "whole screen, small"
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=70)
+        return Frame(out.getvalue(), img.width, img.height, frame.t, seq=frame.seq, label=label)
+    except Exception:
+        return frame
+
+
 class SafetyGate:
     def __init__(
         self,
         decider: Decider | None = None,
         *,
         threshold: float = 0.6,
-        timeout_s: float = 2.5,
+        timeout_s: float = 3.5,
         mode: str = "mutating",
         levels: int = 5,
         confirm: Callable[[Command, Verdict], Awaitable[bool]] | None = None,
@@ -142,7 +178,9 @@ class SafetyGate:
     async def risk(self, cmd: Command, frame: Frame | None, context: str) -> tuple[float | None, float, str]:
         question = q.risk(self.levels)
         text = f"Proposed action: {cmd.raw}\n{context}".strip()
-        images = [frame] if frame is not None else []
+        images = [close_look(cmd, frame)] if frame is not None else []
+        if images and images[0].label:
+            text += f"\nPicture: {images[0].label}."
         t0 = time.perf_counter()
         answers = None
         backend = ""

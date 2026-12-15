@@ -84,7 +84,7 @@ class Config:
 
     # safety
     risk_threshold: float = 0.6  # normalized 0..1; at or above needs confirmation
-    risk_timeout_s: float = 2.5
+    risk_timeout_s: float = 3.5
     risk_check: str = "mutating"  # "mutating" | "off"
 
     # pointer lane: the planner writes `point "Click the Apply button"` and a
