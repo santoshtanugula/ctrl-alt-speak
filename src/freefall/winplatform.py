@@ -340,6 +340,31 @@ def window_boxes() -> list[tuple[str, tuple[int, int, int, int], bool]]:
     return out
 
 
+OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark")
+
+
+def own_boxes() -> list[tuple[int, int, int, int]]:
+    """Screen rectangles of the assistant's own floating windows (the icon, the
+    circle overlay). The agent must never click these: a click on the icon is a
+    tap, and a real run stopped its own task that way."""
+    if not is_windows():
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    u.FindWindowW.restype = ctypes.c_void_p
+    u.FindWindowW.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p)
+    out = []
+    for title in OWN_TITLES:
+        hwnd = u.FindWindowW(None, title)
+        r = wintypes.RECT()
+        if hwnd and u.IsWindowVisible(wintypes.HWND(hwnd)) and u.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r)):
+            out.append((r.left, r.top, r.right, r.bottom))
+    return out
+
+
 def window_titles(limit: int = 50) -> list[str]:
     """Full titles, front to back. For tests and local checks only: never sent to a model."""
     return [t for _h, t in _top_windows()[:limit]] if is_windows() else []

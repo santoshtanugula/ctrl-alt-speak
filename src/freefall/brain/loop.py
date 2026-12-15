@@ -159,6 +159,7 @@ class Brain:
         self.on_say: Callable[[str], None] | None = None  # e.g. speak it aloud
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
+        self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
@@ -252,6 +253,22 @@ class Brain:
         self.print(f"target -> {answers[0].choice}{where}")
 
     # ---------------------------------------------------------------- dispatch
+    def _on_own_window(self, cmd: Command, frame: Frame) -> bool:
+        a = cmd.args
+        spots = [(a[x], a[y]) for x, y in (("x", "y"), ("x1", "y1"), ("x2", "y2")) if x in a and y in a]
+        if not spots or frame is None:
+            return False
+        try:
+            boxes = self.own_boxes()
+            m = Mapping.for_frame(frame)
+            for sx, sy in spots:
+                gx, gy = m.to_global(sx, sy)
+                if any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                    return True
+        except Exception:
+            return False
+        return False
+
     async def _dispatch(self, cmd: Command, timing: ActionTiming, frame: Frame, assessment: asyncio.Task | None = None) -> None:
         if self.killswitch.stopped or self.interrupted.is_set():
             self.confirmed.append(f"{cmd.as_written} (skipped: interrupted)")
@@ -270,6 +287,12 @@ class Brain:
                 self.feedback.append(
                     f"Stopped before {cmd.as_written}: {self._skip_rest}. You may not see or control it. "
                     'Use focus "name" to go to another window, or tell the user with say and finish.')
+        if not self.cfg.dry_run and self._skip_rest is None and self.own_boxes and self._on_own_window(cmd, frame):
+            # A real run clicked the assistant's own floating icon, which is a tap: it stopped itself.
+            self._skip_rest = "that spot is the assistant's own floating icon, not part of the user's screen"
+            self.feedback.append(
+                f"Not done: {cmd.as_written}: {self._skip_rest}. Never click or drag there; "
+                "it only shows what you are doing.")
         if not self.cfg.dry_run and self._skip_rest is None and self._look_first and cmd.verb in MUTATING:
             # Enter usually launches or submits something. More input now would
             # go to whatever window is in front (a real run typed into the wrong

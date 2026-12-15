@@ -235,3 +235,13 @@ def test_after_enter_the_model_is_told_not_to_press_it_again():
     brain.foreground = lambda: ("pad", "pythonw")
     asyncio.run(brain.run("t"))
     assert typed(backend) == [] and any("do not press it again" in f for f in brain.feedback)
+
+
+def test_the_agent_never_clicks_the_assistants_own_icon():
+    # Real run: after a "no", the model clicked the floating icon. A click there is a tap, so it stopped itself.
+    brain, backend = live(["click 10 10\n", "click 60 60\n"], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.own_boxes = lambda: [(65, 65, 80, 80)]      # the icon sits right where the second click aims
+    asyncio.run(brain.run("t"))
+    assert len([e for e in backend.posted if e.kind == "mouse_down"]) == 1   # only the first click went out
+    assert any("own floating icon" in f for f in brain.feedback)
