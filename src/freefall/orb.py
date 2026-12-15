@@ -208,9 +208,24 @@ def save_place(x: int, y: int, path: Path | None = None) -> None:
     path.write_text(json.dumps({"x": int(x), "y": int(y)}), encoding="utf-8")
 
 
-def never_take_focus(root) -> None:
+def window_in_front():
+    """Handle of the window that has the keyboard now (Windows), else None."""
+    import sys
+
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
+    return ctypes.windll.user32.GetForegroundWindow()
+
+
+def never_take_focus(root, give_back=None) -> None:
     """Windows: mark the icon as a tool window that cannot become the active
-    window, so a tap on it never moves the keyboard away from the user's app."""
+    window, so a tap on it never moves the keyboard away from the user's app.
+    A new window is made active once when it first appears (a test caught the
+    icon taking the keyboard from a text box), so hand it straight back to
+    `give_back`, the window that had it."""
     import sys
 
     if sys.platform != "win32":
@@ -225,6 +240,11 @@ def never_take_focus(root) -> None:
     hwnd = u.GetParent(root.winfo_id()) or root.winfo_id()
     style = u.GetWindowLongW(hwnd, -20)
     u.SetWindowLongW(hwnd, -20, style | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    root.update()
+    u.GetForegroundWindow.restype = ctypes.c_void_p
+    u.SetForegroundWindow.argtypes = (ctypes.c_void_p,)
+    if give_back and u.GetForegroundWindow() != give_back:
+        u.SetForegroundWindow(give_back)
 
 
 class Icon:
@@ -237,6 +257,7 @@ class Icon:
         self.tk = tk
         self.on_tap, self.on_close = on_tap, on_close
         self.views: queue.Queue[View] = queue.Queue()
+        had_keyboard = window_in_front()
         self.root = root = tk.Tk()
         root.title(self.TITLE)
         root.overrideredirect(True)
@@ -263,7 +284,7 @@ class Icon:
         self.canvas.bind("<ButtonRelease-1>", self._release)
         self.canvas.bind("<Button-3>", lambda _e: self.close())
         self._layout()
-        never_take_focus(root)
+        never_take_focus(root, had_keyboard)
         root.after(80, self._pump)
 
     def _layout(self) -> None:
