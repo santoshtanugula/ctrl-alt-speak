@@ -437,7 +437,23 @@ def only_one() -> bool:
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
-def run(live: bool = False, mic_device=None, start_listening: bool = True) -> int:
+async def file_then_silence(path, quiet_s: float | None = None):
+    """A sound file played once as if it were the microphone, then silence
+    (so the icon can be tried and shown with no microphone and no sound)."""
+    from .audio.sources import CHUNK_MS, wav_chunks
+
+    rate = 16000
+    async for pcm, rate in wav_chunks(path):
+        yield pcm, rate
+    quiet = b"\x00\x00" * (rate * CHUNK_MS // 1000)
+    sent = 0.0
+    while quiet_s is None or sent < quiet_s:
+        await asyncio.sleep(CHUNK_MS / 1000)
+        sent += CHUNK_MS / 1000
+        yield quiet, rate
+
+
+def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None) -> int:
     from .audio.localwhisper import LocalWhisperSTT, download_model, have_model
     from .audio.sources import mic_chunks
     from .audio.wake_cli import start_task
@@ -471,7 +487,8 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
 
     icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
                 on_double=lambda: box["c"].double_tap())
-    control = box["c"] = Controller(wake, stt, lambda: mic_chunks(device=mic_device), runner, icon.views.put,
+    mic = (lambda: file_then_silence(mic_file)) if mic_file else (lambda: mic_chunks(device=mic_device))
+    control = box["c"] = Controller(wake, stt, mic, runner, icon.views.put,
                                     marker=marker, take_mark=mark.take)
 
     def work() -> None:

@@ -301,3 +301,18 @@ def test_the_yes_or_no_question_is_found_by_a_name_not_a_process_number(tmp_path
         return await ask
 
     assert asyncio.run(go()) is True
+
+
+def test_a_sound_file_can_stand_in_for_the_microphone(tmp_path):
+    from freefall.audio.sources import write_wav
+
+    path = tmp_path / "s.wav"
+    write_wav(path, b"\x01\x00" * 1600, 16000)  # 0.1 s of sound
+
+    async def go():
+        got = [pcm async for pcm, rate in orb.file_then_silence(path, quiet_s=0.1)]
+        return got
+
+    got = asyncio.run(go())
+    assert b"".join(got).startswith(b"\x01\x00" * 1600)
+    assert len(got) >= 3 and set(got[-1]) == {0}          # the file, then silence

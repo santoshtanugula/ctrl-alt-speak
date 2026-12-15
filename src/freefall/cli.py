@@ -690,7 +690,7 @@ def cmd_orb(args) -> int:
     if args.demo:
         return orb.demo(args.seconds or 12.0)
     device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
-    return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep)
+    return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep, mic_file=args.mic_file)
 
 
 def cmd_neverlook(args) -> int:
@@ -949,6 +949,7 @@ def build_parser() -> argparse.ArgumentParser:
     ob.add_argument("--live", action="store_true", help="really do spoken commands (default: practice mode)")
     ob.add_argument("--asleep", action="store_true", help="start with the microphone closed")
     ob.add_argument("--mic", help="microphone number or name")
+    ob.add_argument("--mic-file", help="play this sound file once in place of the microphone (for trying it silently)")
     ob.add_argument("--demo", action="store_true", help="only show the icon cycling through its states")
     ob.add_argument("--seconds", type=float, help="demo: how long")
     ob.set_defaults(func=cmd_orb)
