@@ -934,7 +934,12 @@ class Brain:
         """
         self._remember_front(frame)
         now = self._front_key()
-        others = [f for k, f in self._seen_fronts.items() if k != now and f is not frame and f.t < frame.t]
+        task = " ".join(self.task.lower().split())
+        # Only a window the user's own request names: a window the task merely passed
+        # through (a real run: one it was told to leave alone) made the judge say "not done".
+        others = [f for k, f in self._seen_fronts.items()
+                  if k != now and f is not frame and f.t < frame.t
+                  and len(k.split("|")[0].strip()) >= 3 and k.split("|")[0].strip().lower() in task]
         if now is None or not others:
             return [frame], ""
         other = max(others, key=lambda f: f.t)

@@ -310,6 +310,7 @@ def test_the_done_check_also_gets_the_other_window_the_task_went_through():
     from freefall.types import Frame as _Frame
 
     brain, provider, backend, _ = make(["done\n"], dry_run=False)
+    brain.task = 'The window titled "Source pad" shows a code. Type it into the test pad.'
     front = ["Source pad|pythonw"]
     brain.foreground = lambda: tuple(front[0].split("|"))
     source = _Frame(b"source", 10, 10, 1.0)
@@ -334,3 +335,18 @@ def test_switching_windows_asks_for_a_new_picture():
     brain.want_fresh = asked.append
     asyncio.run(brain.run("go to the pad"))
     assert len(asked) == 1 and brain._last_dispatch_t is not None
+
+
+def test_a_window_the_request_does_not_name_is_not_shown_to_the_done_check():
+    # Real run: the picture of a window the task only passed through made the judge say
+    # "not done" twice about text that was there.
+    from freefall.types import Frame as _Frame
+
+    brain, provider, backend, _ = make(["done\n"], dry_run=False)
+    brain.task = "Switch to the test pad and type harbor-4201"
+    front = ["Other notes|pythonw"]
+    brain.foreground = lambda: tuple(front[0].split("|"))
+    brain._remember_front(_Frame(b"decoy", 10, 10, 1.0))
+    front[0] = "Test pad|pythonw"
+    pad = _Frame(b"pad", 10, 10, 2.0)
+    assert brain._judge_pictures(pad) == ([pad], "")
