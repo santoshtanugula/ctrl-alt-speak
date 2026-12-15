@@ -393,7 +393,11 @@ class Session:
 
     async def fresh(self):
         if self.fresh_after is not None:
-            if not await self.ring.wait_for(lambda f: f.t > self.fresh_after, 5):
+            # Count pushes, not just timestamps: Windows' monotonic clock ticks every
+            # ~15 ms, so a frame that arrives right after a stop can share its time.
+            after, mark = self.fresh_after
+            fresh = lambda f: self.ring.pushes > mark and f.t >= after
+            if not await self.ring.wait_for(fresh, 5):
                 raise ValueError("waiting for a fresh frame")
             self.fresh_after = None
 
@@ -502,7 +506,7 @@ class Session:
         self.audio.clear()
         if self.live is not None:
             self.live.cancel_tools()
-        self.fresh_after = self.clock.now()
+        self.fresh_after = (self.clock.now(), self.ring.pushes)
         for job in (self.transcription, self.job):
             if job and not job.done() and job != asyncio.current_task():
                 job.cancel()

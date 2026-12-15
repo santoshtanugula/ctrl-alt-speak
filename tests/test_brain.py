@@ -83,9 +83,9 @@ def test_live_mode_denies_unconfirmed_risky_action():
 
 
 def test_kill_switch_stops_run():
-    # 200 lines: Windows timers tick at ~15 ms, so 50 short sleeps can all finish
-    # before the 50 ms kill fires.
-    brain, provider, backend, _ = make(["click 1 1\n" * 200], delay=0.01)
+    # Windows timers tick at ~15 ms: shorter sleeps return at once and the whole
+    # script would finish before the 50 ms kill fires.
+    brain, provider, backend, _ = make(["click 1 1\n" * 200], delay=0.03)
 
     async def go():
         async def kill():

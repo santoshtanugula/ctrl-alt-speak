@@ -13,6 +13,7 @@ class FrameRing:
         self._frames: deque[Frame] = deque(maxlen=size)
         self._lock = threading.Lock()
         self._seq = 0
+        self.pushes = 0  # count of frames ever pushed; never goes back
         self.last_changed_t: float | None = None
 
     def push(self, frame: Frame, *, seq: int | None = None) -> Frame:
@@ -20,6 +21,7 @@ class FrameRing:
             self._seq = self._seq + 1 if seq is None else seq
             frame.seq = self._seq
             self._frames.append(frame)
+            self.pushes += 1
             if frame.changed:
                 self.last_changed_t = frame.t
         return frame
