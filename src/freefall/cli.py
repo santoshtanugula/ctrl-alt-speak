@@ -613,9 +613,16 @@ def cmd_key(args, prompt=None) -> int:
     import getpass
 
     ask = prompt or getpass.getpass
-    value = ask(f"Paste your {args.vendor} key and press Enter (it stays hidden): ").strip()
-    if not value or len(value) < 16 or any(c.isspace() for c in value) or not value.isprintable():
-        print("That does not look like a key. Nothing saved.", file=sys.stderr)
+    # Keep asking: if this prompt closed after a stray Enter, the user's next paste
+    # would land in the shell (and its history) instead of here.
+    for attempt in range(5):
+        value = ask(f"Paste your {args.vendor} key and press Enter (it stays hidden): ").strip()
+        if value and len(value) >= 16 and not any(c.isspace() for c in value) and value.isprintable():
+            break
+        print("That does not look like a key. Nothing saved. Try again (right-click pastes)."
+              if value else "Nothing was pasted. Right-click to paste, then press Enter.", file=sys.stderr)
+    else:
+        print("No key saved. Close this window and start again.", file=sys.stderr)
         return 1
     keystore.put(args.vendor, value)
     print(f"Saved. {args.vendor} key ending ...{value[-4:]} is in {keystore.LABEL}. "

@@ -212,3 +212,12 @@ def test_windows_prompt_waits_after_start():
     from freefall.brain.prompt import platform_prompt, SYSTEM_PROMPT
 
     assert "press windows opens Start (then wait 500" in platform_prompt(SYSTEM_PROMPT, "win32")
+def test_openrouter_error_keeps_upstream_reason():
+    import json
+    from freefall.providers._http import _safe_error_text
+
+    body = json.dumps({"error": {"code": 502, "message": "Provider returned error",
+                                 "metadata": {"provider_name": "Google", "raw": "Image too large"}},
+                       "user_id": "user_made_up"}).encode()
+    text = _safe_error_text(body)
+    assert "Image too large" in text and "Google" in text and "user_made_up" not in text
