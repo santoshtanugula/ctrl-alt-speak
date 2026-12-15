@@ -403,6 +403,34 @@ def find_window(want: str) -> int | None:
     return None
 
 
+# Alt down, a key that means nothing, that key up, Alt up. A bare Alt down+up means "open
+# the menu bar": the window that came to the front was left in menu mode and its menu loop
+# swallowed the next key (on a real PC the first typed letter was lost 10 of 10 times in a
+# classic edit box, a rich edit box and our test pad: "birch-9801" arrived as "irch-9801").
+# 0xE8 is unassigned; with a key between down and up, Alt no longer opens the menu.
+ALT_TAP = ((0x12, 0), (0xE8, 0), (0xE8, 2), (0x12, 2))  # 2 = KEYEVENTF_KEYUP
+
+
+def in_menu_mode(hwnd: int) -> bool:
+    """Is that window's thread in a menu loop (where the next key would be eaten)?"""
+    import ctypes
+    from ctypes import wintypes
+
+    class GUITHREADINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hwndActive", wintypes.HWND),
+                    ("hwndFocus", wintypes.HWND), ("hwndCapture", wintypes.HWND),
+                    ("hwndMenuOwner", wintypes.HWND), ("hwndMoveSize", wintypes.HWND),
+                    ("hwndCaret", wintypes.HWND), ("rcCaret", wintypes.RECT)]
+
+    u = ctypes.windll.user32
+    info = GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(info)
+    thread = u.GetWindowThreadProcessId(wintypes.HWND(hwnd), None)
+    if not thread or not u.GetGUIThreadInfo(thread, ctypes.byref(info)):
+        return False
+    return bool(info.flags & 0x4)  # GUI_INMENUMODE
+
+
 def focus_window(want: str) -> bool:
     """Bring the named window to the front. True when Windows accepted it;
     the caller still checks foreground_window() before sending input."""
@@ -425,8 +453,8 @@ def focus_window(want: str) -> bool:
         if not u.SetForegroundWindow(hwnd) or attempt:
             # Windows refuses focus changes from a background program unless it has
             # just sent input. A tap of Alt (tagged as ours) is the documented way in.
-            u.keybd_event(0x12, 0, 0, OUR_TAG)
-            u.keybd_event(0x12, 0, 2, OUR_TAG)  # KEYEVENTF_KEYUP
+            for vk, flags in ALT_TAP:
+                u.keybd_event(vk, 0, flags, OUR_TAG)
             u.BringWindowToTop(hwnd)
             u.SetForegroundWindow(hwnd)
         held = time.monotonic() + 0.25
