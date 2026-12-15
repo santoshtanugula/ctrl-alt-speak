@@ -137,3 +137,51 @@ def make_live_backend():
     from .act.quartz import QuartzBackend
 
     return QuartzBackend()
+
+
+def foreground_window() -> tuple[str, str] | None:
+    """(window title, program name like "notepad") of the window that gets
+    keyboard input right now. None off Windows or when nothing is in front."""
+    if not is_windows():
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return None
+    buf = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, buf, 512)
+    title = buf.value
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    app = ""
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if handle:
+        try:
+            size = wintypes.DWORD(1024)
+            path = ctypes.create_unicode_buffer(1024)
+            if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                app = path.value.replace("/", "\\").rsplit("\\", 1)[-1].rsplit(".", 1)[0].lower()
+        finally:
+            kernel32.CloseHandle(handle)
+    return title, app
+
+
+def window_matches(want: str, window: tuple[str, str] | None) -> bool:
+    """True when `want` names the window in front: part of its title or its program name."""
+    if not window or not want.strip():
+        return False
+    w = want.strip().lower()
+    title, app = window[0].lower(), window[1].lower()
+    return w in title or (bool(app) and (w in app or app in w.replace(" ", "")))

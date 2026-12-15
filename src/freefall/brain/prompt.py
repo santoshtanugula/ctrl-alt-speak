@@ -52,6 +52,15 @@ WINDOWS_SWAPS = (
     ("(e.g. press cmd+l, press return, press cmd+shift+t)", "(e.g. press ctrl+l, press return, press ctrl+shift+t)"),
     ("- Prefer keyboard shortcuts: cmd+space opens Spotlight, cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+tab switches apps.",
      "- Prefer keyboard shortcuts: press windows opens Start (then wait 500, type an app name and press return), ctrl+l focuses a browser address bar, ctrl+t opens a new tab, alt+tab switches apps, windows+d shows the desktop."),
+    ("wait MS                   (max 10000)\n",
+     "wait MS                   (max 10000)\n"
+     'waitfor "App or window"   (continues the moment that window is in front, e.g. waitfor "Notepad"; '
+     "gives up after 10 s)\n"),
+    ("- End the turn after anything that changes the screen a lot (opening an app, loading a page, a dialog).",
+     "- After you launch or switch to an app, write waitfor \"Name\" before any more input: it continues the "
+     "instant that window is in front. Never type or press keys for a window that is not in front; the "
+     "\"In front\" line below says which one is. After press return without a waitfor, further input in the "
+     "same reply is not run."),
     ("- Use app menus by keyboard, never by clicking the menu bar (in drive mode that click is refused): press the item's shortcut (cmd+o, cmd+s, cmd+,), or press cmd+shift+/ to search the Help menu, type the item name, then press down and return.",
      "- Use app menus by keyboard where you can: press the item's shortcut (ctrl+o, ctrl+s), or press alt to reach the menu or ribbon and follow the underlined letters."),
 )
@@ -94,6 +103,7 @@ def build_context(
     hints: list[str] | None = None,
     dry_run: bool = False,
     space: str = "pixels",
+    focused: str | None = None,
 ) -> str:
     d = frame.display
     grid = space == "norm1000"
@@ -117,6 +127,8 @@ def build_context(
             cx, cy = round(cx * 1000 / max(1, frame.width)), round(cy * 1000 / max(1, frame.height))
         lines.append(f"Cursor at: {cx} {cy}")
     lines.append(f"Held modifiers: {held}")
+    if focused:
+        lines.append(f"In front (gets your typing and key presses): {focused}")
     lines.append("Confirmed commands: " + ("; ".join(confirmed[-12:]) if confirmed else "none"))
     if feedback:
         lines.append("Feedback: " + " | ".join(feedback[-6:]))
@@ -133,8 +145,7 @@ def build_context(
             "Mode: live. Commands really run on the user's computer. Write done \"summary\" only when the "
             "latest screenshot shows the whole task finished (e.g. the typed text is visible); otherwise "
             "continue. Never call this a dry run. Be quick: in one reply write every step you are sure of, "
-            "with wait lines where the screen needs time (after opening a menu: wait 600; after launching an "
-            "app: wait 1500), and skip say unless you need the user."
+            "with wait lines where a menu needs time (wait 600), and skip say unless you need the user."
         )
     lines.append(f"Turn {turn} of {max_turns}. Reply with command lines only.")
     return "\n".join(lines)

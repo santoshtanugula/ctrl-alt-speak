@@ -25,19 +25,20 @@ from .act.keys import MODIFIERS, normalize_key, parse_combo
 
 VERBS = {
     "move", "click", "double", "drag", "scroll", "type", "press", "hold", "release",
-    "wait", "inspect", "say", "done", "task", "note", "point",
+    "wait", "waitfor", "inspect", "say", "done", "task", "note", "point",
 }
 VERB_ALIASES = {
     "doubleclick": "double", "double_click": "double", "dblclick": "double",
     "rightclick": "click", "right_click": "click", "mouse_move": "move", "hover": "move",
     "key": "press", "hotkey": "press", "keypress": "press", "sleep": "wait",
-    "finish": "done", "write": "type",
+    "finish": "done", "write": "type", "wait_for": "waitfor",
 }
 # Commands that change the outside world (used by safety and timing).
 MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll"}
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
 STRING_VERBS = {"type", "say", "done", "note", "point"}
 MAX_WAIT_MS = 10_000
+DEFAULT_WAITFOR_MS, MAX_WAITFOR_MS = 10_000, 30_000
 MAX_TYPE_CHARS = 2_000
 MAX_POINT_CHARS = 200
 
@@ -234,6 +235,16 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
                 return Command("release", {"key": "all"}, raw, index)
             return bad(f"unknown key {tokens[0]!r}")
         return Command(verb, {"key": key, "modifier": key in MODIFIERS}, raw, index)
+
+    if verb == "waitfor":
+        # waitfor "Notepad" [MS]: continue the moment that window is in front.
+        mm = re.fullmatch(r"""(["'])(.+)\1(?:\s+(\d{1,6}))?""", rest.strip())
+        if not mm or not mm.group(2).strip() or len(mm.group(2)) > 80:
+            return bad('waitfor needs "window or app name" [MS]')
+        ms = int(mm.group(3)) if mm.group(3) else DEFAULT_WAITFOR_MS
+        if not 0 < ms <= MAX_WAITFOR_MS:
+            return bad(f"waitfor time must be 1-{MAX_WAITFOR_MS} ms")
+        return Command("waitfor", {"text": mm.group(2).strip(), "ms": ms}, raw, index)
 
     if verb == "wait":
         v = _nums(tokens, 1)

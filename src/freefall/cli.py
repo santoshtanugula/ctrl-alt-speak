@@ -613,6 +613,12 @@ def cmd_bench(args) -> int:
     return 0
 
 
+def cmd_testpad(args) -> int:
+    from .testpad import run
+
+    return run(args.seconds, Path(args.out) if args.out else None, args.focus)
+
+
 def cmd_key(args, prompt=None) -> int:
     """Keys go in by hidden typing on this PC only: never as an argument (shell history) or a file."""
     from . import keystore
@@ -719,6 +725,11 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
     serve.set_defaults(func=cmd_serve)
+    tp = sub.add_parser("testpad", help="open a blank test window to try live typing in (touches no real documents)")
+    tp.add_argument("--seconds", type=float, default=120.0, help="close by itself after this long")
+    tp.add_argument("--out", help="file that mirrors what was typed (default ~/.freefall/testpad.txt)")
+    tp.add_argument("--focus", action="store_true", help="take the keyboard focus when it opens")
+    tp.set_defaults(func=cmd_testpad)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])
     k.add_argument("vendor", choices=KEY_VENDORS)
