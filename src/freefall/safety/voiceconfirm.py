@@ -41,12 +41,22 @@ def said(text: str) -> bool | None:
     return None
 
 
+ID_ENV = "CTRL_ALT_SPEAK_CONFIRM_ID"
+
+
+def my_id() -> str:
+    """The name the icon gave this task. Not the process number: on Windows a
+    program started from a virtual environment runs under a different number
+    than the one its starter sees."""
+    return os.environ.get(ID_ENV) or str(os.getpid())
+
+
 async def file_confirm(cmd, verdict, timeout: float = TIMEOUT_S, folder: Path | None = None, poll_s: float = 0.1) -> bool:
     """The task's side: leave the question, wait for the answer."""
     folder = folder or ask_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    ask = folder / f"{os.getpid()}.ask"
-    reply = folder / f"{os.getpid()}.answer"
+    ask = folder / f"{my_id()}.ask"
+    reply = folder / f"{my_id()}.answer"
     reply.unlink(missing_ok=True)
     ask.write_text(json.dumps({"pid": os.getpid(), "question": plain(cmd.raw, verdict.reason), "t": time.time()}),
                    encoding="utf-8")
@@ -62,7 +72,7 @@ async def file_confirm(cmd, verdict, timeout: float = TIMEOUT_S, folder: Path | 
         reply.unlink(missing_ok=True)
 
 
-def pending(pid: int | None, folder: Path | None = None) -> str | None:
+def pending(pid: int | str | None, folder: Path | None = None) -> str | None:
     """The icon's side: is this task waiting for an answer? Returns its question."""
     if pid is None:
         return None
@@ -76,7 +86,7 @@ def pending(pid: int | None, folder: Path | None = None) -> str | None:
         return None
 
 
-def answer(pid: int, yes: bool, folder: Path | None = None) -> None:
+def answer(pid: int | str, yes: bool, folder: Path | None = None) -> None:
     folder = folder or ask_dir()
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{pid}.answer").write_text("yes" if yes else "no", encoding="utf-8")

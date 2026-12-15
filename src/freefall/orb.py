@@ -44,6 +44,10 @@ class View:
     caption: str = ""
 
 
+def confirm_id(task):
+    return getattr(task, "confirm_id", None) or getattr(task, "pid", None)
+
+
 class Controller:
     """Microphone -> wake word -> task, with a state the icon can show.
     No window code here, so it runs the same in tests."""
@@ -109,7 +113,7 @@ class Controller:
     def _answer(self, yes: bool) -> None:
         from .safety import voiceconfirm
 
-        pid = getattr(self.task, "pid", None)
+        pid = confirm_id(self.task)
         if pid is not None:
             voiceconfirm.answer(pid, yes, self.confirm_dir)
         self._set(WORKING, "OK, doing it\u2026" if yes else "Skipped that step.")
@@ -186,7 +190,7 @@ class Controller:
             await asyncio.sleep(self.poll_s)
             if self.task is not task:
                 continue
-            question = pending(getattr(task, "pid", None), self.confirm_dir)
+            question = pending(confirm_id(task), self.confirm_dir)
             if question and self.state == WORKING:
                 self._set(ASKING, f'{question}  Say "yes" or "no"')
             elif not question and self.state == ASKING:

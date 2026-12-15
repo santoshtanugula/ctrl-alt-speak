@@ -22,6 +22,8 @@ classifiers = [
 dependencies = [
   # Saved API keys in Windows Credential Manager (python -m freefall key set ...)
   "keyring==25.7.0; sys_platform == 'win32'",
+  # Talks to Windows' own voice and makes the Desktop shortcut (pure Python, no compiled parts)
+  "comtypes==1.5.0; sys_platform == 'win32'",
   # MCP SDK and its additional runtime dependencies
   "mcp==1.26.0",
   "annotated-types==0.8.0",
