@@ -62,7 +62,8 @@ async def wav_chunks(path: str | Path, realtime: bool = True, chunk_ms: int = CH
         yield pcm[i : i + step], rate
 
 
-async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterator[tuple[bytes, int]]:
+async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS,
+                     device: int | str | None = None) -> AsyncIterator[tuple[bytes, int]]:
     """Live microphone via sounddevice (pip install 'freefall[voice]')."""
     try:
         import sounddevice as sd
@@ -75,6 +76,7 @@ async def mic_chunks(rate: int = 16000, chunk_ms: int = CHUNK_MS) -> AsyncIterat
         loop.call_soon_threadsafe(q.put_nowait, bytes(indata))
 
     blocksize = rate * chunk_ms // 1000
-    with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb):
+    with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", blocksize=blocksize, callback=cb,
+                           device=device):
         while True:
             yield await q.get(), rate

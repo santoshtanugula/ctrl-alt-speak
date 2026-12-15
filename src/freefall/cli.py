@@ -622,6 +622,12 @@ def cmd_testpad(args) -> int:
     return run(args.seconds, Path(args.out) if args.out else None, args.focus, args.title or TITLE, args.text or "")
 
 
+def cmd_wake(args) -> int:
+    from .audio.wake_cli import cmd_wake as run
+
+    return run(args)
+
+
 def cmd_scorecard(args) -> int:
     from . import scorecard as sc
 
@@ -784,6 +790,16 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--decider")
     sc.add_argument("--out-dir", help="where results and logs go (default ~/.freefall/scorecard)")
     sc.set_defaults(func=cmd_scorecard)
+    wk = sub.add_parser("wake", help="your own wake word (chotu, mama, ...), heard on this PC only")
+    wk.add_argument("action", choices=["setup", "add", "remove", "list", "teach", "listen", "test"])
+    wk.add_argument("words", nargs="*", help="the word(s); for test: WAV files")
+    wk.add_argument("--language", help="language you speak to it in: en, hi, te, ... (default en)")
+    wk.add_argument("--model", help="speech model size: tiny, base (default) or small")
+    wk.add_argument("--times", type=int, default=5, help="teach: how many times to say the word")
+    wk.add_argument("--seconds", type=float, help="listen: stop after this long")
+    wk.add_argument("--mic", help="microphone number or name (default: the Windows default)")
+    wk.add_argument("--show-all", action="store_true", help="listen: also print speech that was ignored")
+    wk.set_defaults(func=cmd_wake)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])
     k.add_argument("vendor", choices=KEY_VENDORS)
