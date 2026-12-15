@@ -40,6 +40,8 @@ class BrainConfig:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    settle_quiet_s: float = 0.25  # after the first reaction, wait until the screen holds still this long
+    settle_max_s: float = 1.0  # ... but never longer than this
     dry_run: bool = True
     verify_done: bool = True
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
@@ -163,6 +165,7 @@ class Brain:
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
+        self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -435,6 +438,11 @@ class Brain:
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
+            if self.want_fresh is not None:
+                try:
+                    self.want_fresh(self.clock.now())  # after the input is fully out
+                except Exception:
+                    pass
         if cmd.verb == "press" and {"return", "enter"} & set(cmd.args.get("keys", [])):
             self._look_first = True
         status = "ok" if res.error is None else f"error: {res.error}"
@@ -867,7 +875,29 @@ class Brain:
     async def _settle(self) -> None:
         """Wait (bounded) until the screen shows a reaction to our last action."""
         if not self.cfg.dry_run and self._last_dispatch_t is not None:
-            await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
+            first = await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
+            # The first changed frame can show a line half typed or a window half drawn; the
+            # done check then said "not done" about text that was there a moment later.
+            if first is None:
+                # No change was reported. Still never judge a frame from before the input: a
+                # real grab took ~1 s and landed just after the wait had given up.
+                loop = asyncio.get_running_loop()
+                end = loop.time() + min(1.0, self.cfg.app_response_timeout_s)
+                while loop.time() < end:
+                    newest = self.ring.newest()
+                    if newest is not None and newest.t > self._last_dispatch_t:
+                        break
+                    await asyncio.sleep(0.03)
+            quiet, limit = self.cfg.settle_quiet_s, self.cfg.settle_max_s
+            if first is not None and quiet > 0 and limit > 0:
+                loop = asyncio.get_running_loop()
+                end = loop.time() + limit
+                seen, still_since = self.ring.pushes_changed(), loop.time()
+                while loop.time() < end and loop.time() - still_since < quiet:
+                    await asyncio.sleep(0.03)
+                    now_seen = self.ring.pushes_changed()
+                    if now_seen != seen:
+                        seen, still_since = now_seen, loop.time()
 
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""
