@@ -49,6 +49,23 @@ flowchart LR
     F["Files, logs, config, chat"] -. "never" .- W
 ```
 
+## Your own wake word
+
+Call it what you like: `chotu`, `mama`, `chiccha`. No training, no cloud. A small speech model runs on
+your PC (Whisper on Microsoft's onnxruntime, so it also loads on PCs with Smart App Control), writes
+down the start of what you say, and compares it with your word.
+
+```
+.venv\Scripts\python -m pip install onnxruntime sounddevice
+.venv\Scripts\python -m freefall wake setup            (downloads the speech model once, about 200 MB)
+.venv\Scripts\python -m freefall wake teach chotu      (say it a few times; it learns how the model hears you)
+.venv\Scripts\python -m freefall wake listen           (say "chotu, open notepad": prints the command)
+```
+
+Small models mishear unusual names in a steady way, so `teach` remembers the spellings it hears from
+you. That is also how a word in another language works: `--language hi` or `--language te`.
+`wake listen` only prints what it heard for now. It does not act on it yet.
+
 ## Scorecard (honest numbers)
 
 Five small fixed tasks run in the app's own blank test windows, and each result is checked character

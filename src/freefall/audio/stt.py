@@ -79,4 +79,10 @@ def make_stt(spec: str, config: Config) -> STT:
         return FakeSTT(model)
     if vendor in {"openai", "groq", "openai-compatible"}:
         return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor)
+    if vendor == "local":
+        # local:whisper-base or local:whisper-base:hi (speech stays on this PC)
+        from .localwhisper import LocalWhisperSTT
+
+        name, _, language = model.partition(":")
+        return LocalWhisperSTT(name.removeprefix("whisper-") or "base", language or "en")
     raise ValueError(f"unknown STT {spec!r}")
