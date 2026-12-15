@@ -57,16 +57,49 @@ async def teach(word: str, wake: WakeWords, stt, chunks, times: int = 5, say: Ca
     return kept
 
 
+STOP_WORDS = {"stop", "cancel", "wait", "ruko", "bas", "aagu", "aapu"}  # said while a task runs: stop it
+
+
+def says_stop(text: str) -> bool:
+    words = [w.casefold() for w in text.replace(",", " ").replace(".", " ").split()]
+    return 0 < len(words) <= 3 and any(w in STOP_WORDS for w in words)
+
+
+def start_task(command: str, live: bool, extra: list[str] | None = None):
+    """Run one spoken command as a normal `run` in its own process (so a spoken
+    "stop" can end it). Without live it only prints what it would do."""
+    import subprocess
+    import sys
+
+    cmd = [sys.executable, "-m", "freefall", "run", "--text", command, "--quiet", *(extra or [])]
+    if live:
+        cmd += ["--live", "--yes-live"]
+    return subprocess.Popen(cmd)
+
+
 async def listen(wake: WakeWords, stt, chunks, seconds: float | None = None, say: Callable = print,
-                 on_command: Callable[[Hit], None] | None = None, show_all: bool = False) -> list[Hit]:
-    """Print each wake word and the command after it. Runs nothing by itself."""
+                 on_command: Callable[[Hit], None] | None = None, show_all: bool = False,
+                 runner: Callable[[str], object] | None = None) -> list[Hit]:
+    """Print each wake word and the command after it. With `runner`, also start
+    the command as a task; saying "stop" while it runs ends it."""
     hits: list[Hit] = []
     waiting: tuple[Hit, float] | None = None
+    task = None  # the running task's process, if any
     async for pcm, rate in utterances(chunks, seconds):
         text = await stt.transcribe(pcm, rate)
         ms = getattr(stt, "last_ms", None)
         took = f" ({ms:.0f} ms)" if ms else ""
         hit = wake.match(text)
+        if task is not None and task.poll() is not None:
+            task = None
+        if task is not None:
+            if says_stop(hit.command if hit else text):
+                task.terminate()
+                task = None
+                say("STOPPED the running task.")
+            elif hit is not None:
+                say(f'busy with the last task; say "stop" to end it (heard: {hit.command or hit.word})')
+            continue
         if hit is None and waiting and time.monotonic() - waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(waiting[0].word, text.strip(), waiting[0].heard, waiting[0].score)
         waiting = None
@@ -82,6 +115,10 @@ async def listen(wake: WakeWords, stt, chunks, seconds: float | None = None, say
         hits.append(hit)
         if on_command:
             on_command(hit)
+        if runner and not says_stop(hit.command):
+            task = runner(hit.command)
+    if task is not None and task.poll() is None:
+        task.terminate()
     return hits
 
 
@@ -167,7 +204,12 @@ def cmd_wake(args) -> int:
             return 2
         print(f"Listening for: {', '.join(wake.words)}. Say the word, then what you want. Ctrl+C stops."
               + (f" Stops by itself after {args.seconds:g} s." if args.seconds else ""))
-        asyncio.run(listen(wake, stt, chunks, seconds=args.seconds, show_all=args.show_all))
+        runner = None
+        if args.run or args.live:
+            print("Commands will " + ("REALLY RUN: mouse and keyboard move. Say \"stop\" or press Esc twice to end one."
+                                      if args.live else "be planned only (practice mode, nothing is clicked)."))
+            runner = lambda command: start_task(command, live=args.live)  # noqa: E731
+        asyncio.run(listen(wake, stt, chunks, seconds=args.seconds, show_all=args.show_all, runner=runner))
         return 0
     except KeyboardInterrupt:
         return 0

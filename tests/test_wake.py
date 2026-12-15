@@ -174,3 +174,39 @@ def test_cli_add_list_remove(tmp_path, monkeypatch, capsys):
     assert "chotu" in out and "mama" in out and "not taught yet" in out
     assert main(["wake", "remove", "mama"]) == 0
     assert list(WakeWords.load(tmp_path / "wake.json").words) == ["chotu"]
+
+
+class FakeTask:
+    def __init__(self):
+        self.ended = False
+
+    def poll(self):
+        return 0 if self.ended else None
+
+    def terminate(self):
+        self.ended = True
+
+
+def test_a_spoken_command_starts_a_task_and_stop_ends_it():
+    w = WakeWords()
+    w.add("chotu")
+    started, tasks, said = [], [], []
+
+    def runner(command):
+        started.append(command)
+        tasks.append(FakeTask())
+        return tasks[-1]
+
+    stt = Script("Chotu, open notepad", "Chotu, open the browser", "what a nice day", "Chotu, stop", "Chotu, scroll down")
+    asyncio.run(listen(w, stt, mic(*range(5)), say=said.append, runner=runner))
+    assert started == ["open notepad", "scroll down"]      # the second command waited: one task at a time
+    assert tasks[0].ended and any("STOPPED" in line for line in said) and any("busy" in line for line in said)
+    assert tasks[1].ended                                    # nothing is left running when listening ends
+
+
+def test_stop_alone_never_starts_a_task():
+    w = WakeWords()
+    w.add("chotu")
+    started = []
+    asyncio.run(listen(w, Script("Chotu, stop"), mic(1), say=lambda *_: None, runner=started.append))
+    assert started == []
