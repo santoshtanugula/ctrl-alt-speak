@@ -694,7 +694,9 @@ def cmd_orb(args) -> int:
     from . import orb
 
     if args.demo:
-        return orb.demo(args.seconds or 12.0)
+        from . import bar
+
+        return bar.demo(args.seconds or 14.0) if bar.available() else orb.demo(args.seconds or 12.0)
     device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
     return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep, mic_file=args.mic_file,
                    speak=not args.no_voice)

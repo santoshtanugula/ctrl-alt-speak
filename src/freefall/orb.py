@@ -89,6 +89,22 @@ class Controller:
         if self._loop is not None:
             self._loop.call_soon_threadsafe(self.start_mark)
 
+    def answer(self, yes: bool) -> None:
+        """Yes / No tapped on the bar while it asks."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(lambda: self._answer(yes) if self.state == ASKING else None)
+
+    def stop(self) -> None:
+        """Stop tapped on the bar."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(
+                lambda: self.stop_task("Stopped.") if self.state in (WORKING, ASKING) else self.sleep())
+
+    def typed(self, text: str) -> None:
+        """A task typed in the bar's box instead of spoken."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(lambda: self._loop.create_task(self.command(text)))
+
     def start_mark(self) -> None:
         """Let the user circle something; the next spoken task is about it."""
         if self.marker is None or self.state in (WORKING, ASKING):
@@ -185,12 +201,23 @@ class Controller:
         if self.marker is not None and hit.command.casefold().strip(" .!") in MARK_WORDS:
             self.start_mark()
             return
-        self._set(HEARD, f"“{hit.command}”")
+        await self.command(hit.command)
+
+    async def command(self, text: str) -> None:
+        """Start one task (heard after the wake word, or typed in the bar)."""
+        text = text.strip()
+        if not text:
+            return
+        if self.state in (WORKING, ASKING):
+            if says_stop(text):
+                self.stop_task("Stopped.")
+            return
+        self._set(HEARD, f"“{text}”")
         await asyncio.sleep(self.heard_show_s)
         if self.state != HEARD:               # tapped asleep meanwhile
             return
         mark = self.take_mark() if self.take_mark else None
-        self.task = self.runner(hit.command, mark) if mark else self.runner(hit.command)
+        self.task = self.runner(text, mark) if mark else self.runner(text)
         self._set(WORKING, 'Working… say "stop"')
         asyncio.get_running_loop().create_task(self._watch(self.task))
 
@@ -533,6 +560,26 @@ async def file_then_silence(path, quiet_s: float | None = None):
         yield quiet, rate
 
 
+async def metered(chunks, level: dict):
+    """Pass microphone audio through, keeping its loudness (0..1) for the bar's wave."""
+    import numpy as np
+
+    try:
+        async for pcm, rate in chunks:
+            try:
+                a = np.frombuffer(pcm, dtype="<i2").astype("float32")
+                rms = float(np.sqrt(np.mean(a * a))) / 32768 if a.size else 0.0
+                level["v"] = min(1.0, max(rms * 6.0, level["v"] * 0.7))
+            except (ValueError, TypeError):
+                pass
+            yield pcm, rate
+    finally:
+        level["v"] = 0.0
+        close = getattr(chunks, "aclose", None)
+        if close:
+            await close()
+
+
 def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None,
         speak: bool = True) -> int:
     from .audio.localwhisper import LocalWhisperSTT, download_model, have_model
@@ -566,9 +613,21 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
         pyw = exe.with_name("pythonw.exe")
         return subprocess.Popen([str(pyw if pyw.exists() else exe), "-m", "freefall", "mark"])
 
-    icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
-                on_double=lambda: box["c"].double_tap())
-    mic = (lambda: file_then_silence(mic_file)) if mic_file else (lambda: mic_chunks(device=mic_device))
+    level = {"v": 0.0}
+    from . import bar as glass
+
+    if glass.available():
+        icon = glass.GlassBar(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
+                              on_double=lambda: box["c"].double_tap(), on_answer=lambda yes: box["c"].answer(yes),
+                              on_stop=lambda: box["c"].stop(), on_typed=lambda text: box["c"].typed(text),
+                              wake_word=(wake.words or ["chotu"])[0], levels=lambda: level["v"])
+    else:
+        icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
+                    on_double=lambda: box["c"].double_tap())
+    raw_mic = (lambda: file_then_silence(mic_file)) if mic_file else (lambda: mic_chunks(device=mic_device))
+
+    def mic():
+        return metered(raw_mic(), level)
     control = box["c"] = Controller(wake, stt, mic, runner, icon.views.put,
                                     marker=marker, take_mark=mark.take)
 
