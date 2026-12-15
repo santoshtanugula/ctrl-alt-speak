@@ -152,7 +152,7 @@ class Brain:
 
         self.foreground = foreground_window
         self.focus_window = focus_window
-        self.list_windows = list_windows
+        self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
@@ -258,6 +258,11 @@ class Brain:
             self._skip_rest = ('the screen changes after Enter: write waitfor "App or window name" before more '
                                "input, or continue next turn")
             self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}.")
+        if cmd.verb == "press" and ("delete" in cmd.args["keys"] or (
+                "control" in cmd.args["keys"] and cmd.args["keys"][-1] in {"a", "z", "x"})):
+            # Clearing or selecting what is there is how a wrong entry gets fixed: the
+            # same text may be needed again (a real run was refused its own correction).
+            self._typed = {}
         if not self.cfg.dry_run and self._skip_rest is None and cmd.verb == "type":
             # A failed done-check made a real run type the same line six times.
             text = cmd.args["text"]

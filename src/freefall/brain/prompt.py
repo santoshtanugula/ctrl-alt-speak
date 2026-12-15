@@ -56,7 +56,7 @@ WINDOWS_SWAPS = (
      "wait MS                   (max 10000)\n"
      'waitfor "App or window"   (continues the moment that window is in front, e.g. waitfor "Notepad"; '
      "gives up after 10 s)\n"
-     'focus "name"              (brings an open window to the front; use a name from the "Open windows" list)\n'),
+     'focus "name"              (brings an open window to the front; use a name from the "Open windows" list. A window the task names is listed by that name: pick it, never guess between look-alikes)\n'),
     ("- End the turn after anything that changes the screen a lot (opening an app, loading a page, a dialog).",
      "- After you launch or switch to an app, write waitfor \"Name\" before any more input: it continues the "
      "instant that window is in front. Never type or press keys for a window that is not in front; the "
