@@ -159,3 +159,96 @@ def test_real_icon_stays_on_top_and_never_takes_the_keyboard(tmp_path):
         pad.kill()
         if icon and icon.poll() is None:
             icon.kill()
+
+
+# ------------------------------------------------------------ voice confirm
+from freefall.safety import voiceconfirm as vc  # noqa: E402
+
+
+def test_yes_and_no_are_heard_in_plain_words_and_no_wins():
+    assert vc.said("Yes.") is True and vc.said("okay do it") is True and vc.said("haan") is True
+    assert vc.said("No!") is False and vc.said("don't") is False and vc.said("yes no wait") is False
+    assert vc.said("what a nice day") is None and vc.said("") is None
+    assert vc.said("yes I think the weather is nice today is it not") is None   # a sentence is not an answer
+
+
+def test_the_task_side_waits_for_an_answer_and_no_answer_means_no(tmp_path):
+    import os
+    from types import SimpleNamespace
+
+    cmd, verdict = SimpleNamespace(raw="press control+shift+delete"), SimpleNamespace(reason="irreversible key combo")
+
+    async def go(reply):
+        ask = asyncio.create_task(vc.file_confirm(cmd, verdict, timeout=0.6, folder=tmp_path, poll_s=0.02))
+        await asyncio.sleep(0.1)
+        question = vc.pending(os.getpid(), tmp_path)
+        if reply is not None:
+            vc.answer(os.getpid(), reply, tmp_path)
+        return question, await ask
+
+    q, ok = asyncio.run(go(True))
+    assert ok is True and "control+shift+delete" in q and "irreversible" in q
+    assert asyncio.run(go(False))[1] is False
+    assert asyncio.run(go(None))[1] is False                      # silence is never a yes
+    assert list(tmp_path.iterdir()) == []                         # nothing left behind
+    assert vc.pending(None, tmp_path) is None
+
+
+def _asking(tmp_path, *spoken):
+    c, views, tasks, started = setup("Chotu, clear my history")
+    c.confirm_dir = tmp_path
+
+    async def go():
+        async def ask_then_answer():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if tasks:
+                    break
+            tasks[0].pid = 4242
+            (tmp_path / "4242.ask").write_text('{"question": "press control+shift+delete  (irreversible key combo)"}')
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if c.state == orb.ASKING:
+                    break
+            for text in spoken:
+                await c.heard(text)
+        await drive(c, seconds=0.1, during=ask_then_answer)
+
+    asyncio.run(go())
+    return views, tmp_path / "4242.answer"
+
+
+def test_icon_asks_before_a_risky_step_and_a_spoken_yes_lets_it_run(tmp_path):
+    views, reply = _asking(tmp_path, "what is that", "yes")
+    assert orb.ASKING in states(views)
+    assert any("control+shift+delete" in v.caption and 'Say "yes" or "no"' in v.caption for v in views)
+    assert reply.read_text() == "yes"
+
+
+def test_a_spoken_no_skips_the_step(tmp_path):
+    views, reply = _asking(tmp_path, "no")
+    assert reply.read_text() == "no" and any("Skipped" in v.caption for v in views)
+
+
+def test_a_tap_while_it_asks_means_no(tmp_path):
+    c, views, tasks, started = setup("Chotu, clear my history")
+    c.confirm_dir = tmp_path
+
+    async def go():
+        async def ask_then_tap():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if tasks:
+                    break
+            tasks[0].pid = 77
+            (tmp_path / "77.ask").write_text('{"question": "delete it"}')
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if c.state == orb.ASKING:
+                    break
+            c._tap()
+            assert not tasks[0].ended and c.state == orb.WORKING   # the task goes on, minus that step
+        await drive(c, seconds=0.1, during=ask_then_tap)
+
+    asyncio.run(go())
+    assert (tmp_path / "77.answer").read_text() == "no"

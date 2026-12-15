@@ -8,6 +8,7 @@ assistant is doing, and the one place to tap to pause or stop it.
   blue    listening for your wake word (speech stays on this PC)
   green   heard you: shows what it understood
   orange  working: say "stop" or tap the dot to end it
+  purple  asking before a risky step: say "yes" or "no" (a tap means no)
 
 Tap (mouse or pen): asleep <-> listening; while working, stop. Drag to move.
 The dot never takes the keyboard, so your typing keeps going where it was.
@@ -26,8 +27,8 @@ from typing import Callable
 from .audio.wake import Hit, WakeWords
 from .audio.wake_cli import COMMAND_WINDOW_S, says_stop, utterances
 
-ASLEEP, LISTENING, HEARD, WORKING = "asleep", "listening", "heard", "working"
-COLOURS = {ASLEEP: "#7b8494", LISTENING: "#2f6fed", HEARD: "#17a34a", WORKING: "#f08c00"}
+ASLEEP, LISTENING, HEARD, WORKING, ASKING = "asleep", "listening", "heard", "working", "asking"
+COLOURS = {ASLEEP: "#7b8494", LISTENING: "#2f6fed", HEARD: "#17a34a", WORKING: "#f08c00", ASKING: "#9333ea"}
 SYMBOLS = {ASLEEP: "z", LISTENING: "●", HEARD: "✓", WORKING: "▶"}
 SIZE = 56
 HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
@@ -44,9 +45,10 @@ class Controller:
     No window code here, so it runs the same in tests."""
 
     def __init__(self, wake: WakeWords, stt, mic: Callable, runner: Callable[[str], object],
-                 show: Callable[[View], None], heard_show_s: float = HEARD_SHOW_S, poll_s: float = 0.2):
+                 show: Callable[[View], None], heard_show_s: float = HEARD_SHOW_S, poll_s: float = 0.2,
+                 confirm_dir: Path | None = None):
         self.wake, self.stt, self.mic, self.runner, self.show = wake, stt, mic, runner, show
-        self.heard_show_s, self.poll_s = heard_show_s, poll_s
+        self.heard_show_s, self.poll_s, self.confirm_dir = heard_show_s, poll_s, confirm_dir
         self.state = ASLEEP
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
@@ -63,7 +65,9 @@ class Controller:
             self._loop.call_soon_threadsafe(self._tap)
 
     def _tap(self) -> None:
-        if self.state == WORKING:
+        if self.state == ASKING:
+            self._answer(False)               # a tap while it asks means no
+        elif self.state == WORKING:
             self.stop_task("Stopped.")
         elif self.state == ASLEEP:
             self.wake_up()
@@ -80,8 +84,16 @@ class Controller:
             self._listening.cancel()          # closes the microphone
             self._listening = None
         self._waiting = None
-        if self.state != WORKING:
+        if self.state not in (WORKING, ASKING):
             self._set(ASLEEP)
+
+    def _answer(self, yes: bool) -> None:
+        from .safety import voiceconfirm
+
+        pid = getattr(self.task, "pid", None)
+        if pid is not None:
+            voiceconfirm.answer(pid, yes, self.confirm_dir)
+        self._set(WORKING, "OK, doing it\u2026" if yes else "Skipped that step.")
 
     def stop_task(self, caption: str = "") -> None:
         if self.task is not None and self.task.poll() is None:
@@ -113,6 +125,13 @@ class Controller:
     async def heard(self, text: str) -> None:
         """One spoken phrase, already written down by the speech model."""
         hit = self.wake.match(text)
+        if self.state == ASKING:
+            from .safety.voiceconfirm import said
+
+            reply = said(hit.command if hit and hit.command else text)
+            if reply is not None:
+                self._answer(reply)
+            return
         if self.state == WORKING:
             if says_stop(hit.command if hit else text):
                 self.stop_task("Stopped.")
@@ -138,8 +157,17 @@ class Controller:
         asyncio.get_running_loop().create_task(self._watch(self.task))
 
     async def _watch(self, task) -> None:
+        from .safety.voiceconfirm import pending
+
         while task.poll() is None:
             await asyncio.sleep(self.poll_s)
+            if self.task is not task:
+                continue
+            question = pending(getattr(task, "pid", None), self.confirm_dir)
+            if question and self.state == WORKING:
+                self._set(ASKING, f'{question}  Say "yes" or "no"')
+            elif not question and self.state == ASKING:
+                self._set(WORKING, "No answer: skipped that step.")
         if self.task is task:                 # ended by itself, not stopped
             self.task = None
             self._set(LISTENING if self._listening else ASLEEP, "Done.")
@@ -267,9 +295,9 @@ class Icon:
         self.canvas.itemconfigure(self.dot, fill=COLOURS.get(view.state, COLOURS[ASLEEP]))
         self.canvas.itemconfigure(self.mark, text=SYMBOLS.get(view.state, "?"))
         if view.caption:
-            self.caption.configure(text=view.caption[:60])
+            self.caption.configure(text=view.caption[:110], wraplength=360, justify="left")
             self.caption.pack(side="left", padx=(0, 8))
-            self._caption_until = time.monotonic() + (3600 if view.state in (HEARD, WORKING) else 3.0)
+            self._caption_until = time.monotonic() + (3600 if view.state in (HEARD, WORKING, ASKING) else 3.0)
         else:
             self.caption.pack_forget()
         self._layout()
@@ -325,7 +353,8 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True) -> in
     box: dict = {}
     icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit())
     control = box["c"] = Controller(wake, stt, lambda: mic_chunks(device=mic_device),
-                                    lambda command: start_task(command, live=live), icon.views.put)
+                                    lambda command: start_task(command, live=live, extra=["--confirm-by", "voice"]),
+                                    icon.views.put)
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))

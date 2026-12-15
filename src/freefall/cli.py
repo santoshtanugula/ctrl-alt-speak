@@ -414,8 +414,11 @@ async def _run_async(args, cfg: Config) -> int:
     killswitch = KillSwitch()
     exec_backend = make_live_backend() if live else DryRunBackend()
     executor = Executor(exec_backend, clock, killswitch, live=live)
+    confirm = terminal_confirm
+    if getattr(args, "confirm_by", None) == "voice":
+        from .safety.voiceconfirm import file_confirm as confirm  # the floating icon asks and hears the answer
     gate = SafetyGate(decider, threshold=cfg.risk_threshold, timeout_s=cfg.risk_timeout_s, mode=cfg.risk_check,
-                      confirm=terminal_confirm, live=live)
+                      confirm=confirm, live=live)
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     tasks.retire_open()
     from .act.ax import element_chain
@@ -766,6 +769,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--dry-run", action="store_true", default=True, help="print commands, inject nothing (default)")
     mode.add_argument("--live", action="store_true", help="inject real input with CGEvent")
     r.add_argument("--yes-live", action="store_true", help="skip the interactive live-mode confirmation")
+    r.add_argument("--confirm-by", choices=["terminal", "voice"], default="terminal",
+                   help="who is asked before a risky step: this terminal, or the floating icon by voice")
     r.add_argument("--max-turns", type=int)
     r.add_argument("--fps", type=float)
     r.add_argument("--runs-dir")
