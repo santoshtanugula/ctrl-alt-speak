@@ -33,6 +33,12 @@ from .prompt import build_context, system_prompt
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
 
 
+# Where Enter starts something that shows up later (a real run typed into the wrong app
+# while Notepad was still opening): never carry on typing after Enter there.
+LAUNCHERS = {"searchhost", "searchapp", "startmenuexperiencehost", "explorer", "shellexperiencehost",
+             "powertoys.powerlauncher", "spotlight", "finder", "dock"}
+
+
 @dataclass
 class BrainConfig:
     max_turns: int = 6
@@ -168,6 +174,7 @@ class Brain:
         self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
         self._seen_fronts: dict[str, Frame] = {}  # window in front -> newest frame taken with it in front
         self._noted_fronts: set[str] = set()  # windows in front while the agent wrote a note
+        self._enter_front: str | None = None  # window in front when a plain Enter went out
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -303,6 +310,15 @@ class Brain:
             self.feedback.append(
                 f"Not done: {cmd.as_written}: {self._skip_rest}. Never click or drag there; "
                 "it only shows what you are doing.")
+        if (not self.cfg.dry_run and self._skip_rest is None and self._look_first
+                and cmd.verb in ("type", "press") and self._enter_front is not None):
+            # Enter in a text box is only a new line. If, once the screen has reacted, the very
+            # same window is still in front, typing may go on (no coordinates are involved).
+            # On a real PC every "add a line" task paid a whole extra turn (4-5 s) for the cut.
+            await self._settle()
+            program = self._enter_front.rsplit("|", 1)[-1].lower().removesuffix(".exe")
+            if self._front_key() == self._enter_front and program not in LAUNCHERS:
+                self._look_first = False
         if not self.cfg.dry_run and self._skip_rest is None and self._look_first and cmd.verb in MUTATING:
             # Enter usually launches or submits something. More input now would
             # go to whatever window is in front (a real run typed into the wrong
@@ -448,6 +464,9 @@ class Brain:
             # The planner asked for time after its own action (an app opening):
             # what appears meanwhile is expected, not a stale plan.
             self._expect_change_until = self.clock.now() + cmd.args.get("ms", 0) / 1000 + 1.0
+        enter = cmd.verb == "press" and bool({"return", "enter"} & set(cmd.args.get("keys", [])))
+        if enter and not self.cfg.dry_run:
+            self._enter_front = self._front_key() if self._plain_enter(cmd) else None
         res = await self.executor.execute(cmd, frame)
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
