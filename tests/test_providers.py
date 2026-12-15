@@ -151,3 +151,18 @@ def test_gemini_thinking_defaults_and_400_retry(mock, monkeypatch):
     p = get_provider("gemini:gemini-3.5-flash-lite", cfg_with(monkeypatch, GEMINI_API_KEY="g"))
     assert collect(p) == ["wait 1\n"]
     assert len(seen) == 2 and p.thinking is None
+
+
+def test_openrouter_retries_without_reasoning_off_when_a_model_requires_reasoning(mock, monkeypatch):
+    # Real race run: every Fable call failed with this 400 because we always sent "reasoning off".
+    def handler(request):
+        if "reasoning" in json.loads(request.content):
+            return httpx.Response(400, json={"error": {"message": "Reasoning is mandatory for this endpoint and "
+                                                                    "cannot be disabled.", "code": 400}})
+        return sse([{"choices": [{"delta": {"content": "wait 5\n"}}]}])
+
+    seen = mock(handler)
+    p = get_provider("openrouter:vendor/thinker", cfg_with(monkeypatch, OPENROUTER_API_KEY="o"))
+    assert "".join(collect(p)) == "wait 5\n"
+    assert "".join(collect(p)) == "wait 5\n"
+    assert ["reasoning" in json.loads(r.content) for r in seen] == [True, False, False]  # learned after one refusal

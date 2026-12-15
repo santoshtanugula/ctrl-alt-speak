@@ -194,3 +194,34 @@ def test_only_a_window_the_request_names_is_listed_by_its_title():
     task = 'Switch to the window titled "ctrl+alt+speak  test pad" and type hi. Do not pay anyone.'
     assert window_labels(open_now, task=task) == ["pythonw", "Ctrl+Alt+Speak test pad", "chrome", "chrome (2)"]
     assert window_labels(open_now) == ["pythonw", "pythonw (2)", "chrome", "chrome (2)"]
+
+
+def test_type_with_stray_text_after_the_closing_quote_is_rejected():
+    # Real race run: 'type "delta-2555"Ctrl+Alt+Speak' typed the stray tail into the pad.
+    for line in ('type "delta-2555"Ctrl+Alt+Speak', 'type "unfinished', "type 'a' b"):
+        assert not isinstance(parse_line(line, width=100, height=100), Command), line
+    assert parse_line('type "say \\"hi\\""', width=100, height=100).args["text"] == 'say "hi"'
+    assert parse_line("type plain words", width=100, height=100).args["text"] == "plain words"
+
+
+def test_an_unreadable_line_stops_the_rest_of_a_live_turn():
+    brain, backend = live(['type "one-aaa"\nclick 380 99999\ntype "two-bbb"\n', 'done "ok"\n'], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert "two-bbb" not in typed(backend)
+
+
+def test_a_flood_of_commands_in_one_turn_is_cut_off():
+    lines = "".join(f'type "word-{i:03d}"\n' for i in range(30))
+    brain, backend = live([lines], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert len(typed(backend)) <= 12  # lines are read faster than they run, so most or all are dropped
+    assert any("send fewer per turn" in f for f in brain.feedback)
+
+
+def test_after_enter_the_model_is_told_not_to_press_it_again():
+    brain, backend = live(['press return\ntype "second-line"\n', 'done "ok"\n'], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == [] and any("do not press it again" in f for f in brain.feedback)

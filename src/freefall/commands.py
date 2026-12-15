@@ -148,6 +148,9 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
             return None  # "Type the query into..." is prose, not a command
         if rest.startswith(":"):
             rest = rest[1:].strip()
+        if verb == "type" and rest[:1] in "\"'" and rest and (len(rest) < 2 or rest[-1] != rest[0]):
+            # type "abc"Notepad: a garbled line once typed the stray tail too.
+            return bad("type text must start and end with the same quote, with nothing after it")
         text = _unquote(rest)
         if verb in {"type"} and not text:
             return bad("type needs text")
