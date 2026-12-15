@@ -54,6 +54,11 @@ def test_bad_input_saves_nothing_and_output_hides_key(fake_keyring, capsys):
     for bad in ("", "short", "has space in the middle of it", "tab\tinside-made-up-key-0000"):
         assert cmd_key(Namespace(action="set", vendor="openrouter"), prompt=lambda _: bad) == 1
     assert fake_keyring == {}
+    # A stray Enter first must not end the prompt: the next paste still lands here.
+    answers = iter(["", "", "sk-or-made-up-after-enter-0000000001"])
+    assert cmd_key(Namespace(action="set", vendor="openrouter"), prompt=lambda _: next(answers)) == 0
+    assert fake_keyring[("ctrl-alt-speak", "openrouter")].endswith("0001")
+    fake_keyring.clear()
     cmd_key(Namespace(action="set", vendor="openrouter"), prompt=lambda _: "sk-or-made-up-secret-middle-9876")
     out = capsys.readouterr().out
     assert "secret-middle" not in out and "...9876" in out
