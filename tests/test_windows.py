@@ -279,8 +279,22 @@ def test_real_windows_can_be_listed_focused_and_located(tmp_path):
             front = wp.foreground_window()
             assert front is not None and front[0] == want, (want, front)
             assert front[1].startswith("python"), front
+            # the switch must not leave the window in menu mode: there the next key is eaten
+            time.sleep(0.1)
+            assert not wp.in_menu_mode(wp.find_window(want)), want
         centre = wp.foreground_center()
         assert centre is not None and display_at(centre[0], centre[1], list_displays()) is not None
     finally:
         for p in (real, decoy):
             p.kill()
+
+
+def test_the_alt_tap_never_opens_the_menu():
+    # A bare Alt down+up opens the menu bar, and the menu then eats the next key: on a real PC
+    # the first typed letter after every window switch was lost.
+    from freefall.winplatform import ALT_TAP
+
+    assert ALT_TAP[0] == (0x12, 0) and ALT_TAP[-1] == (0x12, 2)           # Alt down ... Alt up
+    between = ALT_TAP[1:-1]
+    assert between and all(vk != 0x12 for vk, _ in between)               # something in between
+    assert [f for _, f in between] == [0, 2]                              # pressed and let go
