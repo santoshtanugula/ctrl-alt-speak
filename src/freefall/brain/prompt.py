@@ -132,7 +132,9 @@ def build_context(
         lines.append(
             "Mode: live. Commands really run on the user's computer. Write done \"summary\" only when the "
             "latest screenshot shows the whole task finished (e.g. the typed text is visible); otherwise "
-            "continue. Never call this a dry run."
+            "continue. Never call this a dry run. Be quick: in one reply write every step you are sure of, "
+            "with wait lines where the screen needs time (after opening a menu: wait 600; after launching an "
+            "app: wait 1500), and skip say unless you need the user."
         )
     lines.append(f"Turn {turn} of {max_turns}. Reply with command lines only.")
     return "\n".join(lines)

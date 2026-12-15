@@ -146,6 +146,8 @@ class Brain:
         self.task_from_partial = False
         self._done_summary: str | None = None
         self._last_dispatch_t: float | None = None
+        self._interrupt_reason = ""
+        self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
@@ -158,6 +160,7 @@ class Brain:
 
     def interrupt(self, reason: str = "user input") -> None:
         """Called from the input monitor (any thread) when the user takes over."""
+        self._interrupt_reason = reason
         self.interrupted.set()
         self._log("interrupt", reason=reason)
 
@@ -276,6 +279,10 @@ class Brain:
             self.print(f"  DENIED {cmd.raw}: {verdict.reason}")
             self._finish_timing(timing)
             return
+        if cmd.verb == "wait" and self._last_dispatch_t is not None:
+            # The planner asked for time after its own action (an app opening):
+            # what appears meanwhile is expected, not a stale plan.
+            self._expect_change_until = self.clock.now() + cmd.args.get("ms", 0) / 1000 + 1.0
         res = await self.executor.execute(cmd, frame)
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
@@ -582,6 +589,8 @@ class Brain:
                 continue
             if self._last_dispatch_t is not None and f.t - self._last_dispatch_t < 1.0:
                 continue
+            if f.t <= self._expect_change_until:
+                continue
             checked_seq = f.seq
             if self._small_change(f, base):
                 continue  # a caret, a counter, the pointer: not a stale plan
@@ -674,11 +683,14 @@ class Brain:
                 released = self.executor.release_all()
                 if released:
                     self.print(f"released held input: {' '.join(e.describe() for e in released)}")
-                self.print("interrupted: waiting for the user to be idle for 1.5 s")
-                while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
-                    await asyncio.sleep(0.1)
+                by_user = self._interrupt_reason != "needs_replan"
+                if by_user:
+                    self.print("interrupted: waiting for the user to be idle for 1.5 s")
+                    while self.user_idle and self.user_idle() < 1.5 and not self.killswitch.stopped:
+                        await asyncio.sleep(0.1)
+                    self.feedback.append("The user interrupted; re-check the screen before acting.")
                 self.interrupted.clear()
-                self.feedback.append("The user interrupted; re-check the screen before acting.")
+                self._interrupt_reason = ""
             turn += 1
             early = None
             if (

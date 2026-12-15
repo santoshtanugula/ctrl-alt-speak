@@ -45,6 +45,20 @@ SAFE_COMBOS = [
     {"cmd", "space"}, {"cmd", "tab"}, {"cmd", "shift", "t"}, {"cmd", "r"}, {"cmd", "["}, {"cmd", "]"},
     {"cmd", "="}, {"cmd", "-"}, {"shift", "tab"}, {"cmd", "shift", "tab"}, {"control", "tab"},
 ]
+# Windows: the same idea with its own keys ("ctrl"/"alt" parse to control/option).
+CONFIRM_COMBOS += [
+    {"option", "f4"},              # close the app
+    {"shift", "delete"},           # delete without the Recycle Bin
+    {"control", "shift", "delete"},
+    {"windows", "l"},              # lock the PC
+    {"control", "option", "delete"},
+]
+SAFE_COMBOS += [
+    {"windows"}, {"windows", "r"}, {"windows", "d"}, {"windows", "e"}, {"windows", "s"},
+    {"option", "tab"}, {"control", "l"}, {"control", "t"}, {"control", "f"}, {"control", "c"},
+    {"control", "a"}, {"control", "z"}, {"control", "n"}, {"control", "shift", "t"},
+    {"control", "="}, {"control", "-"},
+]
 CHECK_VERBS = {"click", "double", "drag", "type", "press"}
 
 

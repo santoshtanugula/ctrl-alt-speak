@@ -213,3 +213,21 @@ def test_repeated_say_is_not_spoken_again():
     brain.print = printed.append
     asyncio.run(brain.run("t"))
     assert sum(1 for line in printed if line.startswith("say:")) == 1
+
+
+def test_wait_after_own_action_expects_screen_change():
+    # Launching an app then waiting must not read as "the screen changed
+    # unexpectedly" (a real Windows run lost a turn to that).
+    brain, provider, backend, _ = make(['click 1 1\nwait 200\ndone "ok"\n'])
+    asyncio.run(brain.run("t"))
+    assert brain._expect_change_until >= 1.2
+
+
+def test_replan_interrupt_is_not_blamed_on_the_user():
+    brain, provider, backend, _ = make(['click 1 1\n', 'done "ok"\n'])
+    printed = []
+    brain.print = printed.append
+    brain.interrupt("needs_replan")
+    asyncio.run(brain.run("t"))
+    assert not any("waiting for the user" in line for line in printed)
+    assert not any("user interrupted" in f for f in brain.feedback)
