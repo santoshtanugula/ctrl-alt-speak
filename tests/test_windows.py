@@ -200,6 +200,18 @@ def test_win_sendinput_moves_the_real_cursor_and_hooks_ignore_it():
     assert seen == [], "our own tagged move must not count as user input"
 
 
+def test_dry_run_printout_shows_windows_keys(monkeypatch):
+    from freefall.act.events import OSEvent
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert OSEvent("key_down", key="windows", keycode=0x37, flags=0x100000).describe() == "key_down(windows=vk 0x5b)"
+    assert OSEvent("key_down", key="return", keycode=0x24).describe() == "key_down(return=vk 0x0d)"
+
+
+def test_windows_prompt_waits_after_start():
+    from freefall.brain.prompt import platform_prompt, SYSTEM_PROMPT
+
+    assert "press windows opens Start (then wait 500" in platform_prompt(SYSTEM_PROMPT, "win32")
 def test_openrouter_error_keeps_upstream_reason():
     import json
     from freefall.providers._http import _safe_error_text

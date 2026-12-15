@@ -15,7 +15,8 @@ DEFAULT_PING_MODELS = {
     "openai": "openai:gpt-6-luna",
     "anthropic": "anthropic:claude-haiku-5-5",
     "gemini": "gemini:gemini-3.1-flash-lite",
-    "openrouter": "openrouter:google/gemini-3.1-flash-lite",
+    "openrouter": ("openrouter:qwen/qwen4-35b-a3b" if sys.platform == "win32"
+                   else "openrouter:google/gemini-3.1-flash-lite"),
 }
 
 

@@ -2,6 +2,8 @@
 what live mode would post."""
 from __future__ import annotations
 
+import sys
+
 from dataclasses import dataclass, field
 
 from ..commands import Command
@@ -32,6 +34,11 @@ class OSEvent:
             where = "cursor" if self.x is None or self.y is None else f"{self.x:.1f},{self.y:.1f}"
             return f"{self.kind}({where}){extra}{cs}{fl}"
         if self.kind in {"key_down", "key_up"}:
+            if sys.platform == "win32":  # show what SendInput gets, not the macOS keycode
+                from .win32input import VK
+
+                vk = VK.get(self.key or "")
+                return f"{self.kind}({self.key}=vk 0x{vk:02x})" if vk else f"{self.kind}({self.key}=no Windows key)"
             fl = f" flags=0x{self.flags:x}" if self.flags else ""
             return f"{self.kind}({self.key}=0x{self.keycode:02x}){fl}"
         if self.kind == "scroll":
