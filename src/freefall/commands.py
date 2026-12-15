@@ -90,6 +90,10 @@ def _unquote(text: str) -> str:
             out.append(ch)
             i += 1
         return "".join(out)
+    if re.fullmatch(r"(?:\\[nt])+", s):
+        # `type \n` without quotes: a real run typed a backslash and an n into the user's
+        # text and never got out of it. Text that is nothing but \n / \t means the keys.
+        return s.replace("\\n", "\n").replace("\\t", "\t")
     return s
 
 
