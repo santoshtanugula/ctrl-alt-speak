@@ -81,3 +81,14 @@ def test_code_fences_and_flush():
     out = parse_all(text)
     assert [c.verb for c in out] == ["click", "press", "done"]
     assert [c.index for c in out] == [0, 1, 2]
+
+
+def test_an_unquoted_newline_means_the_key_not_a_backslash_and_an_n():
+    # Real scorecard miss: `type \n` put a backslash and an n into the pad.
+    assert parse_line("type \\n").args["text"] == "\n"
+    assert parse_line("type \\n\\n").args["text"] == "\n\n"
+    assert parse_line("type \\t").args["text"] == "\t"
+    assert parse_line('type "\\n"').args["text"] == "\n"
+    # anything else without quotes stays as written (a Windows path must not change)
+    assert parse_line("type C:\\new\\table.txt").args["text"] == "C:\\new\\table.txt"
+    assert parse_line("type \\name").args["text"] == "\\name"
