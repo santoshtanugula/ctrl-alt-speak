@@ -109,10 +109,15 @@ class SCKBackend:
 class MSSBackend:
     name = "mss"
 
-    def __init__(self) -> None:
+    def __init__(self, never_look: list[str] | None = None, window_boxes=None) -> None:
         import mss
 
         self._mss = mss.mss()
+        self.never_look = list(never_look or [])
+        if window_boxes is None:
+            from ..winplatform import window_boxes
+        self._window_boxes = window_boxes
+        self.hidden = 0  # grabs in which something was painted over
 
     def grab(self, display: DisplayGeometry, max_edge: int) -> Image.Image:
         region = {
@@ -123,7 +128,23 @@ class MSSBackend:
         }
         shot = self._mss.grab(region)
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        if self.never_look:
+            img = self._hide(img, region)
         return downscale(img, max_edge)
+
+    def _hide(self, img: Image.Image, region: dict) -> Image.Image:
+        """Paint over never-look apps before the picture goes anywhere. If the
+        windows cannot be listed, the whole picture is withheld: never send blind."""
+        from ..neverlook import apply_mask, mask_boxes
+
+        try:
+            mask = mask_boxes(self._window_boxes(), self.never_look, (region["left"], region["top"]), img.size)
+        except Exception as exc:
+            raise CaptureError(f"never-look list could not be applied, so no screenshot was taken: {exc}") from exc
+        if mask is None:
+            return img
+        self.hidden += 1
+        return apply_mask(img, mask)
 
 
 def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = None):
@@ -135,7 +156,9 @@ def make_backend(prefer: str = "auto", exclude_bundle_ids: list[str] | None = No
             errors.append(f"sck: {exc}")
     if prefer in ("auto", "mss"):
         try:
-            return MSSBackend()
+            import sys
+
+            return MSSBackend(exclude_bundle_ids if sys.platform == "win32" else None)
         except Exception as exc:
             errors.append(f"mss: {exc}")
     raise CaptureError("; ".join(errors) or f"unknown capture backend {prefer}")
