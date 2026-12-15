@@ -33,15 +33,48 @@ def levels(q):
 
 
 def number(value, maximum=1):
+    if isinstance(value, str):  # small models often quote their numbers
+        try:
+            value = float(value)
+        except ValueError:
+            raise ValueError("Invalid decision value") from None
     if type(value) not in (float, int) or not 0 <= value <= maximum:
         raise ValueError("Invalid decision value")
     return float(value)
 
 
+def parse(raw: str):
+    """The answer rows from a model's reply, forgiving the usual wrapping:
+    code fences, a sentence before or after the JSON, a bare list, or an
+    object keyed by question name."""
+    raw = raw.strip()
+    starts = [i for i in (raw.find("{"), raw.find("[")) if i >= 0]
+    if not starts:
+        raise ValueError("No JSON in the decision reply")
+    start = min(starts)
+    end = raw.rfind("}" if raw[start] == "{" else "]")
+    data = json.loads(raw[start : end + 1])
+    if isinstance(data, dict) and "answers" in data:
+        data = data["answers"]
+    if isinstance(data, dict):
+        if "name" in data:
+            data = [data]  # one answer, not wrapped in a list
+        else:
+            data = [{"name": k, **v} for k, v in data.items() if isinstance(v, dict)]
+    if not isinstance(data, list):
+        raise ValueError("Decision reply is not a list of answers")
+    return [row for row in data if isinstance(row, dict)]
+
+
 def answers(questions, rows, backend, start):
-    by_name = {row["name"]: row for row in rows}
-    if len(rows) != len(questions) or set(by_name) != {q.name for q in questions}:
-        raise ValueError("Incomplete or duplicate decision answers")
+    wanted = {q.name for q in questions}
+    by_name = {}
+    for row in rows:  # the first answer to each question counts; extras and repeats are dropped
+        name = row.get("name")
+        if name in wanted and name not in by_name:
+            by_name[name] = row
+    if set(by_name) != wanted:
+        raise ValueError("Missing decision answers: " + ", ".join(sorted(wanted - set(by_name))))
     elapsed = (perf_counter() - start) * 1000
     result = []
     for q in questions:
@@ -110,10 +143,7 @@ class StructuredDecider:
                 messages, images=images, max_tokens=max(800, 128 * len(questions))
             )
         ]
-        raw = "".join(chunks).strip()
-        if raw.startswith("```") and raw.endswith("```"):
-            raw = raw[3:-3].removeprefix("json").strip()
-        return answers(questions, json.loads(raw)["answers"], self.name, start)
+        return answers(questions, parse("".join(chunks)), self.name, start)
 
 
 def create(spec_rest, config):
