@@ -450,6 +450,25 @@ async def _run_async(args, cfg: Config) -> int:
         brain.executor.front_id = foreground_hwnd
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
+    from . import settings as _settings
+    from . import taskwire
+
+    prefs = _settings.load()
+    brain.standing = prefs["instructions"]
+    for name, value in _settings.speed_overrides(prefs).items():
+        setattr(brain.cfg, name, value)
+    wire_id = os.environ.get("CTRL_ALT_SPEAK_TASK_ID") or _confirm_env()
+    if wire_id:
+        brain.take_words = taskwire.WordsReader(wire_id)
+        taskwire.write_status(wire_id, "Looking at the screen")
+        def _status(cmd, front, step):
+            if front and front.startswith("an app on"):
+                front = None                       # never-look app: do not name it
+            elif front:
+                front = front.rsplit(" [", 1)[0]
+            taskwire.write_status(wire_id, taskwire.describe(cmd.verb, cmd.raw, front), f"Step {step}", step)
+
+        brain.on_status = _status
     speaker = None
     if getattr(args, "speak", False):
         from .speak import Speaker
@@ -698,6 +717,29 @@ def cmd_orb(args) -> int:
     device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
     return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep, mic_file=args.mic_file,
                    speak=not args.no_voice)
+
+
+def _confirm_env() -> str | None:
+    from .safety.voiceconfirm import ID_ENV
+
+    return os.environ.get(ID_ENV) or None
+
+
+def cmd_settings(args) -> int:
+    from . import settings
+
+    if args.action == "set":
+        if not args.key or args.value is None:
+            print("usage: settings set <action_speed|instructions|voice> <value>")
+            return 2
+        try:
+            settings.set_value(args.key, args.value)
+        except ValueError as exc:
+            print(str(exc))
+            return 2
+    for key, value in settings.load().items():
+        print(f"{key}: {value or '(none)'}")
+    return 0
 
 
 def cmd_neverlook(args) -> int:
@@ -961,6 +1003,11 @@ def build_parser() -> argparse.ArgumentParser:
     ob.add_argument("--demo", action="store_true", help="only show the icon cycling through its states")
     ob.add_argument("--seconds", type=float, help="demo: how long")
     ob.set_defaults(func=cmd_orb)
+    st = sub.add_parser("settings", help="action speed, standing instructions, voice")
+    st.add_argument("action", nargs="?", choices=["show", "set"], default="show")
+    st.add_argument("key", nargs="?")
+    st.add_argument("value", nargs="?")
+    st.set_defaults(func=cmd_settings)
     nl = sub.add_parser("neverlook", help="apps the agent may never see or touch (painted over in screenshots)")
     nl.add_argument("action", choices=["add", "remove", "list"])
     nl.add_argument("apps", nargs="*", help="program names, e.g. whatsapp telegram")

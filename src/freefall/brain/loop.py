@@ -165,6 +165,10 @@ class Brain:
         self.focus_window = focus_window
         self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
         self.on_say: Callable[[str], None] | None = None  # e.g. speak it aloud
+        self.take_words: Callable[[], list[str]] | None = None  # what the user said since last asked
+        self.on_status: Callable[[Command, str | None, int], None] | None = None  # a step is starting
+        self.standing = ""  # the user's standing instructions, sent with every turn
+        self._steps = 0
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
@@ -195,6 +199,28 @@ class Brain:
         self._interrupt_reason = reason
         self.interrupted.set()
         self._log("interrupt", reason=reason)
+
+    def _hear_more(self) -> int:
+        """Words the user said while the task was working change the task from
+        here on: the planner is told, and "done" is judged against them too."""
+        if self.take_words is None:
+            return 0
+        try:
+            words = [w for w in self.take_words() if w and w.strip()]
+        except Exception:
+            return 0
+        for w in words:
+            self.transcript.append(w)
+            self.task = f"{self.task}\nWhile you were working the user added: {w}"
+            self.feedback.append(
+                f"The user just said, while you were working: {w!r}. Do what they say now: it may "
+                "correct, change or add to the task. Check the screen first; undo a wrong step if they ask.")
+            self.print(f"user added: {w!r}")
+            self._log("user_added", text=w)
+        if words:
+            self._said = set()
+            self._turn_mutated = False   # no early "done" on the old request
+        return len(words)
 
     def add_utterance(self, text: str) -> None:
         """Final transcript. If the task started from a partial, upgrade it."""
@@ -294,6 +320,12 @@ class Brain:
             if assessment is not None:
                 assessment.cancel()
             return
+        if self.on_status and cmd.verb not in ("say", "task", "note"):
+            self._steps += 1
+            try:
+                self.on_status(cmd, self._focused(), self._steps)
+            except Exception:
+                pass
         if not self.cfg.dry_run and self._skip_rest is None and self.never_look and cmd.verb in MUTATING:
             from ..neverlook import is_blocked
 
@@ -710,6 +742,9 @@ class Brain:
                             grid=self.space == NORM1000) if box[2] > box[0] and box[3] > box[1] else None
             if line:
                 hints.append(line)
+        if self.standing:
+            hints.append("Standing instructions from the user (follow them in every task, unless the "
+                         f"task itself says otherwise): {self.standing}")
         self._skip_rest = None
         self._look_first = False
         a = self.tasks.active()
@@ -1069,6 +1104,7 @@ class Brain:
                     self.feedback.append("The user interrupted; re-check the screen before acting.")
                 self.interrupted.clear()
                 self._interrupt_reason = ""
+            self._hear_more()
             turn += 1
             early = None
             if (
