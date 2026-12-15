@@ -160,6 +160,7 @@ class Brain:
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self._typed: dict[str, int] = {}  # text -> times typed this run
+        self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -282,10 +283,21 @@ class Brain:
             # Clearing or selecting what is there is how a wrong entry gets fixed: the
             # same text may be needed again (a real run was refused its own correction).
             self._typed = {}
+            self._nudged = set()
         if not self.cfg.dry_run and self._skip_rest is None and cmd.verb == "type":
             # A failed done-check made a real run type the same line six times.
             text = cmd.args["text"]
-            if len(text) >= 4 and self._typed.get(text, 0) >= 2:
+            if len(text) >= 4 and self._typed.get(text, 0) == 1 and text not in self._nudged:
+                # A real run typed "hello world" twice and called it done. The first repeat is
+                # held back once: look at the screen; asking again after that is allowed.
+                self._nudged.add(text)
+                self._skip_rest = "that exact text was already typed once in this task"
+                self.feedback.append(
+                    f"Held back {cmd.as_written}: {self._skip_rest}. Look at the screenshot: if it is "
+                    "there, do not type it again (say done if the task is finished). If it really is "
+                    "needed a second time in another place, send the line again."
+                )
+            elif len(text) >= 4 and self._typed.get(text, 0) >= 2:
                 self._skip_rest = "that exact text was already typed twice"
                 self.feedback.append(
                     f"Refused {cmd.as_written}: {self._skip_rest}. It is on the screen or went to another "
@@ -841,6 +853,7 @@ class Brain:
         self.task = task
         self._said = set()
         self._typed = {}
+        self._nudged = set()
         start = self.clock.now()
         active = self.tasks.active()
         if active is None or active.title.strip() != task.strip():

@@ -183,7 +183,17 @@ def test_a_correction_after_select_all_may_type_the_same_text_again():
     brain, backend = live(script, max_turns=5)
     brain.foreground = lambda: ("pad", "pythonw")
     asyncio.run(brain.run("t"))
-    assert typed(backend) == ["hello-abc"] * 4  # two, the correction, one more; the fifth is refused again
+    # one; the repeat is held back once; the correction; held back once more; then allowed
+    assert typed(backend) == ["hello-abc"] * 3
+
+
+def test_the_first_repeat_is_held_back_once_with_a_look_first_note():
+    # Real self test run: "hello world" went in twice and the run still said done.
+    brain, backend = live(['type "hello world"\n', 'type "hello world"\n'], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello world"]
+    assert any("Held back" in f and "do not type it again" in f for f in brain.feedback)
 
 
 def test_only_a_window_the_request_names_is_listed_by_its_title():
