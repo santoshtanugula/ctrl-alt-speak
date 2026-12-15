@@ -316,6 +316,7 @@ def test_the_done_check_also_gets_the_other_window_the_task_went_through():
     source = _Frame(b"source", 10, 10, 1.0)
     pad = _Frame(b"pad", 10, 10, 2.0)
     brain._remember_front(source)
+    brain._noted_fronts.add("Source pad|pythonw")                 # it wrote down the code there
     assert brain._judge_pictures(source) == ([source], "")        # one window so far: one picture
     front[0] = "Test pad|pythonw"
     pictures, note = brain._judge_pictures(pad)
@@ -337,16 +338,26 @@ def test_switching_windows_asks_for_a_new_picture():
     assert len(asked) == 1 and brain._last_dispatch_t is not None
 
 
-def test_a_window_the_request_does_not_name_is_not_shown_to_the_done_check():
+def test_a_window_nothing_was_read_in_is_not_shown_to_the_done_check():
     # Real run: the picture of a window the task only passed through made the judge say
     # "not done" twice about text that was there.
     from freefall.types import Frame as _Frame
 
     brain, provider, backend, _ = make(["done\n"], dry_run=False)
-    brain.task = "Switch to the test pad and type harbor-4201"
+    brain.task = 'A window titled "Other notes" is in front. Do not type in it. Switch to the test pad.'
     front = ["Other notes|pythonw"]
     brain.foreground = lambda: tuple(front[0].split("|"))
     brain._remember_front(_Frame(b"decoy", 10, 10, 1.0))
     front[0] = "Test pad|pythonw"
     pad = _Frame(b"pad", 10, 10, 2.0)
     assert brain._judge_pictures(pad) == ([pad], "")
+
+
+def test_a_note_marks_the_window_in_front_as_one_the_agent_read():
+    from test_focus_guard import live
+
+    brain, backend = live(['note "Source pad code: birch-8215"\n', "done\n"], max_turns=2)
+    brain.foreground = lambda: ("Source pad", "pythonw")
+    asyncio.run(brain.run("read the code"))
+    # run() clears the set at its start, so what is left was added during the run
+    assert brain._noted_fronts == {"Source pad|pythonw"}

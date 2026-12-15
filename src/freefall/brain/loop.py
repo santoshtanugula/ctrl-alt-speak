@@ -167,6 +167,7 @@ class Brain:
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
         self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
         self._seen_fronts: dict[str, Frame] = {}  # window in front -> newest frame taken with it in front
+        self._noted_fronts: set[str] = set()  # windows in front while the agent wrote a note
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -404,6 +405,9 @@ class Brain:
             return
         if cmd.verb == "note":
             self.tasks.note(cmd.args["text"])
+            key = None if self.cfg.dry_run else self._front_key()
+            if key:
+                self._noted_fronts.add(key)
         elif cmd.verb == "task":
             self._task_cmd(cmd)
         elif cmd.verb == "say":
@@ -934,12 +938,11 @@ class Brain:
         """
         self._remember_front(frame)
         now = self._front_key()
-        task = " ".join(self.task.lower().split())
-        # Only a window the user's own request names: a window the task merely passed
-        # through (a real run: one it was told to leave alone) made the judge say "not done".
+        # Only a window the agent took a note in: that is where it read something. A window
+        # the task merely names or passes through (real runs: one it was told to leave
+        # alone) made the judge say "not done" about text that was there.
         others = [f for k, f in self._seen_fronts.items()
-                  if k != now and f is not frame and f.t < frame.t
-                  and len(k.split("|")[0].strip()) >= 3 and k.split("|")[0].strip().lower() in task]
+                  if k != now and f is not frame and f.t < frame.t and k in self._noted_fronts]
         if now is None or not others:
             return [frame], ""
         other = max(others, key=lambda f: f.t)
@@ -990,6 +993,7 @@ class Brain:
         self._typed = {}
         self._enter_owed = None
         self._seen_fronts = {}
+        self._noted_fronts = set()
         self._nudged = set()
         start = self.clock.now()
         active = self.tasks.active()
