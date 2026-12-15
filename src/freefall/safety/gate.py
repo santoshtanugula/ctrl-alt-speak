@@ -116,6 +116,19 @@ class SafetyGate:
                 return Verdict("confirm", f"irreversible key combo {'+'.join(cmd.args['keys'])}")
         return None
 
+    @staticmethod
+    def user_dictated(cmd: Command, context: str) -> bool:
+        """Is this `type` exactly text that the user's own request contains?"""
+        if cmd.verb != "type":
+            return False
+        text = " ".join(cmd.args["text"].split())
+        task = ""
+        for line in context.splitlines():
+            if line.startswith("Task:"):
+                task = " ".join(line[5:].split())
+                break
+        return len(text) >= 3 and "\n" not in cmd.args["text"] and text in task
+
     def needs_risk_check(self, cmd: Command) -> bool:
         if self.mode != "off" and cmd.verb == "hold" and cmd.args.get("key") == "mouse":
             return True  # a button press, same risk as a click
@@ -153,6 +166,11 @@ class SafetyGate:
         v = self.rule_check(cmd)
         if v is not None and v.action == "deny":
             return v
+        if v is None and self.user_dictated(cmd, context):
+            # The user's own words, typed as asked: nothing for a model to judge, and the
+            # check cost 1.2-2.5 s per typed line on a real PC. Where it lands is the
+            # focus guard's job; dangerous shell text was already refused above.
+            return Verdict("allow", "text the user asked for", 0.0, 0.0, "rule")
         if v is None and self.needs_risk_check(cmd):
             score, ms, backend = await self.risk(cmd, frame, context)
             if score is not None and score >= self.threshold:
