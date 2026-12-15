@@ -15,6 +15,9 @@ from .mapping import Mapping
 INPUT_VERBS = {"move", "click", "double", "drag", "scroll", "type", "press", "hold", "release", "wait"}
 
 
+WINDOW_CHANGED = "another window came to the front while typing; the rest was not typed"
+
+
 @dataclass
 class ExecResult:
     command: Command
@@ -31,6 +34,9 @@ class Executor:
         self.killswitch = killswitch or KillSwitch()
         self.live = live
         self.held = HeldState()
+        # Handle of the window in front (Windows). Long text goes out in pieces: if another
+        # window takes the front in between, the rest must not follow it there.
+        self.front_id = None
 
     async def execute(self, cmd: Command, frame: Frame | None) -> ExecResult:
         res = ExecResult(cmd)
@@ -56,7 +62,18 @@ class Executor:
 
     async def _post_events(self, res: ExecResult) -> None:
         prev: OSEvent | None = None
+        typing_into = _UNSET = object()
         for ev in res.events:
+            if ev.kind == "unicode" and self.live and self.front_id is not None:
+                try:
+                    now = self.front_id()
+                except Exception:
+                    now = None
+                if typing_into is _UNSET:
+                    typing_into = now  # may be None (nothing in front); a window showing up later is a change too
+                elif now != typing_into:
+                    res.error = WINDOW_CHANGED
+                    break
             if self.killswitch.stopped:
                 res.error = "stopped by kill switch"
                 break

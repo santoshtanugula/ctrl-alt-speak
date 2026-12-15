@@ -20,6 +20,16 @@ def live(script, **cfg):
     return brain, backend
 
 
+def title_changes_on_enter(brain, backend, title="pad"):
+    """The window in front gets another title once Enter has gone out (a page loads, a file
+    is saved, another window opens): the rest of the turn must then wait for a fresh look."""
+    def front():
+        pressed = any(e.kind == "key_down" and e.key == "return" for e in backend.posted)
+        return (title + " *" if pressed else title, "pythonw")
+
+    brain.foreground = front
+
+
 def test_window_matches_title_or_program():
     assert window_matches("Notepad", ("Untitled - Notepad", "notepad"))
     assert window_matches("notepad", ("*hello - Bloc-notes", "notepad"))  # other language, same program
@@ -232,7 +242,7 @@ def test_a_flood_of_commands_in_one_turn_is_cut_off():
 
 def test_after_enter_the_model_is_told_not_to_press_it_again():
     brain, backend = live(['press return\ntype "second-line"\n', 'done "ok"\n'], max_turns=1)
-    brain.foreground = lambda: ("pad", "pythonw")
+    title_changes_on_enter(brain, backend)
     asyncio.run(brain.run("t"))
     assert typed(backend) == [] and any("do not press it again" in f for f in brain.feedback)
 
@@ -274,7 +284,7 @@ def test_a_plan_sent_again_does_not_press_enter_twice():
     # again. The pad ended with an empty line between the two lines.
     brain, backend = live(['press end\npress enter\ntype "delta-9797"\n', 'say "done"\n',
                            'press end\npress enter\ntype "delta-9797"\n', "done\n"], max_turns=4)
-    brain.foreground = lambda: ("pad", "pythonw")
+    title_changes_on_enter(brain, backend)
     asyncio.run(brain.run("add a second line that says delta-9797"))
     assert enters(backend) == 1
     assert typed(backend) == ["delta-9797"]
@@ -283,13 +293,78 @@ def test_a_plan_sent_again_does_not_press_enter_twice():
 def test_enter_sent_again_with_waitfor_is_left_out_too():
     brain, backend = live(['press enter\ntype "birch-5892"\n',
                            'press enter\nwaitfor "pad"\ntype "birch-5892"\n', "done\n"], max_turns=3)
-    brain.foreground = lambda: ("pad", "pythonw")
+    title_changes_on_enter(brain, backend)
     asyncio.run(brain.run("add a second line that says birch-5892"))
     assert enters(backend) == 1 and typed(backend) == ["birch-5892"]
 
 
 def test_enter_is_free_again_once_the_missing_text_went_out():
     brain, backend = live(['press enter\ntype "one"\n', 'type "one"\n', "press enter\n", "done\n"], max_turns=4)
-    brain.foreground = lambda: ("pad", "pythonw")
+    title_changes_on_enter(brain, backend)
     asyncio.run(brain.run("type one on a new line, then a new line"))
     assert enters(backend) == 2 and typed(backend) == ["one"]
+
+
+def test_typing_goes_on_after_enter_when_the_same_window_stays_in_front():
+    # Enter in a text box is a new line. Every "add a line" task paid a whole turn for the cut.
+    brain, backend = live(['press end\npress enter\ntype "second line"\n', "done\n"], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.front_id = lambda: 4242
+    asyncio.run(brain.run("add a second line"))
+    assert enters(backend) == 1 and typed(backend) == ["second line"]
+    assert not any("Stopped before" in f for f in brain.feedback)
+
+
+def test_a_click_after_enter_still_waits_for_a_fresh_look():
+    brain, backend = live(["press enter\nclick 10 10\n", "done\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert not [e for e in backend.posted if "mouse" in e.kind]
+    assert any("Stopped before click" in f for f in brain.feedback)
+
+
+def test_after_enter_in_a_launcher_nothing_more_is_typed():
+    # the Start menu stays "in front" for a moment while the app it launched is still opening
+    brain, backend = live(['type "notepad"\npress enter\ntype "hello"\n', "done\n"], max_turns=1)
+    brain.foreground = lambda: ("Search", "SearchHost.exe")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["notepad"]
+
+
+def test_a_second_window_with_the_same_title_is_not_the_same_window():
+    # Shown on a real PC with two test pads: the new one takes the front, title and program
+    # are identical. Only the window handle tells them apart.
+    brain, backend = live(['press enter\ntype "second line"\n', "done\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.front_id = lambda: 2 if any(e.key == "return" for e in backend.posted) else 1
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == [] and any("Stopped before type" in f for f in brain.feedback)
+
+
+def test_without_a_window_handle_nothing_counts_as_the_same_window():
+    brain, backend = live(['press enter\ntype "second line"\n', "done\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == []
+
+
+def test_long_text_stops_when_another_window_comes_to_the_front():
+    # Text goes out in pieces. A window that opens in between must not get the rest.
+    text = "a" * 20 + "b" * 20 + "c" * 20
+    brain, backend = live([f'type "{text}"\n', "done\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.executor.live = True
+    brain.executor.front_id = lambda: 1 if len(typed(backend)) < 2 else 2   # changes after two pieces
+    asyncio.run(brain.run("t"))
+    assert "".join(typed(backend)) == "a" * 20 + "b" * 20
+    assert any("another window came to the front" in f for f in brain.feedback)
+
+
+def test_a_window_appearing_from_nothing_in_front_also_stops_long_text():
+    text = "a" * 20 + "b" * 20
+    brain, backend = live([f'type "{text}"\n', "done\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.executor.live = True
+    brain.executor.front_id = lambda: None if len(typed(backend)) < 1 else 7
+    asyncio.run(brain.run("t"))
+    assert "".join(typed(backend)) == "a" * 20
