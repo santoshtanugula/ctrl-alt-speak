@@ -48,6 +48,25 @@ def _lookup(x: int, y: int) -> list[int] | None:
     return [r.left, r.top, r.right, r.bottom]
 
 
+def _name(x: int, y: int) -> str:
+    if "uia" not in _state:
+        return ""
+    el = _state["uia"].ElementFromPoint(_state["U"].tagPOINT(x, y))
+    return str(el.CurrentName or "")
+
+
+def element_name(x: float, y: float, budget_s: float = BUDGET_S) -> str:
+    """What the control under a point calls itself ("Send", "Delete"), or "" if not known
+    in time. Stays on this PC: used only by the safety check, never sent to a model."""
+    if sys.platform != "win32":
+        return ""
+    warm()
+    try:
+        return " ".join(_pool.submit(_name, int(x), int(y)).result(timeout=budget_s).split())[:80]
+    except Exception:
+        return ""
+
+
 def screen_area() -> int:
     if sys.platform != "win32":
         return 1920 * 1080

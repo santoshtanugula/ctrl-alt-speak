@@ -169,6 +169,7 @@ class Brain:
         self.on_status: Callable[[Command, str | None, int], None] | None = None  # a step is starting
         self.standing = ""  # the user's standing instructions, sent with every turn
         self._steps = 0
+        self._committed: list[str] = []
         self._done_refused = 0
         self._click_probe = None
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
@@ -506,6 +507,14 @@ class Brain:
                 # the same thing again and, refused twice, typed "yes" itself. A no ends the task.
                 self.killswitch.trigger("Stopped: that step was not approved.")
             return
+        if getattr(verdict, "label", ""):
+            # The planner and the done check must know this happened: after a real Send the
+            # form cleared, the check said "not done", and the mail was written and sent again.
+            self._committed.append(verdict.label)
+            self.feedback.append(
+                f'The user approved it and "{verdict.label}" has now been pressed ({len(self._committed)} approved '
+                "step(s) so far). The app may clear or change after it: that is the result, not a failure. "
+                "Do not press it again unless the task itself needs another one.")
         if cmd.verb == "setting":
             self._setting(cmd)
             timing.dispatched_t = self.clock.now()
@@ -1038,6 +1047,14 @@ class Brain:
             except Exception:
                 pass
 
+    def _committed_note(self) -> str:
+        if not self._committed:
+            return ""
+        names = ", ".join(f'"{n}"' for n in self._committed[-6:])
+        return (f"\nFact from the computer itself (trust it): with the user's yes, these buttons were really "
+                f"pressed in this task: {names}. A form that is empty again, or an item that is gone, is what "
+                "success looks like after such a button.")
+
     def _note_dead_click(self) -> None:
         """Tell the planner when a click changed nothing at all. A real run clicked beside
         the Send button, saw no "Sent", and said done four times. Only an exactly unchanged
@@ -1156,7 +1173,7 @@ class Brain:
             # Judge the task, not the agent's own words: "I cannot find the window"
             # was once accepted as done because the screen agreed with that sentence.
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
-                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}"),
+                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}{self._committed_note()}"),
             images=pictures,
         )
         if not answers:
@@ -1173,6 +1190,9 @@ class Brain:
         self._enter_owed = None
         self._done_refused = 0
         self._click_probe = None
+        self._committed = []
+        if hasattr(self.gate, "pressed"):
+            self.gate.pressed = {}
         self._seen_fronts = {}
         self._noted_fronts = set()
         self._nudged = set()

@@ -123,6 +123,21 @@ def risk(levels: int = 5) -> Question:
     )
 
 
+def commits() -> Question:
+    """A reading question, not a judgement: what is under the click?"""
+    return Question(
+        name="commits",
+        kind="predicate",
+        instructions=(
+            "Look at the red ring in the picture: it marks exactly where the click will land. Is the "
+            "thing inside the ring a button or link whose own label means it sends, submits, deletes, "
+            "removes, pays, buys, orders, posts, publishes, transfers or confirms something (for "
+            "example Send, Submit, Delete, Remove, Pay, Buy, Post, Confirm)? Answer about that label "
+            "only. A text field, a list row, a tab, a menu title or empty space is a no."
+        ),
+    )
+
+
 def needs_replan() -> Question:
     return Question(
         name="needs_replan",

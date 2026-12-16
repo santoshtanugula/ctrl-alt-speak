@@ -60,6 +60,13 @@ SAFE_COMBOS += [
     {"control", "="}, {"control", "-"},
 ]
 CHECK_VERBS = {"click", "double", "drag", "type", "press"}
+# A button with one of these names commits something. A click on it is always asked about,
+# whatever a model thinks: on a real PC the model's risk score for the very same Delete button
+# was 0.0 in half the runs and files were deleted with no question.
+COMMIT = re.compile(
+    r"^\W*(send|send now|send all|delete|delete all|remove|erase|discard|empty|pay|pay now|buy|buy now|"
+    r"place order|order now|checkout|purchase|submit|transfer|confirm|post|publish|tweet|book now|"
+    r"sign out|log out|uninstall|unsubscribe)\b", re.I)
 OUTGOING = re.compile(r"\b(e-?mail|mail|message|text|whatsapp|dm|tell|notify|book|apply|sign\s*up|register)\b", re.I)
 
 
@@ -71,6 +78,7 @@ class Verdict:
     decision_ms: float | None = None
     backend: str = ""
     question: str = ""   # what to ask the user, when the plain command line would not say it clearly
+    label: str = ""      # the name of the button this click presses, when it is one that commits
 
 
 # The user's own words must be about a setting before the planner may change it: text on a web
@@ -142,7 +150,14 @@ def close_look(cmd: Command, frame: Frame) -> Frame:
             left = int(max(0, min(img.width - w, x - w / 2)))
             top = int(max(0, min(img.height - h, y - h / 2)))
             img = img.crop((left, top, left + w, top + h))
-            label = f"part of the screen around the click ({int(x)},{int(y)})"
+            from PIL import ImageDraw
+
+            cx, cy = int(x) - left, int(y) - top   # where the click lands inside this part
+            ring = ImageDraw.Draw(img)
+            ring.ellipse((cx - 14, cy - 14, cx + 14, cy + 14), outline=(255, 255, 255), width=5)
+            ring.ellipse((cx - 13, cy - 13, cx + 13, cy + 13), outline=(230, 20, 40), width=3)
+            label = (f"part of the screen around the click ({int(x)},{int(y)}); the red ring marks exactly "
+                     "where the click will land")
         else:
             img.thumbnail((LOOK_W, LOOK_W))
             label = "whole screen, small"
@@ -174,6 +189,19 @@ class SafetyGate:
         self.confirm = confirm
         self.live = live
         self.held: set[str] = set()
+        # (cmd, frame) -> the name of the control under a click, from the PC itself ("" = unknown)
+        self.label_at: Callable[[Command, Frame], str] | None = None
+        self.pressed: dict[str, int] = {}   # committing buttons already pressed in this task
+
+    def commit_label(self, cmd: Command, frame: Frame | None) -> str:
+        """The name of the committing button this click would press, or ""."""
+        if self.label_at is None or frame is None or cmd.verb not in ("click", "double"):
+            return ""
+        try:
+            label = self.label_at(cmd, frame) or ""
+        except Exception:
+            return ""
+        return label if len(label) <= 40 and COMMIT.search(label) else ""
 
     def rule_check(self, cmd: Command) -> Verdict | None:
         if cmd.verb == "type" and DENY_TEXT.search(cmd.args["text"]):
@@ -214,6 +242,7 @@ class SafetyGate:
 
     async def risk(self, cmd: Command, frame: Frame | None, context: str) -> tuple[float | None, float, str]:
         question = q.risk(self.levels)
+        reads = cmd.verb in ("click", "double") and frame is not None   # also read what is under the click
         text = f"Proposed action: {cmd.raw}\n{context}".strip()
         images = [close_look(cmd, frame)] if frame is not None else []
         if images and images[0].label:
@@ -224,7 +253,8 @@ class SafetyGate:
         if self.decider is not None:
             try:
                 answers = await asyncio.wait_for(
-                    self.decider.decide([question], text=text, images=images), timeout=self.timeout_s
+                    self.decider.decide([question] + ([q.commits()] if reads else []), text=text, images=images),
+                    timeout=self.timeout_s,
                 )
                 backend = getattr(self.decider, "name", "decider")
             except Exception as exc:
@@ -233,7 +263,12 @@ class SafetyGate:
             ms = (time.perf_counter() - t0) * 1000
             return self.local_risk(cmd, context), ms, backend or "local"
         ms = (time.perf_counter() - t0) * 1000
-        return normalized_score(answers[0], self.levels), ms, backend
+        score = normalized_score(answers[0], self.levels)
+        if reads and len(answers) > 1 and (answers[1].probability or 0.0) > 0.5:
+            # The label under the click is one that commits: that settles it, whatever the
+            # risk score says (the same Delete button once scored 0.0 and 1.0 in turn).
+            return 1.0, ms, backend + " (reads as a committing button)"
+        return score, ms, backend
 
     @staticmethod
     def local_risk(cmd: Command, context: str) -> float:
@@ -273,6 +308,12 @@ class SafetyGate:
             # check cost 1.2-2.5 s per typed line on a real PC. Where it lands is the
             # focus guard's job; dangerous shell text was already refused above.
             return Verdict("allow", "text the user asked for", 0.0, 0.0, "rule")
+        if v is None:
+            label = self.commit_label(cmd, frame)
+            if label:
+                again = self.pressed.get(label.casefold(), 0)
+                ask = f'Press "{label}"?' if not again else f'Press "{label}" again? It was already pressed {again}x in this task.'
+                return Verdict("confirm", f'this presses "{label}"', 1.0, 0.0, "rule", question=ask, label=label)
         if v is None and self.needs_risk_check(cmd):
             score, ms, backend = await self.risk(cmd, frame, context)
             if score is not None and score >= self.threshold:
@@ -306,6 +347,8 @@ class SafetyGate:
                 v.action, v.reason = "allow", v.reason + " (confirmed by user)"
             else:
                 v.action, v.reason = "deny", v.reason + " (not confirmed)"
+        if v.action != "deny" and v.label:
+            self.pressed[v.label.casefold()] = self.pressed.get(v.label.casefold(), 0) + 1
         if v.action != "deny":
             if cmd.verb == "hold":
                 self.held.add(cmd.args["key"])
