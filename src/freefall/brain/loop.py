@@ -1532,7 +1532,9 @@ class Brain:
             text=(f"Task: {self.task}\nThe agent is about to press \"{v.label}\". It has NOT been pressed yet: do "
                   f"not judge whether it was pressed.\nExpected effect: every field or value the task gives that "
                   f"must be filled in before pressing \"{v.label}\" is filled in, in the right box, exactly as "
-                  f"asked (names, amounts and choices letter for letter; a drop-down shows the asked option)."
+                  f"asked (names, amounts and choices letter for letter; a drop-down shows the asked option; a radio "
+                  f"button or check box counts only if it visibly shows the asked state: a row of options with "
+                  f"none marked means nothing was chosen)."
                   f"{note}"),
             images=[frame] + close,
         )
