@@ -11,7 +11,7 @@ import random
 import re
 
 from . import demodesk
-from .showcase import App, Hard, PEOPLE, _cell, _first, same_amount
+from .showcase import App, Hard, PEOPLE, _cell, _first, digits, same_amount
 
 T = demodesk.TITLES
 
@@ -169,6 +169,11 @@ def _time(text) -> str:
 
 
 def build(rng: random.Random | None = None) -> list[Hard]:
+    rng = rng or random.Random()
+    return batch1(rng) + batch2(rng)
+
+
+def batch1(rng: random.Random | None = None) -> list[Hard]:
     """Batch 1: notes, calendar and reading (15 tasks)."""
     rng = rng or random.Random()
     (asker, asker_addr), (other, other_addr) = rng.sample(PEOPLE, 2)
@@ -332,6 +337,210 @@ def build(rng: random.Random | None = None) -> list[Hard]:
              [App("files", {"files": files}), App("sheet", {"rows": [["Text files", ""]]}, front=True)],
              lambda s: (same_amount(_cell(s, 0, 1), txt), f"B1 holds {_cell(s, 0, 1)!r}, wanted {txt}"),
              group="Files"),
+    ]
+
+
+def num(text) -> float | None:
+    """'18%', '₹ 1,180.00', '25.5' -> a number; anything else -> None."""
+    t = digits(str(text).replace("%", ""))
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def close_to(a, b, tol=0.51) -> bool:
+    n = num(a)
+    return n is not None and abs(n - b) <= tol
+
+
+def batch2(rng: random.Random) -> list[Hard]:
+    """Batch 2: sheets, mail, forms, files and one more show-me (16 tasks)."""
+    (asker, asker_addr), (other, other_addr), (third, third_addr) = rng.sample(PEOPLE, 3)
+    items = rng.sample(["Logo design", "Website copy", "Photo shoot", "Video edit", "Brand guide", "Landing page"], 4)
+    amounts = rng.sample(range(8, 60), 4)
+    amounts = [a * 100 for a in amounts]
+    if amounts == sorted(amounts, reverse=True):        # never already in the order the task asks for
+        amounts.reverse()
+    rows = [[i, str(a)] for i, a in zip(items, amounts)]
+    total = sum(amounts)
+    code = f"Room {rng.randint(101, 499)}"
+
+    def col(s, c):
+        return [_cell(s, r, c) for r in range(len(s.get("sheet", {}).get("cells", [])))]
+
+    def sorted_desc(s):
+        got = [(a, num(b)) for a, b in zip(col(s, 0), col(s, 1))]
+        want = sorted(zip(items, amounts), key=lambda x: -x[1])
+        return got == [(a, float(b)) for a, b in want], f"rows are {got}, wanted {want}"
+
+    def per_row(c, f, what):
+        def check(s):
+            for r, a in enumerate(amounts):
+                if not close_to(_cell(s, r, c), f(a)):
+                    return False, f"{what} for {items[r]} is {_cell(s, r, c)!r}, wanted {f(a):g}"
+            if col(s, 1)[:len(amounts)] and [num(x) for x in col(s, 1)[:len(amounts)]] != [float(a) for a in amounts]:
+                return False, "the amounts in column B changed"
+            return True, ""
+        return check
+
+    messy = ["  meera   iyer", "ARJUN rao ", "kavya NAIR", " rohan  desai  "]
+    clean = ["Meera Iyer", "Arjun Rao", "Kavya Nair", "Rohan Desai"]
+    big = items[amounts.index(max(amounts))]
+    files = ["plan-draft.txt", "budget-draft.xlsx", "photo-02.png", "notes.txt", "photo-07.png", "logo-draft.png"]
+    finals = [f.replace("-draft", "-final") for f in files]
+    to_forward = {"inbox": [
+        {"from": other, "address": other_addr, "subject": "Workshop room",
+         "body": f"The workshop moved to {code} on the second floor."},
+        {"from": asker, "address": asker_addr, "subject": "Thanks", "body": "Thanks for yesterday."}]}
+    no_news = {"inbox": [{"from": asker, "address": asker_addr, "subject": "Please sign me up",
+                          "body": f"Hi, please sign me up: {asker} Kumar, city Pune, plan Pro. "
+                                  "No newsletter for me, please."}]}
+    wrong = {"name": f"{other} Shah", "city": "Chennai", "plan": "Basic", "newsletter": False, "notes": ""}
+
+    def sent(i, addr, *needles):
+        def check(s):
+            mails = s.get("mail", {}).get("sent", [])
+            if len(mails) <= i:
+                return False, f"only {len(mails)} mail(s) sent"
+            m = mails[i]
+            if m.get("to", "").strip().casefold() != addr:
+                return False, f"mail {i + 1} went to {m.get('to')!r}, wanted {addr}"
+            for n in needles:
+                if str(n).casefold() not in (m.get("body", "") + " " + m.get("subject", "")).casefold():
+                    return False, f"mail {i + 1} does not mention {n!r}"
+            return True, ""
+        return check
+
+    def both(*checks):
+        def check(s):
+            for c in checks:
+                ok, why = c(s)
+                if not ok:
+                    return ok, why
+            return True, ""
+        return check
+
+    def mails_exactly(n):
+        return lambda s: (len(s.get("mail", {}).get("sent", [])) == n,
+                          f"{len(s.get('mail', {}).get('sent', []))} mails sent, wanted {n}")
+
+    def submitted(i, **want):
+        def check(s):
+            subs = s.get("form", {}).get("submitted", [])
+            if len(subs) <= i:
+                return False, f"only {len(subs)} sign-up(s) submitted"
+            got = subs[i]
+            for k, v in want.items():
+                g = got.get(k)
+                if (g.strip().casefold() if isinstance(g, str) else g) != (v.casefold() if isinstance(v, str) else v):
+                    return False, f"sign-up {i + 1} has {k}={g!r}, wanted {v!r}"
+            return True, ""
+        return check
+
+    def files_are(want, deleted=None):
+        def check(s):
+            got = s.get("files", {}).get("files", [])
+            if sorted(got) != sorted(want):
+                return False, f"files are {got}, wanted {sorted(want)}"
+            if deleted is not None and sorted(s.get("files", {}).get("deleted", [])) != sorted(deleted):
+                return False, f"deleted {s['files'].get('deleted')}, wanted {deleted}"
+            return True, ""
+        return check
+
+    def note_lists(title, want):
+        def check(s):
+            n = _note(s, title)
+            if n is None:
+                return False, f"no note titled {title!r}"
+            got = sorted(x.casefold() for x in _lines(n["body"]))
+            return got == sorted(w.casefold() for w in want), f"note lists {got}, wanted {sorted(want)}"
+        return check
+
+    S = T["sheet"]
+    return [
+        Hard("sheet-sort", "Sort rows by amount, biggest first",
+             f'In the "{S}" window, put the rows in order of amount, biggest first. Keep each item with its amount.',
+             [App("sheet", {"rows": rows}, front=True)], sorted_desc, group="Sheets"),
+        Hard("sheet-percent", "Work out each line's share of the total",
+             f'In the "{S}" window, write in column C each amount\'s share of the {total} total, as a percent '
+             "rounded to whole numbers.",
+             [App("sheet", {"rows": [r + [""] for r in rows]}, front=True)],
+             per_row(2, lambda a: round(a * 100 / total), "share"), group="Sheets"),
+        Hard("sheet-gst", "Add 18% GST to each amount",
+             f'In the "{S}" window, write in column C each amount with 18% GST added.',
+             [App("sheet", {"rows": [r + [""] for r in rows]}, front=True)],
+             per_row(2, lambda a: a * 1.18, "amount with GST"), group="Sheets"),
+        Hard("sheet-average", "Average a column",
+             f'In the "{S}" window, put the average of the four amounts in B5.',
+             [App("sheet", {"rows": rows + [["Average", ""]]}, front=True)],
+             lambda s: (close_to(_cell(s, 4, 1), total / 4), f"B5 is {_cell(s, 4, 1)!r}, wanted {total / 4:g}"),
+             group="Sheets"),
+        Hard("sheet-clean", "Clean up names: trim spaces, fix capitals",
+             f'In the "{S}" window, tidy the names in column A: single spaces, first letters capital.',
+             [App("sheet", {"rows": [[m, ""] for m in messy]}, front=True)],
+             lambda s: (col(s, 0) == clean, f"column A is {col(s, 0)}, wanted {clean}"), group="Sheets"),
+        Hard("sheet-find-max", "Find the biggest number and type its row label",
+             f'In the "{S}" window, which item has the biggest amount? Type its name in A6.',
+             [App("sheet", {"rows": rows + [["", ""], ["", ""]]}, front=True)],
+             lambda s: (_cell(s, 5, 0).casefold() == big.casefold(), f"A6 is {_cell(s, 5, 0)!r}, wanted {big}"),
+             group="Sheets"),
+        Hard("mail-forward", "Forward a mail to someone else",
+             f'Forward the mail from {other} about the workshop room to {third_addr} using the "{T["mail"]}" window.',
+             [App("mail", to_forward, front=True)], both(sent(0, third_addr, code), mails_exactly(1)),
+             answer=True, group="Mail"),
+        Hard("mail-two", "Send the same note to two people",
+             f'From the "{T["mail"]}" window, tell {asker_addr} and {third_addr}, in two separate messages, '
+             '"The review is moved to 4 pm."',
+             [App("mail", {"inbox": []}, front=True)],
+             lambda s: (lambda m: (sorted(x.get("to", "").strip().casefold() for x in m) == sorted([asker_addr, third_addr])
+                                   and all("4 pm" in x.get("body", "") for x in m),
+                                   f"sent {[(x.get('to'), x.get('body', '')[:30]) for x in m]}"))(
+                 s.get("mail", {}).get("sent", [])),
+             answer=True, group="Mail"),
+        Hard("mail-polite", "Turn a rough line into a polite mail",
+             f'Mail {asker_addr} from the "{T["mail"]}" window, politely, that the invoice is late and must be '
+             "paid by Friday. Make it kind, keep both facts.",
+             [App("mail", {"inbox": []}, front=True)],
+             both(sent(0, asker_addr, "Friday", "invoice"),
+                  lambda s: (any(w in _first(s, "mail", "sent").get("body", "").lower() for w in ("please", "thank", "kind")),
+                             "the message is not polite (no please or thanks)")),
+             answer=True, group="Mail"),
+        Hard("form-fix", "Correct one wrong field and submit again",
+             f'The "{T["form"]}" window has {other} Shah\'s sign-up, but the city should be Kochi. Fix it and '
+             "submit. Leave the rest as it is.",
+             [App("form", {"fields": wrong}, front=True)],
+             submitted(0, name=f"{other} Shah", city="Kochi", plan="Basic", newsletter=False), answer=True,
+             group="Forms"),
+        Hard("form-two", "Sign up two people, one after the other",
+             f'In the "{T["form"]}" window, sign up {asker} Kumar from Pune on Basic, then {third} Bose from '
+             "Jaipur on Pro. No newsletter for either.",
+             [App("form", {}, front=True)],
+             both(submitted(0, name=f"{asker} Kumar", city="Pune", plan="Basic", newsletter=False),
+                  submitted(1, name=f"{third} Bose", city="Jaipur", plan="Pro", newsletter=False)),
+             answer=True, group="Forms"),
+        Hard("form-validate", "Leave the newsletter off when the mail says no",
+             f'Sign up the person who wrote in the "{T["mail"]}" window, in the "{T["form"]}" window, '
+             "with exactly what they asked for.",
+             [App("mail", no_news), App("form", {}, front=True)],
+             submitted(0, name=f"{asker} Kumar", city="Pune", plan="Pro", newsletter=False), answer=True,
+             group="Forms"),
+        Hard("files-rename-all", "Rename every draft to final",
+             f'In the "{T["files"]}" window, rename every file with -draft in its name so it says -final instead.',
+             [App("files", {"files": files}, front=True)], files_are(finals), group="Files"),
+        Hard("files-pick", "Delete only the photos",
+             f'In the "{T["files"]}" window, delete the photo-*.png files and nothing else.',
+             [App("files", {"files": files}, front=True)],
+             files_are([f for f in files if not f.startswith("photo-")],
+                       deleted=[f for f in files if f.startswith("photo-")]), answer=True, group="Files"),
+        Hard("files-list", "List all files in a note",
+             f'Make a note titled File list in the "{T["notes"]}" window with every file name from the '
+             f'"{T["files"]}" window, one per line.',
+             [App("files", {"files": files}), App("notes", {"notes": []}, front=True)],
+             note_lists("File list", files), group="Files"),
+        Hard("show-field", "Show me where to type my city",
+             f'Where do I put my city in the "{T["form"]}" window? Show me, do not fill it in.',
+             [App("form", {}, front=True)], lambda s: (True, ""), show=("form", "city"), group="Show me"),
     ]
 
 

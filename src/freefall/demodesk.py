@@ -267,6 +267,14 @@ def build_form(tk, ttk, root, data):
     status = tk.Label(f, text="", font=FONT, fg="#177245")
     status.grid(row=6, column=0, sticky="w")
 
+    pre = data.get("fields") or {}                 # a form someone already filled in
+    name.insert(0, str(pre.get("name", "")))
+    if pre.get("city") in city["values"]:
+        city.set(pre["city"])
+    plan.set(str(pre.get("plan", "")))
+    news.set(bool(pre.get("newsletter", False)))
+    notes.insert("1.0", str(pre.get("notes", "")))
+
     def fields():
         return {"name": name.get().strip(), "city": city.get(), "plan": plan.get(), "newsletter": bool(news.get()),
                 "notes": notes.get("1.0", "end-1c").strip()}

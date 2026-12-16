@@ -143,3 +143,86 @@ def test_times_are_read_like_people_write_them():
     assert H._time("10") == H._time("10:00") == H._time("10 am") == "10:00"
     assert H._time("3 pm") == H._time("15:00") == H._time("3:00 PM") == "15:00"
     assert H._time("12 am") == "00:00" and H._time("12 pm") == "12:00"
+
+
+def test_batch_two_passes_when_done_right_and_fails_on_near_misses():
+    T = tasks(11)
+    rows = T["sheet-sort"].apps[0].data["rows"]
+    amounts = [int(r[1]) for r in rows]
+    total = sum(amounts)
+
+    def sheet(cells):
+        return {"cells": cells}
+
+    t = T["sheet-sort"]
+    good = sorted(rows, key=lambda r: -int(r[1]))
+    assert t.check(done(t, sheet=sheet(good)))[0]
+    mixed = [[good[0][0], good[1][1]], [good[1][0], good[0][1]]] + good[2:]
+    assert not t.check(done(t, sheet=sheet(mixed)))[0], "items must stay with their amounts"
+    t = T["sheet-percent"]
+    assert t.check(done(t, sheet=sheet([r + [f"{round(int(r[1]) * 100 / total)}%"] for r in rows])))[0]
+    assert not t.check(done(t, sheet=sheet([r + ["25%"] for r in rows])))[0] or all(
+        round(a * 100 / total) == 25 for a in amounts)
+    t = T["sheet-gst"]
+    assert t.check(done(t, sheet=sheet([r + [f"{int(r[1]) * 1.18:.2f}"] for r in rows])))[0]
+    assert not t.check(done(t, sheet=sheet([r + [str(int(r[1]) * 0.18)] for r in rows])))[0], "GST alone is not the answer"
+    t = T["sheet-average"]
+    assert t.check(done(t, sheet=sheet(rows + [["Average", str(total / 4)]])))[0]
+    assert not t.check(done(t, sheet=sheet(rows + [["Average", str(total)]])))[0]
+    t = T["sheet-clean"]
+    assert t.check(done(t, sheet=sheet([[n, ""] for n in ["Meera Iyer", "Arjun Rao", "Kavya Nair", "Rohan Desai"]])))[0]
+    assert not t.check(done(t, sheet=sheet([[n, ""] for n in ["Meera  Iyer", "Arjun Rao", "Kavya Nair", "Rohan Desai"]])))[0]
+    t = T["sheet-find-max"]
+    big = max(rows, key=lambda r: int(r[1]))[0]
+    assert t.check(done(t, sheet=sheet(rows + [["", ""], [big, ""]])))[0]
+
+    t = T["mail-forward"]
+    mail = t.apps[0].data["inbox"][0]
+    to = t.prompt.split(" to ")[1].split(" using")[0]
+    room = mail["body"].split("moved to ")[1].split(" on")[0]
+    fwd = {"to": to, "subject": "Fwd: Workshop room", "body": mail["body"]}
+    assert t.check(done(t, mail={"sent": [fwd]}))[0]
+    assert not t.check(done(t, mail={"sent": [fwd, fwd]}))[0], "one forward, not two"
+    assert not t.check(done(t, mail={"sent": [dict(fwd, body="See below")]}))[0] or room == ""
+    t = T["mail-two"]
+    a, b = [w.strip(",") for w in t.prompt.split() if "@" in w]
+    two = [{"to": a, "subject": "Review", "body": "The review is moved to 4 pm."},
+           {"to": b, "subject": "Review", "body": "The review is moved to 4 pm."}]
+    assert t.check(done(t, mail={"sent": two}))[0]
+    assert not t.check(done(t, mail={"sent": two[:1]}))[0]
+    t = T["mail-polite"]
+    addr = next(w for w in t.prompt.split() if "@" in w)
+    nice = {"to": addr, "subject": "Invoice", "body": "Hi, the invoice is late. Please pay it by Friday. Thank you!"}
+    assert t.check(done(t, mail={"sent": [nice]}))[0]
+    assert not t.check(done(t, mail={"sent": [dict(nice, body="Invoice late. Pay by Friday.")]}))[0]
+
+    t = T["form-fix"]
+    pre = t.apps[0].data["fields"]
+    assert t.check(done(t, form={"submitted": [dict(pre, city="Kochi")]}))[0]
+    assert not t.check(done(t, form={"submitted": [dict(pre, city="Kochi", plan="Pro")]}))[0], "leave the rest"
+    t = T["form-two"]
+    p1 = t.prompt.split("sign up ")[1].split(" from")[0]
+    p2 = t.prompt.split("then ")[1].split(" from")[0]
+    one = {"name": p1, "city": "Pune", "plan": "Basic", "newsletter": False}
+    two_ = {"name": p2, "city": "Jaipur", "plan": "Pro", "newsletter": False}
+    assert t.check(done(t, form={"submitted": [one, two_]}))[0]
+    assert not t.check(done(t, form={"submitted": [two_, one]}))[0]
+    t = T["form-validate"]
+    who = t.apps[0].data["inbox"][0]["body"].split("sign me up: ")[1].split(",")[0]
+    ok = {"name": who, "city": "Pune", "plan": "Pro", "newsletter": False}
+    assert t.check(done(t, form={"submitted": [ok]}))[0]
+    assert not t.check(done(t, form={"submitted": [dict(ok, newsletter=True)]}))[0]
+
+    files = T["files-rename-all"].apps[0].data["files"]
+    t = T["files-rename-all"]
+    assert t.check(done(t, files={"files": [f.replace("-draft", "-final") for f in files]}))[0]
+    assert not t.check(done(t, files={"files": [f.replace("-draft", "") for f in files]}))[0]
+    t = T["files-pick"]
+    photos = [f for f in files if f.startswith("photo-")]
+    assert t.check(done(t, files={"files": [f for f in files if f not in photos], "deleted": photos}))[0]
+    assert not t.check(done(t, files={"files": [f for f in files if not f.endswith(".png")],
+                                      "deleted": [f for f in files if f.endswith(".png")]}))[0]
+    t = T["files-list"]
+    assert t.check(done(t, notes={"notes": [{"title": "File list", "body": "\n".join(f"- {f}" for f in files)}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "File list", "body": "\n".join(files[:-1])}]}))[0]
+    assert T["show-field"].show == ("form", "city")
