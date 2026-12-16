@@ -16,3 +16,11 @@ Crops of our own practice **Demo Form** window only, taken from the turn frame s
 No held Submit had a complete form in these runs.
 
 The likely cause of both wrong accepts is visible in the crops. The Plan radio buttons draw no indicator: "Basic Pro Team" look the same whether or not one is chosen, and a choice shows only as a faint lavender fill behind the word. The 2-close-up check read the unchosen row as filled.
+
+## List close-up with ruler (popup-lists 28a1f5e), 150% screen
+
+`list-ruler-form2.jpg`: the close-up `listruler.list_closeup` makes, rebuilt from the saved turn-2
+frame of a live form run (frame masked to our own windows, 1280×720; display 1920×1080 physical;
+list rect from the form's City box, 190 px tall). Ruler numbers are on the model's 0–1000 grid.
+Row middles read ~722 Hyderabad, 742 Pune, 777 Chennai, 799 Kochi, 835 Jaipur, 860 Indore.
+The model clicked y 859 that turn (wanted Indore): it landed on Indore.
