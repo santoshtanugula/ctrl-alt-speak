@@ -380,6 +380,12 @@ async def _run_async(args, cfg: Config) -> int:
     from .telemetry import Telemetry
 
     live = bool(args.live)
+    only = [t for t in os.environ.get("FREEFALL_ONLY_WINDOWS", "").split("|") if t]
+    if live and only and sys.platform == "win32":
+        why = _practice_front(only)
+        if why:
+            print(f"practice run not started: {why}", flush=True)
+            return 3
     clock = SessionClock()
     out = Printer(clock)
     tele = Telemetry(cfg.runs_dir, clock)
@@ -466,6 +472,7 @@ async def _run_async(args, cfg: Config) -> int:
             only = [t for t in os.environ.get("FREEFALL_ONLY_WINDOWS", "").split("|") if t]
             if only:
                 gate.window_ok = _window_guard(only)  # practice runs: the user's own windows are never touched
+                gate.window_titles = frozenset(only)
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
     from . import settings as _settings
@@ -1016,6 +1023,20 @@ def cmd_demo(args) -> int:
     return 0 if info["written"] else 1
 
 
+def _practice_front(allowed: list[str]) -> str:
+    """Before a practice run: one of its windows must be in front, or be brought there.
+    Returns why not ("" when it is). Never names the window that is in front."""
+    from .winplatform import focus_window, foreground_window, window_titles
+
+    if (foreground_window() or ("", ""))[0] in allowed:
+        return ""
+    for t in allowed:
+        if t in window_titles(50) and focus_window(t) and (foreground_window() or ("", ""))[0] in allowed:
+            return ""
+    return ("a window that is not one of this task's is in front and could not be moved behind; "
+            "nothing was clicked or typed")
+
+
 def _window_guard(allowed: list[str]):
     """For practice runs: input may only land on the named windows (or our own overlays).
     A click goes by the window under the point, typing and keys by the window in front."""
@@ -1036,8 +1057,16 @@ def _window_guard(allowed: list[str]):
         u.GetWindowTextW(h, buf, 256)
         return buf.value
 
+    from . import bar, pointer
+    from .winplatform import OWN_TITLES
+
+    # Our own overlays by their exact titles (a browser tab about this project starts with
+    # the same words, so never by prefix).
+    ours = set(OWN_TITLES) | {bar.TITLE, bar.TYPE_TITLE, pointer.POINTER_TITLE, pointer.GLOW_TITLE,
+                              pointer.SHOW_TITLE}
+
     def allowed_title(t: str) -> bool:
-        return t in ok or t.startswith("Ctrl+Alt+Speak")
+        return bool(t) and (t in ok or t in ours)
 
     def check(cmd, frame) -> bool:
         if cmd.verb in ("click", "double", "drag", "scroll") or (cmd.verb == "hold" and cmd.args.get("key") == "mouse"):

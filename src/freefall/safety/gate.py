@@ -198,6 +198,7 @@ class SafetyGate:
         # (cmd, frame) -> False when the input would land outside the windows this run may use
         # (set only for practice runs: FREEFALL_ONLY_WINDOWS)
         self.window_ok: Callable[[Command, Frame | None], bool] | None = None
+        self.window_titles: frozenset[str] = frozenset()   # the windows a practice run may use
         self.pressed: dict[str, int] = {}   # committing buttons already pressed in this task
         self.pressed_at: list[tuple[float, float]] = []   # ... and those with no name, by where they are
         self.readings: dict[int, dict] = {}   # id(cmd) -> the last picture check of that command
@@ -335,6 +336,10 @@ class SafetyGate:
     async def assess(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
         """Rules + risk score, no user interaction. Safe to run concurrently for
         several streamed commands so risk latency overlaps model writing."""
+        if self.window_ok is not None:
+            why = practice_refusal(cmd, self.window_titles)
+            if why:
+                return Verdict("deny", why, 0.0, 0.0, "rule")
         if self.window_ok is not None and cmd.verb in ("click", "double", "drag", "scroll", "type", "press", "hold"):
             try:
                 inside = self.window_ok(cmd, frame)
@@ -430,3 +435,25 @@ async def terminal_confirm(cmd: Command, verdict: Verdict) -> bool:
     except Exception:
         return False
     return answer.strip().lower() in {"y", "yes"}
+
+
+# Keys that reach Windows itself rather than the window in front: Start, task switching,
+# closing windows, the secure screen. A practice run never needs them (live, one opened
+# the Start menu on the owner's PC).
+WIN_KEYS = {"windows", "cmd"}
+
+
+def practice_refusal(cmd: Command, titles: frozenset[str] | set[str]) -> str:
+    """Why a practice run refuses this command outright, or "" (never names another window)."""
+    if cmd.verb == "press" or cmd.verb == "hold":
+        keys = set(cmd.args.get("keys") or [cmd.args.get("key", "")])
+        if keys & WIN_KEYS:
+            return "the Windows key is never pressed in a practice run: nothing was done"
+        if "option" in keys and keys & {"tab", "escape", "f4"}:
+            return "switching or closing windows by keys is not allowed in a practice run: nothing was done"
+        if "control" in keys and ("escape" in keys or ("option" in keys and keys & {"delete", "forwarddelete"})):
+            return "system keys are not allowed in a practice run: nothing was done"
+    if cmd.verb in ("focus", "waitfor") and cmd.args.get("text") not in titles:
+        return "only this task's own windows can be used in a practice run: nothing was done"
+    return ""
+

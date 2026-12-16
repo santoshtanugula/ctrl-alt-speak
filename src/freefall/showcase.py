@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import demodesk
-from .scorecard import Score, _python, parse_run, read_tokens
+from .scorecard import Score, _python, only_windows_env, parse_run, read_tokens
 
 ITEMS = ("Logo design", "Website copy", "Photo shoot", "Social posts", "Video edit", "Brochure print",
          "Brand guide", "Landing page")
@@ -350,10 +350,8 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
         cmd += ["--mark", ",".join(str(int(v)) for v in mark)]
     asked: list[str] = []
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                            errors="replace", env={**os.environ, vc.ID_ENV: task_id, "PYTHONIOENCODING": "utf-8",
-                                                   # only the task's practice apps may be clicked or typed in
-                                                   "FREEFALL_ONLY_WINDOWS": "|".join(
-                                                       demodesk.TITLES[a.kind] for a in task.apps)})
+                            errors="replace", env={**only_windows_env([demodesk.TITLES[a.kind] for a in task.apps]),
+                                                   vc.ID_ENV: task_id, "PYTHONIOENCODING": "utf-8"})
 
     def answerer():
         while proc.poll() is None:
