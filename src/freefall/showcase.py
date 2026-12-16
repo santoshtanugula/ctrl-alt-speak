@@ -254,7 +254,7 @@ def build(rng: random.Random | None = None) -> list[Hard]:
              form_is(full, city, plan, True), answer=True, group="Forms"),
         Hard("form", "Fill a form: text, dropdown, choice, tick box",
              f'Fill in the "{T["form"]}" window: full name {full}, city {city}, plan {plan}, no newsletter, '
-             "notes: Call after 5. Then submit it.",
+             "notes \"Call after 5\". Then submit it.",
              [App("form", {}, front=True)], form_is(full, city, plan, False, "Call after 5"), answer=True,
              group="Forms"),
         Hard("rename", "Rename a file",
