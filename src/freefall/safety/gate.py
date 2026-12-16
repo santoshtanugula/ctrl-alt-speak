@@ -272,6 +272,11 @@ class SafetyGate:
             # The label under the click is one that commits: that settles it, whatever the
             # risk score says (the same Delete button once scored 0.0 and 1.0 in turn).
             return 1.0, ms, backend + READS_AS_COMMIT
+        if reads:
+            # Kept in the run log: two Sends on a real PC went through at 0.0 and the log could
+            # not say whether the reading was low, or missing.
+            got = answers[1].probability if len(answers) > 1 else None
+            backend += f" [commits {'missing' if got is None else f'{got:.2f}'}]"
         return score, ms, backend
 
     @staticmethod
