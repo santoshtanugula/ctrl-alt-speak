@@ -379,10 +379,19 @@ class BarMissing(RuntimeError):
 
 
 def _bar_window_up() -> bool:
-    from . import bar
-    from . import winplatform as wp
+    """Is a bar window on screen? (By its exact title: the open-window list leaves tool windows out,
+    and the bar is one, so a check on that list never sees it.)"""
+    if sys.platform != "win32":
+        return False
+    import ctypes
 
-    return bar.TITLE in wp.window_titles(200)
+    from . import bar
+
+    u = ctypes.windll.user32
+    u.FindWindowW.restype = ctypes.c_void_p
+    u.FindWindowW.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p)
+    h = u.FindWindowW(None, bar.TITLE)
+    return bool(h) and bool(u.IsWindowVisible(ctypes.c_void_p(h)))
 
 
 class bar_on_screen:
