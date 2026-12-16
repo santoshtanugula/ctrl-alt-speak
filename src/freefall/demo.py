@@ -67,6 +67,7 @@ LAYOUTS = {
 STAGE_COLOUR = "#262D5E"         # our ink family: the light windows stand out
 MAX_HOLD_S = 0.6                 # an unchanged picture stays at most this long ("pauses shortened")
 END_CARD_S = 3.0
+DONE_HOLD_S = 0.8               # the clean "Done." picture, then straight to the next scene
 GIF_SECONDS = 20.0               # the GIF is the opening only
 
 
@@ -166,11 +167,15 @@ def caption(picture, lines: list[str], scene_no: int, total: int, took: float | 
 
     from . import skin
 
-    w, h = picture.size
-    k = w / 1920
+    pw, h = picture.size
+    k = pw / 1920
     band = int(150 * k)
+    # 16:9 exactly, the sides filled with the stage colour: the video needs no padding (dark strips
+    # beside the stage showed its edge).
+    w = max(pw, round((h + band) * 16 / 9))
     out = Image.new("RGB", (w, h + band), "#141A3A")
-    out.paste(picture, (0, 0))
+    out.paste(Image.new("RGB", (w, h), STAGE_COLOUR), (0, 0))
+    out.paste(picture, ((w - pw) // 2, 0))
     d = ImageDraw.Draw(out)
     f_big = skin.font("Instrument-600", int(34 * k))
     f_small = skin.font("Instrument-500", int(22 * k))
@@ -235,16 +240,19 @@ def request_line(scene: "Scene", prompt: str) -> str:
 
 
 def shorten(times: list[float], keys: list, keep: list[tuple[float, float]], end: float,
-            most: float = MAX_HOLD_S) -> tuple[list[float], float]:
+            most: float = MAX_HOLD_S, drop: list[tuple[float, float]] = ()) -> tuple[list[float], float]:
     """New start times for frames at `times`: a stretch where `keys` (what is on screen, the bar
     left out) does not change is held at most `most` seconds, except inside `keep` intervals (a
     question being asked, a result being shown). A frame whose new duration is 0 is dropped by
-    the caller (new time equals the next one). Returns (new times, new end)."""
+    the caller (new time equals the next one). Frames inside `drop` intervals are cut out
+    entirely. Returns (new times, new end)."""
     new, now, run_key, used = [], 0.0, object(), 0.0
     for i, t in enumerate(times):
         until = times[i + 1] if i + 1 < len(times) else end
         d = max(0.0, until - t)
         new.append(now)
+        if any(a <= t < b for a, b in drop):
+            continue                          # cut out: apps opening or closing between scenes
         if any(a <= t < b for a, b in keep):
             run_key, used = object(), 0.0     # a kept moment: shown in full, and a fresh run after it
             now += d
@@ -310,7 +318,7 @@ def end_card(size: tuple[int, int], score: str | None, lines: list[str] | None =
     y += int(110 * k)
     if score:
         d.text((w / 2, y), score, font=f_big, fill="#7CF3C9", anchor="mm")
-        y += int(70 * k)
+    y += int(70 * k)                    # the score's line is kept free until there is a real score
     for line in lines or []:
         d.text((w / 2, y), line, font=f_small, fill="#C9CEE8", anchor="mm")
         y += int(46 * k)
@@ -517,6 +525,8 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions
     speech: list[tuple[float, str]] = []                # (time, words) the assistant says out loud
     keep: list[tuple[float, float]] = []                # moments shown in full: a question, a result
+    drop: list[tuple[float, float]] = []                # cut out: empty stage, windows opening or closing
+    cut_from = 0.0                                      # start of the stretch to cut before the next scene
     now = lambda: time.monotonic() - rec._t0
     results = []
     rec.start()
@@ -529,6 +539,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                 procs, files = showcase.open_apps(task, folder, 300)
             finally:
                 os.environ.pop("FREEFALL_PLACES", None)
+            drop.append((cut_from, now() + 0.3))         # straight to this scene, fully drawn, bar updated
             keep.append((now(), now() + 2.0))            # the request being heard
             try:
                 tell(LISTENING, 'Say "chotu"')
@@ -572,7 +583,8 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                 results.append({"task": task.key, "passed": ok, "why": why})
                 tell(LISTENING, "Done." if ok else "That did not work.")
                 speech.append((now(), "Done." if ok else "That did not work."))
-                keep.append((now() - 1.0, now() + 2.0))      # the result on screen
+                keep.append((now() - 1.0, now() + DONE_HOLD_S))   # the result on screen
+                cut_from = now() + DONE_HOLD_S
                 time.sleep(2.0)
             finally:
                 showcase.close_apps(procs)
@@ -591,7 +603,8 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
         with Image.open(raw_path) as pic:
             cut = int(pic.height * BAND / 672)
             keys.append(hash(pic.crop((0, cut, pic.width, pic.height)).tobytes()))
-    new, new_end = shorten(times, keys, keep, end)
+    drop.append((cut_from, end + 1.0))                  # after the last "Done."
+    new, new_end = shorten(times, keys, keep, end, drop=drop)
     frames = []
     shown = out.parent / (out.stem + "-shown")
     shutil.rmtree(shown, ignore_errors=True)

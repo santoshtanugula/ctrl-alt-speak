@@ -29,7 +29,8 @@ def test_captions_and_the_video_list(tmp_path):
 
     pic = Image.new("RGB", (1920, 1008), "#E3E7F1")
     out = demo.caption(pic, ["Asked in Hindi", "Request: " + "word " * 60], 5, 5, took=12.4)
-    assert out.size == (1920, 1008 + 150)
+    assert out.size == (round(1158 * 16 / 9), 1008 + 150)            # exactly 16:9: no padding in the video
+    assert out.getpixel((5, 500)) == (0x26, 0x2D, 0x5E)              # the sides are the stage colour
     frames = [(0.0, Path(tmp_path / "a.png")), (0.5, Path(tmp_path / "b.png"))]
     text = demo.concat_list(frames, 2.0)
     assert "duration 0.500" in text and "duration 1.500" in text and text.count("file '") == 3
@@ -91,3 +92,11 @@ def test_a_request_the_caption_font_cannot_shape_is_never_drawn_as_boxes(monkeyp
     line = demo.request_line(hindi, "नोट बनाओ")
     assert "Shopping naam" in line and all(ord(c) < 0x0900 for c in line)
     assert demo.request_line(demo.SCENES[0], "Reply to Kavya.") == "Request: Reply to Kavya."
+
+
+def test_frames_between_scenes_are_cut_out():
+    times = [0.0, 1.0, 2.0, 3.0, 4.0]
+    keys = ["empty", "x", "ghost", "y", "z"]
+    new, end = demo.shorten(times, keys, keep=[], end=5.0, most=1.0, drop=[(0.0, 1.0), (2.0, 3.0)])
+    kept = [t for i, t in enumerate(times) if (new[i + 1] if i + 1 < len(new) else end) > new[i]]
+    assert kept == [1.0, 3.0, 4.0] and end == 3.0
