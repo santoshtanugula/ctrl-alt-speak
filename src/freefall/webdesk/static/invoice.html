@@ -38,6 +38,26 @@
   .sum .total { display: inline-flex; gap: 28px; align-items: baseline; padding: 10px 14px; border-radius: 6px; background: var(--accent-soft); }
   .sum .total span { color: var(--muted); font-size: 13px; font-weight: 500; }
   .sum .total b { font-size: 19px; font-weight: 600; }
+  /* A narrow or short window (next to Mail or Sheets) still shows every line and the total. */
+  @media (max-width: 760px) {
+    .top .demo-mark, .top .btn { display: none; }
+    .crumbs { white-space: nowrap; }
+  }
+  @media (max-width: 600px) {
+    .viewer { padding: 12px 10px 20px; }
+    .page { padding: 22px 22px 20px; }
+    .head { margin-bottom: 16px; } .meta { margin-bottom: 14px; gap: 14px; }
+    .issuer span:last-child { display: none; }
+    td { padding: 7px 0; } .sum { margin-top: 10px; } .foot { display: none; }
+  }
+  @media (max-height: 420px) {
+    .top { padding: 6px 12px; } .brand .names span { display: none; }
+    .viewer { padding: 8px 8px 12px; } .page { padding: 14px 18px; }
+    .head, .meta .to, .issuer { display: none; } .meta { margin-bottom: 8px; font-size: 12px; }
+    .meta dl { grid-template-columns: auto auto auto auto auto auto; gap: 2px 8px; }
+    th { padding: 4px 0; } td { padding: 4px 0; font-size: 13px; } .sum { margin-top: 6px; }
+    .sum .total { padding: 5px 10px; } .sum .total b { font-size: 16px; } .foot { display: none; }
+  }
   .foot { margin-top: 34px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.6; }
 </style>
 </head>

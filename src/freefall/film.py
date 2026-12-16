@@ -348,7 +348,8 @@ def render(raw: Path, out: Path, keep: list[tuple[float, float]] = (), skip=(), 
     src = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(raw), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                            stdout=subprocess.PIPE)
     size = stage[0] * stage[1] * 3
-    cur_i, cur = -1, None
+    cur_i, cur, good = -1, None, None
+    hidden = [("windows" not in f and "bar" not in f) for f in meta["frames"]]   # something not ours was there
     gif_frames = []
     for j, (s, speed) in enumerate(sched):
         i = min(n - 1, int(round(s * fps)))
@@ -357,7 +358,9 @@ def render(raw: Path, out: Path, keep: list[tuple[float, float]] = (), skip=(), 
             if len(buf) < size:
                 break
             cur, cur_i = Image.frombytes("RGB", stage, buf), cur_i + 1
-        frame = cur.copy()
+            if not (cur_i < len(hidden) and hidden[cur_i]) or good is None:
+                good = cur
+        frame = good.copy()             # a hidden frame shows the last one that was ours, not a flash
         bar = bars[cur_i] if cur_i < len(bars) else None
         bar_pic = None
         if bar:
@@ -370,7 +373,11 @@ def render(raw: Path, out: Path, keep: list[tuple[float, float]] = (), skip=(), 
         x, y, z = (cam[a][q] * (1 - u) + cam[c][q] * u for q in range(3))
         vw = stage[0] / z
         vh = vw * 9 / 16
-        picture = frame.resize((W, H), Image.LANCZOS, box=(x - vw / 2, y - vh / 2, x + vw / 2, y + vh / 2))
+        vw, vh = min(vw, stage[0]), min(vh, stage[1])
+        x = min(max(x, vw / 2), stage[0] - vw / 2)          # rounding must not push the view off the stage
+        y = min(max(y, vh / 2), stage[1] - vh / 2)
+        box = (max(0.0, x - vw / 2), max(0.0, y - vh / 2), min(stage[0], x + vw / 2), min(stage[1], y + vh / 2))
+        picture = frame.resize((W, H), Image.LANCZOS, box=box)
         if bar_pic is not None:
             bw, bh = bar_pic.size
             sc = base_scale

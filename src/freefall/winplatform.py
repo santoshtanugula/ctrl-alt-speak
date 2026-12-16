@@ -243,13 +243,18 @@ def window_labels(windows: list[tuple[str, str]], limit: int = 12, task: str = "
     title came from the user, so it is shown as is (two unnamed "pythonw"
     windows made a model guess which one it was asked to type in)."""
     said = " ".join(task.split()).casefold()
+    own = {t for t in os.environ.get("FREEFALL_ONLY_WINDOWS", "").split("|") if t}
     seen: dict[str, int] = {}
     out: list[str] = []
     for title, app in windows:
         app = app or "unknown"
         seen[app] = seen.get(app, 0) + 1
         name = " ".join(title.split())
-        if len(name) >= 4 and name.casefold() in said:
+        if title in own and " · " in name:
+            # a practice run's own browser window ("Mail · Tinbird - Google Chrome"): its app name,
+            # which is how the task names it ("In Mail"); made-up data, nothing private
+            out.append(name.split(" · ", 1)[0])
+        elif len(name) >= 4 and name.casefold() in said:
             out.append(name)
         else:
             out.append(app if seen[app] == 1 else f"{app} ({seen[app]})")
@@ -433,6 +438,10 @@ def find_window(want: str) -> int | None:
     for hwnd, title in windows:
         if title.strip().lower() == w:
             return hwnd
+    if allowed:
+        for hwnd, title in windows:
+            if " · " in title and title.split(" · ", 1)[0].strip().lower() == w:
+                return hwnd               # a practice web app by its app name: focus "Mail"
     shown = _SHOWN.get(want.strip().casefold())
     if shown is not None and any(h == shown for h, _t in windows):
         return shown                      # the window this label named when the list was shown

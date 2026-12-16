@@ -127,3 +127,30 @@ def test_a_second_server_cannot_take_the_same_port(tmp_path):
             webdesk.make_server(webdesk.Desk(), port)
     finally:
         server.shutdown()
+
+
+def test_the_agent_sees_our_web_apps_by_name_and_nothing_else(monkeypatch):
+    from freefall import winplatform as wp
+
+    monkeypatch.setenv("FREEFALL_ONLY_WINDOWS", "Mail · Tinbird - Google Chrome|Calendar · Tinbird - Google Chrome")
+    labels = wp.window_labels([("Mail · Tinbird - Google Chrome", "chrome"), ("My bank · Private - Google Chrome", "chrome"),
+                               ("Calendar · Tinbird - Google Chrome", "chrome")], task="In Mail, read the mail")
+    assert labels == ["Mail", "chrome (2)", "Calendar"]
+
+
+def test_an_app_takes_the_address_over_when_its_holder_ends(tmp_path, monkeypatch):
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    monkeypatch.setattr(webdesk, "PORT", port)
+    holder = webdesk.make_server(webdesk.Desk(), port)
+    threading.Thread(target=holder.serve_forever, daemon=True).start()
+    holder.shutdown(); holder.server_close()                       # the app that held it ended
+    server = webdesk._keep_served(None, port, "notes.localhost", "notes", {"notes": []}, "Notes · Tinbird",
+                                  tmp_path / "s.json", 0.6)
+    try:
+        assert server is not None and "Notes" in _get(port, "/", "notes.localhost")
+    finally:
+        server.shutdown(); server.server_close()

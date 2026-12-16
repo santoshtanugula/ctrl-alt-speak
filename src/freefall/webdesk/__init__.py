@@ -240,7 +240,7 @@ def run(kind: str, data: dict, state_path: Path, title: str, place: tuple[int, i
     try:
         # The Edge started here hands over to a browser process of its own and exits, so the app
         # lives until its time is up (or it is ended), and the window's close ends nothing.
-        time.sleep(seconds)
+        server = _keep_served(server, port, host, kind, data, title, state_path, seconds)
     finally:
         _stop(profile)
         if server is None:
@@ -254,6 +254,30 @@ def run(kind: str, data: dict, state_path: Path, title: str, place: tuple[int, i
                 break
             time.sleep(0.25)
     return 0
+
+
+def _keep_served(server, port: int, host: str, kind: str, data: dict, title: str, state: Path, seconds: float):
+    """Live for `seconds`, and keep this app's address answering: an app that joined another one's
+    server takes port 80 over when that one ends (the apps of a scene can outlive the one that held
+    it, and the next scene's first app can join a server that is just closing), and re-joins one
+    that has lost its entry. Returns the server this app ends up holding, if any."""
+    end = time.time() + seconds
+    entry = {"host": host, "kind": kind, "data": data, "title": title, "state": str(state)}
+    while time.time() < end:
+        time.sleep(min(0.5, max(0.0, end - time.time())))
+        if server is not None or port != PORT:
+            continue
+        if _is_desk(PORT):
+            _post(PORT, "/__register", entry)          # cheap, and repairs a lost entry
+            continue
+        try:
+            desk = Desk()
+            desk.add(host, kind, data, title, str(state))
+            server = make_server(desk, PORT)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        except OSError:
+            pass                                        # another app took it first; join it next time
+    return server
 
 
 def _stop(profile: Path) -> None:

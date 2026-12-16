@@ -14,6 +14,10 @@
   .doc span { font-size: 11.5px; color: var(--faint); }
   .top .demo-mark { margin-left: auto; }
   .share { height: 30px; }
+  .menu { display: flex; gap: 2px; padding: 0 12px 6px 62px; font-size: 13px; color: var(--muted); }
+  .menu span { padding: 3px 8px; border-radius: 6px; }
+  .tools { overflow: hidden; }
+  @media (max-width: 640px) { .top .demo-mark { display: none; } .menu { padding-left: 12px; } }
   .tools { display: flex; align-items: center; gap: 2px; padding: 4px 10px; margin: 0 10px 8px; border-radius: 10px; background: var(--canvas); }
   .tools .t { display: grid; place-items: center; min-width: 30px; height: 28px; padding: 0 6px; border-radius: 6px; color: var(--muted); font-size: 13px; }
   .tools .t svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -48,6 +52,9 @@
   .tab { padding: 5px 14px; border-radius: 6px; font-size: 13px; color: var(--muted); }
   .tab.on { background: var(--paper); color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
   .sum { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  @media (max-height: 460px) {     /* a short window beside others: the grid keeps the room */
+    .top { padding: 6px 12px 4px; } .brand .names span, #saved, .top .demo-mark, .menu, .tools { display: none; }
+  }
 </style>
 </head>
 <body class="sheet">

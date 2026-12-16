@@ -44,7 +44,6 @@ SCENES = [
     Scene("hi-note", "Understands Hindi: a shopping note, one item per line.", 10,
           latin='"Demo Notes" window mein Shopping naam ka naya note banao. Usmein doodh, ande aur chawal '
                 'likho, har ek alag line par.  (Hindi, shown here in Latin letters)'),
-    Scene("three-apps", "Three apps, one sentence: reads a total, types it, sends it.", 24),
     Scene("cal-from-mail", "Puts a meeting from a mail into the calendar.", 16),
 ]
 
@@ -57,13 +56,14 @@ TITLE_H = 31
 _TOP = BAND                      # a window that starts right under the band
 _H = 672 - 27 - _TOP - TITLE_H   # inside height of a window that reaches the bottom margin
 LAYOUTS = {
-    "reply": {"invoice": (418, _H, 27, _TOP), "mail": (777, _H, 474, _TOP)},
-    "inv2sheet": {"invoice": (518, _H, 27, _TOP), "sheet": (677, _H, 574, _TOP)},
+    # Browser windows are at least 500 wide (Chrome will not go narrower), so no window is narrower.
+    "reply": {"invoice": (500, _H, 27, _TOP), "mail": (699, _H, 554, _TOP)},
+    "inv2sheet": {"invoice": (520, _H, 27, _TOP), "sheet": (675, _H, 574, _TOP)},
     "show-send": {"mail": (898, _H, 191, _TOP)},
     "hi-note": {"notes": (898, _H, 191, _TOP)},
-    "three-apps": {"invoice": (398, 290, 27, _TOP),
-                   "sheet": (398, _H - 290 - 27 - TITLE_H, 27, _TOP + TITLE_H + 290 + 27),
-                   "mail": (797, _H, 454, _TOP)},
+    "three-apps": {"invoice": (500, 250, 27, _TOP),
+                   "sheet": (500, _H - 250 - 27 - TITLE_H, 27, _TOP + TITLE_H + 250 + 27),
+                   "mail": (699, _H, 554, _TOP)},
     "cal-from-mail": {"mail": (560, _H, 27, _TOP), "calendar": (635, _H, 614, _TOP)},
 }
 STAGE_COLOUR = "#262D5E"         # our ink family: the light windows stand out
@@ -661,6 +661,11 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
             stage.kill()
     if film:
         drop.append((cut_from, end + 1.0))
+        # what the render needs, kept beside the raw take: a failed render can be redone from it
+        rec.out.with_name(rec.out.stem + "-cuts.json").write_text(json.dumps(
+            {"keep": keep, "skip": drop, "speech": speech, "results": results}), encoding="utf-8")
+        for r in results:
+            print(f"scene {r['task']}: {'pass' if r['passed'] else 'FAIL'}  {r['why']}", flush=True)
         info = filming.render(rec.out, out, keep=keep, skip=drop,
                               audio_events=speech if (voice and live) else None,
                               end_card=lambda size: end_card(size, score, [
