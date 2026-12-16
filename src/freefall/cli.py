@@ -388,6 +388,12 @@ async def _run_async(args, cfg: Config) -> int:
             return 3
     clock = SessionClock()
     out = Printer(clock)
+    if args.text and not getattr(args, "mark", None) and not getattr(args, "no_instant", False):
+        from . import instant
+
+        quick = instant.match(args.text)
+        if quick is not None:
+            return await _run_instant(args, cfg, quick, live, clock, out)
     tele = Telemetry(cfg.runs_dir, clock)
     out(f"freefall {__version__} | mode={'LIVE' if live else 'dry-run (nothing is injected)'} | session {tele.session_id}")
 
@@ -642,6 +648,62 @@ def cmd_run(args) -> int:
     except KeyboardInterrupt:
         print("\nstopped (Ctrl+C); held keys released")
         return 130
+
+
+async def _run_instant(args, cfg: Config, quick, live: bool, clock, out) -> int:
+    """A request that is one harmless key press ("scroll down", "next tab"): no model, no screenshot."""
+    from .act.executor import Executor
+    from .act.quartz import DryRunBackend
+    from .commands import Command, parse_line
+    from .safety import KillSwitch
+    from .telemetry import Telemetry
+    from .winplatform import make_live_backend
+
+    lines, reply = quick
+    t0 = time.perf_counter()
+    tele = Telemetry(cfg.runs_dir, clock)
+    tele.event("session", version=__version__, live=live, provider="instant", decider="none")
+    out(f"task: {args.text}")
+    out(f"instant: {', '.join(lines)} (no model call)" + ("" if live else " | dry-run, nothing is pressed"))
+    executor = Executor(make_live_backend() if live else DryRunBackend(), clock, KillSwitch(), live=live)
+    error = ""
+    try:
+        for i, line in enumerate(lines):
+            cmd = parse_line(line, index=i)
+            if not isinstance(cmd, Command):
+                error = f"could not read {line!r}"
+                break
+            res = await executor.execute(cmd, None)
+            if res.error:
+                error = res.error
+                break
+            if i + 1 < len(lines):
+                await asyncio.sleep(0.12)      # let the app take each press
+    finally:
+        executor.release_all()
+    ms = round((time.perf_counter() - t0) * 1000)
+    status = "error" if error else "done"
+    tele.event("run_done", status=status, summary=reply, turns=0, commands=len(lines), error=error or None,
+               instant=True, ms=ms)
+    if getattr(args, "speak", False) and not error:
+        from .speak import Speaker
+
+        speaker = Speaker()
+        speaker.say(reply)
+        speaker.finish()
+    if getattr(args, "result_file", None):
+        import json as _json
+
+        try:
+            Path(args.result_file).write_text(_json.dumps({
+                "status": status, "summary": "" if error else reply, "error": error,
+                "said": [] if error else [reply], "turns": 0}), encoding="utf-8")
+        except OSError:
+            pass
+    out(f"result: {status} in {ms} ms, 0 turn(s), {len(lines)} command(s)" + (f" [{error}]" if error else f": {reply}"))
+    print(f"log: {tele.path}")
+    tele.close()
+    return 1 if error else 0
 
 
 # ---------------------------------------------------------------------- replay
@@ -1247,6 +1309,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--provider", help="vendor:model, e.g. openrouter:google/gemini-3.1-flash-lite")
     r.add_argument("--decider", help="local | openai:gpt-6-luna | structured:<provider> | jev")
     r.add_argument("--text", help="task text")
+    r.add_argument("--no-instant", action="store_true",
+                   help="send even one-key requests like \"scroll down\" to the model")
     r.add_argument("--voice", action="store_true", help="listen on the microphone")
     r.add_argument("--voice-file", help="use a 16-bit WAV file as the microphone")
     r.add_argument("--stt", help="speech-to-text spec, e.g. openai:gpt-4o-mini-transcribe")
