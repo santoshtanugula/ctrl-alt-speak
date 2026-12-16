@@ -154,3 +154,13 @@ def test_an_app_takes_the_address_over_when_its_holder_ends(tmp_path, monkeypatc
         assert server is not None and "Notes" in _get(port, "/", "notes.localhost")
     finally:
         server.shutdown(); server.server_close()
+
+
+def test_saved_frames_count_our_browsers_untitled_helpers_as_ours():
+    from freefall.practice_frames import own_helpers
+
+    r = (0, 0, 10, 10)
+    found = [(r, False, 7, False), (r, True, 7, True), (r, False, 9, False), (r, False, 5, False), (r, False, 5, True),
+             (r, True, 5, True)]
+    # 7: our page and its helper; 9: someone else's untitled window; 5: shows a title not ours
+    assert [o for _r, o in own_helpers(found)] == [True, True, False, False, False, True]

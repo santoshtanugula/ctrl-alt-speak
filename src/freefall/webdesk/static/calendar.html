@@ -69,7 +69,7 @@
     <h2>Event</h2>
     <div><label for="what">Title</label><input id="what" aria-label="Event" autocomplete="off"></div>
     <div><label>Day</label><div class="daypick" id="daypick" role="radiogroup" aria-label="Day"></div></div>
-    <div><label for="when">Time</label><input id="when" aria-label="Time" placeholder="10:00" autocomplete="off"></div>
+    <div><label for="when">Time</label><input id="when" aria-label="Time" placeholder="hh:mm" autocomplete="off"></div>
     <div class="row3">
       <button class="btn primary" id="add" aria-label="Add">Add</button>
       <button class="btn" id="update" aria-label="Update">Update</button>
@@ -128,7 +128,13 @@
   }
 
   const fields = () => ({ title: what.value.trim(), day: state.day, time: when.value.trim() });
-  $("add").onclick = () => { const f = fields(); if (f.title && f.day) { events.push(f); state.chosen = null; draw(); } };
+  // As a real calendar does: once added, the form is empty again (a second click adds nothing).
+  $("add").onclick = () => {
+    const f = fields();
+    if (f.title && f.day) {
+      events.push(f); state.chosen = null; what.value = ""; what.placeholder = `Added "${f.title}"`; draw();
+    }
+  };
   $("update").onclick = () => {
     const i = state.chosen, f = fields();
     if (i !== null && f.title) { events[i] = f; state.chosen = null; draw(); }

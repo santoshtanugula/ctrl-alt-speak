@@ -53,6 +53,13 @@
   .tools .spacer { flex: 1; }
   .msg { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 12px; scrollbar-width: thin; }
   .read { min-height: 0; } .compose { flex: none; }
+  /* the open message always keeps room to be read above the composer */
+  .msg { min-height: min(170px, 34vh); }
+  @media (max-height: 780px) {
+    .msg { padding: 14px 22px 8px; } .msg h1 { font-size: 18px; margin-bottom: 10px; }
+    .compose { margin: 0 14px 12px; } .compose-foot { padding: 7px 12px; } .compose-foot .hint { display: none; }
+    .field textarea { min-height: 44px; max-height: 120px; }
+  }
   .msg h1 { margin: 0 0 16px; font-size: 21px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
   .from { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
   .from .avatar { width: 38px; height: 38px; font-size: 13.5px; }
