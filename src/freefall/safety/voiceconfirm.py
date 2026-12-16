@@ -64,7 +64,12 @@ async def file_confirm(cmd, verdict, timeout: float = TIMEOUT_S, folder: Path | 
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             if reply.exists():
-                return reply.read_text(encoding="utf-8").strip() == "yes"
+                try:
+                    said_ = reply.read_text(encoding="utf-8").strip()
+                except OSError:
+                    said_ = ""                  # being written or replaced right now: look again
+                if said_ in ("yes", "no"):
+                    return said_ == "yes"
             await asyncio.sleep(poll_s)
         return False
     finally:
@@ -87,6 +92,10 @@ def pending(pid: int | str | None, folder: Path | None = None) -> str | None:
 
 
 def answer(pid: int | str, yes: bool, folder: Path | None = None) -> None:
+    """Written whole or not at all: the task polls this file, and a read that met it half written
+    (empty) once turned a yes into a no (1 of 85 first questions in a day of live runs)."""
     folder = folder or ask_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{pid}.answer").write_text("yes" if yes else "no", encoding="utf-8")
+    tmp = folder / f"{pid}.answer.tmp"
+    tmp.write_text("yes" if yes else "no", encoding="utf-8")
+    os.replace(tmp, folder / f"{pid}.answer")
