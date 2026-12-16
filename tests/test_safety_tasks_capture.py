@@ -62,6 +62,7 @@ def test_slow_decider_falls_back_to_local_heuristic():
     # The step that may commit is asked about: a click or Enter, when the task is about sending/deleting.
     for line in ("click 100 100", "press return", "press delete"):
         assert run(gate.check(parse_line(line), context="Task: send Ravi a mail")).action == "confirm", line
+    assert run(gate.check(parse_line("click 100 100"), context="Task: mail Ravi the total")).action == "confirm"
     # In a harmless task the same steps go through, and Delete in a text box no longer stops it.
     for line in ("click 100 100", "press return", "press delete", "press backspace"):
         assert run(gate.check(parse_line(line), context="Task: type hello in the test pad")).action == "allow", line
