@@ -3,6 +3,8 @@ import random
 
 import pytest
 
+pytest.importorskip("tkinter")  # a Python built without Tk cannot open the practice apps
+
 from freefall import demodesk, showcase as sh
 
 

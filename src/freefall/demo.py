@@ -1,0 +1,350 @@
+"""A 60-90 second demo, recorded: five of the most striking tasks, one after another.
+
+    python -m freefall demo                       the plan (no model, nothing opens)
+    python -m freefall demo --stage-check         opens the stage and one practice app, records
+                                                  3 s, no model: checks the recording works
+    python -m freefall demo --live --out demo.mp4 the real thing (needs model credit)
+
+What it records: only our own windows. A plain "stage" window of ours covers the work area
+(the taskbar stays outside the picture); the practice apps, the glass bar, the pointer and
+the show-me outline sit on top of it. Before every frame the windows above the stage are
+listed: if any window that is not ours overlaps the stage (a notification, another app),
+that frame is dropped, so nothing else on the screen can ever be in the video. The overlays
+are normally left out of screenshots; for the demo the bar is started with them visible.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+STAGE_TITLE = "Ctrl+Alt+Speak stage"
+
+
+@dataclass(frozen=True)
+class Scene:
+    key: str            # a showcase task
+    shows: str          # what the viewer should notice
+    budget_s: float     # rough time on screen
+
+
+SCENES = [
+    Scene("show-send", "Show me: the outline lands on the Send button, nothing is clicked", 9),
+    Scene("inv2sheet", "The pointer glides between two apps; formulas in the sheet", 22),
+    Scene("reply", "It asks once, before Send; a spoken yes lets it go", 16),
+    Scene("three-apps", "Three apps in one sentence", 24),
+    Scene("hi-note", "Asked in Hindi", 12),
+]
+
+
+def ours() -> set[str]:
+    from . import bar, demodesk, orb, panel, pointer
+
+    return ({STAGE_TITLE, orb.Icon.TITLE if hasattr(orb, "Icon") else "Ctrl+Alt+Speak icon", bar.TITLE, bar.TYPE_TITLE, pointer.POINTER_TITLE, pointer.GLOW_TITLE,
+             pointer.SHOW_TITLE, panel.TITLE} | set(demodesk.TITLES.values()))
+
+
+def scenes(rng=None):
+    """(scene, task) pairs, tasks from the showcase so every scene has its exact check."""
+    from . import showcase
+
+    tasks = {t.key: t for t in showcase.build(rng)}
+    return [(s, tasks[s.key]) for s in SCENES]
+
+
+def plan_text() -> str:
+    lines = [f"Demo: {len(SCENES)} scenes, about {sum(s.budget_s for s in SCENES):.0f} s"]
+    for i, (s, t) in enumerate(scenes(), 1):
+        lines.append(f"  {i}. {t.name}  (~{s.budget_s:.0f} s)\n     says: {t.prompt}\n     shows: {s.shows}")
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ what may be in a frame
+def overlaps(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def foreign(windows, stage, mine: set[str]) -> list[str]:
+    """Titles of windows above the stage that are not ours and overlap it.
+    `windows` is top-down: (title, (l, t, r, b), shown) up to the stage itself."""
+    out = []
+    for title, rect, shown in windows:
+        if title == STAGE_TITLE:
+            break
+        if shown and title not in mine and rect[2] > rect[0] and rect[3] > rect[1] and overlaps(rect, stage):
+            out.append(title or "(untitled)")
+    return out
+
+
+def work_area() -> tuple[int, int, int, int]:
+    import ctypes
+    from ctypes import wintypes
+
+    from . import winplatform as wp
+
+    wp.ensure_dpi_aware()
+    r = wintypes.RECT()
+    ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)    # SPI_GETWORKAREA
+    return r.left, r.top, r.right, r.bottom
+
+
+def windows_top_down():
+    """Visible top-level windows from the top of the z-order down to our stage."""
+    import ctypes
+    from ctypes import wintypes
+
+    u, dwm = ctypes.windll.user32, ctypes.windll.dwmapi
+    out = []
+    h = u.GetTopWindow(None)
+    while h:
+        buf = ctypes.create_unicode_buffer(256)
+        u.GetWindowTextW(h, buf, 256)
+        r = wintypes.RECT()
+        u.GetWindowRect(h, ctypes.byref(r))
+        cloaked = ctypes.c_int(0)
+        dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4)               # DWMWA_CLOAKED
+        shown = bool(u.IsWindowVisible(h)) and not cloaked.value and not u.IsIconic(h)
+        out.append((buf.value, (r.left, r.top, r.right, r.bottom), shown))
+        if buf.value == STAGE_TITLE:
+            break
+        h = u.GetWindow(h, 2)                                                      # GW_HWNDNEXT
+    return out
+
+
+def stage_box(_title=None):
+    """The stage rectangle, only while nothing but our windows is on it."""
+    stage = work_area()
+    wins = windows_top_down()
+    if not any(t == STAGE_TITLE for t, _, _ in wins):
+        return None
+    return None if foreign(wins, stage, ours()) else stage
+
+
+# ------------------------------------------------------------------ captions and video
+def caption(picture, lines: list[str], scene_no: int, total: int):
+    """A band under the picture: the request, wrapped to two lines, and the scene number."""
+    from PIL import Image, ImageDraw
+
+    from . import skin
+
+    w, h = picture.size
+    k = w / 1920
+    band = int(118 * k)
+    out = Image.new("RGB", (w, h + band), "#141A3A")
+    out.paste(picture, (0, 0))
+    d = ImageDraw.Draw(out)
+    f_big = skin.font("Instrument-600", int(30 * k))
+    f_small = skin.font("Instrument-500", int(22 * k))
+    d.text((int(36 * k), h + int(16 * k)), f"{scene_no}/{total}  ·  {lines[0]}", font=f_small, fill="#969EC4")
+    words, rows, cur = lines[1].split(), [], ""
+    for word in words:
+        trial = (cur + " " + word).strip()
+        if d.textlength(trial, font=f_big) <= w - 72 * k:
+            cur = trial
+        else:
+            rows.append(cur)
+            cur = word
+    rows.append(cur)
+    if len(rows) > 2:
+        rows = rows[:2]
+        rows[1] = rows[1][: max(0, len(rows[1]) - 1)] + "…"
+    for i, row in enumerate(rows):
+        d.text((int(36 * k), h + int((48 + i * 34) * k)), row, font=f_big, fill="#FFFFFF")
+    return out
+
+
+def concat_list(frames: list[tuple[float, Path]], end: float) -> str:
+    """An ffmpeg concat file: each picture held until the next one starts."""
+    out = []
+    for i, (t, path) in enumerate(frames):
+        until = frames[i + 1][0] if i + 1 < len(frames) else end
+        out.append(f"file '{path.as_posix()}'\nduration {max(0.04, until - t):.3f}")
+    if frames:
+        out.append(f"file '{frames[-1][1].as_posix()}'")       # ffmpeg needs the last one twice
+    return "\n".join(out) + "\n"
+
+
+def write_video(frames: list[tuple[float, object]], end: float, out: Path) -> list[Path]:
+    """MP4 (if ffmpeg is installed) and a GIF next to it. Returns what was written."""
+    written = []
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = out.parent / (out.stem + "-frames")
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir()
+    paths = []
+    for i, (t, pic) in enumerate(frames):
+        p = work / f"{i:05d}.png"
+        pic.save(p)
+        paths.append((t, p))
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg and paths:
+        (work / "list.txt").write_text(concat_list(paths, end), encoding="utf-8")
+        mp4 = out.with_suffix(".mp4")
+        r = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i",
+                            str(work / "list.txt"), "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)])
+        if r.returncode == 0:
+            written.append(mp4)
+    if frames:
+        gif = out.with_suffix(".gif")
+        small, durations = [], []
+        for i, (t, pic) in enumerate(frames):
+            until = frames[i + 1][0] if i + 1 < len(frames) else end
+            im = pic.copy()
+            im.thumbnail((960, 960))
+            small.append(im.convert("P", palette=1, colors=255))
+            durations.append(max(60, int((until - t) * 1000)))
+        small[0].save(gif, save_all=True, append_images=small[1:], duration=durations, loop=0, optimize=True)
+        written.append(gif)
+    shutil.rmtree(work, ignore_errors=True)
+    return written
+
+
+# ------------------------------------------------------------------ the stage (bar + backdrop)
+def stage_file() -> Path:
+    return Path.home() / ".freefall" / "demo-stage.json"
+
+
+def run_stage(seconds: float) -> int:
+    """The bar (with its overlays visible to the recorder) and the plain stage behind the apps.
+    The driver writes {"state", "caption"} to stage_file(); the bar shows it."""
+    os.environ["FREEFALL_SHOW_BAR"] = "1"
+    from PySide6 import QtCore, QtGui, QtWidgets
+
+    from . import bar
+    from .orb import View
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    l, t, r, b = work_area()
+    ratio = app.primaryScreen().devicePixelRatio() or 1.0
+    back = QtWidgets.QWidget(None, QtCore.Qt.FramelessWindowHint | QtCore.Qt.Tool)
+    back.setWindowTitle(STAGE_TITLE)
+    back.setAttribute(QtCore.Qt.WA_ShowWithoutActivating)
+    pal = back.palette()
+    pal.setColor(QtGui.QPalette.Window, QtGui.QColor("#E3E7F1"))
+    back.setPalette(pal)
+    back.setAutoFillBackground(True)
+    back.setGeometry(int(l / ratio), int(t / ratio), int((r - l) / ratio), int((b - t) / ratio))
+    back.show()
+    g = bar.GlassBar(on_tap=lambda: None, wake_word="chotu")
+    seen = {"m": 0.0}
+
+    def poll():
+        p = stage_file()
+        try:
+            m = p.stat().st_mtime
+            if m != seen["m"]:
+                seen["m"] = m
+                d = json.loads(p.read_text(encoding="utf-8"))
+                g.views.put(View(str(d.get("state", "asleep")), str(d.get("caption", ""))))
+                if d.get("quit"):
+                    QtCore.QTimer.singleShot(300, lambda: (g.close(), back.close()))
+        except (OSError, ValueError):
+            pass
+
+    timer = QtCore.QTimer()
+    timer.timeout.connect(poll)
+    timer.start(100)
+    QtCore.QTimer.singleShot(int(seconds * 1000), lambda: (g.close(), back.close()))
+    g.loop()
+    return 0
+
+
+def tell(state: str, text: str = "", quit_: bool = False) -> None:
+    p = stage_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"state": state, "caption": text, "quit": quit_, "t": time.time()}), encoding="utf-8")
+
+
+def start_stage(seconds: float) -> subprocess.Popen:
+    from .showcase import _python
+
+    stage_file().unlink(missing_ok=True)
+    p = subprocess.Popen([_python(True), "-m", "freefall", "demo", "--stage", "--seconds", str(seconds)])
+    until = time.time() + 15
+    while time.time() < until and stage_box() is None:
+        time.sleep(0.3)
+    return p
+
+
+# ------------------------------------------------------------------ the run
+def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=print) -> dict:
+    """Run the scenes on the stage and record them. Without `live` (the stage check), opens
+    the first scene's apps for 3 s and records, with no model."""
+    from . import showcase
+    from .orb import ASKING, HEARD, LISTENING, WORKING
+    from .record import WindowRecorder, grab_box
+    from .safety import voiceconfirm as vc
+
+    plan = scenes() if live else scenes()[:1]
+    stage = start_stage(60.0 + sum(s.budget_s * 3 for s, _ in plan))
+    rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box)
+    marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions
+    results = []
+    rec.start()
+    try:
+        for i, (scene, task) in enumerate(plan):
+            marks.append((time.monotonic() - rec._t0, i))
+            procs, files = showcase.open_apps(task, folder, 300)
+            try:
+                tell(LISTENING, 'Say "chotu"')
+                time.sleep(0.8)
+                tell(HEARD, f"“{task.prompt[:90]}”")
+                time.sleep(1.2)
+                tell(WORKING, task.name)
+                if not live:
+                    time.sleep(3)
+                    results.append({"task": task.key, "passed": None})
+                    continue
+                done = {}
+
+                def go():
+                    done["info"] = showcase.run_agent(model, task, folder / "runs", 240, ["--max-turns", "20"])
+
+                th = threading.Thread(target=go, daemon=True)
+                th.start()
+                asking = False
+                while th.is_alive():
+                    q = None
+                    try:
+                        for f in (vc.ask_dir()).glob("*.ask"):
+                            q = json.loads(f.read_text(encoding="utf-8")).get("question")
+                    except (OSError, ValueError):
+                        q = None
+                    if q and not asking:
+                        tell(ASKING, f'{q}  Say "yes" or "no"')
+                        asking = True
+                    elif not q and asking:
+                        tell(WORKING, task.name)
+                        asking = False
+                    time.sleep(0.15)
+                states = {k: showcase.demodesk.read_state(f) for k, f in files.items()}
+                info = done.get("info", {})
+                ok, why = (showcase.show_check(task, states, info) if task.show else task.check(states))
+                results.append({"task": task.key, "passed": ok, "why": why})
+                tell(LISTENING, "Done." if ok else "That did not work.")
+                time.sleep(2.0)
+            finally:
+                showcase.close_apps(procs)
+                time.sleep(0.6)
+    finally:
+        end = rec.stop()
+        tell("asleep", "", quit_=True)
+        try:
+            stage.wait(10)
+        except subprocess.TimeoutExpired:
+            stage.kill()
+    frames = []
+    for t, pic in rec.frames:
+        idx = max((i for m, i in marks if m <= t), default=0)
+        scene, task = plan[idx]
+        frames.append((t, caption(pic, [scene.shows, f"“{task.prompt}”"], idx + 1, len(plan))))
+    written = write_video(frames, end, out) if frames else []
+    return {"frames": len(rec.frames), "dropped": rec.skipped, "seconds": round(end, 1), "results": results,
+            "written": [str(p) for p in written]}
