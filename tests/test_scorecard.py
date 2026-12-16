@@ -59,7 +59,8 @@ def _fake_run(tmp_path, typed):
         opened.append(task.key)
         return [task.key], files
 
-    def run_agent(model, prompt, runs_dir, timeout, extra):
+    def run_agent(model, prompt, runs_dir, timeout, extra, only_windows=None):
+        assert only_windows, "a live scorecard run must name its own windows"
         task = next(t for t in tasks if t.prompt == prompt)
         (tmp_path / f"{task.key}-pad.txt").write_text(typed(task))
         return {"status": "done", "turns": 2, "tokens_in": 10, "tokens_out": 1}

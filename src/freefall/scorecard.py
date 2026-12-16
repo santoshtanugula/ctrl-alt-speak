@@ -11,6 +11,7 @@ what a user of that command would get.
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import subprocess
@@ -143,12 +144,19 @@ def close_pads(procs: list[subprocess.Popen]) -> None:
             p.kill()
 
 
-def run_agent(model: str, prompt: str, runs_dir: Path, timeout: float, extra: list[str]) -> dict:
+def only_windows_env(titles: list[str]) -> dict:
+    """The environment for an unattended live run: input may only reach these windows
+    (the gate refuses the rest). With no titles, nothing at all may be clicked or typed."""
+    return {**os.environ, "FREEFALL_ONLY_WINDOWS": "|".join(titles) or "(none)"}
+
+
+def run_agent(model: str, prompt: str, runs_dir: Path, timeout: float, extra: list[str],
+              windows: list[str] | None = None) -> dict:
     cmd = [_python(False), "-m", "freefall", "run", "--provider", model, "--text", prompt, "--live", "--yes-live",
            "--quiet", "--runs-dir", str(runs_dir), *extra]
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, encoding="utf-8",
-                             errors="replace").stdout
+                             errors="replace", env=only_windows_env(windows or [])).stdout
     except subprocess.TimeoutExpired as exc:
         out = (exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
         return {"status": "timeout", "turns": None, **read_tokens(out)}
@@ -197,7 +205,8 @@ def run_scorecard(models: list[str], tasks: list[Task], folder: Path, *, timeout
                 continue
             try:
                 t0 = time.time()
-                info = run_agent(model, task.prompt, folder / "runs", timeout, extra or [])
+                info = run_agent(model, task.prompt, folder / "runs", timeout, extra or [],
+                                 [pad.title for pad in task.pads])
                 seconds = time.time() - t0
                 time.sleep(0.5)
                 got = {k: (f.read_text(encoding="utf-8") if f.exists() else "") for k, f in files.items()}

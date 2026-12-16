@@ -302,6 +302,19 @@ def test_after_any_input_this_turn_the_second_reading_wins_even_if_the_screen_lo
     assert timing.extra["changed_under"] is None and "second_ms" in timing.extra
 
 
+def test_input_outside_the_tasks_windows_is_refused_without_naming_the_window():
+    import asyncio
+
+    from freefall.commands import parse_line
+    from freefall.safety.gate import SafetyGate
+
+    gate = SafetyGate(None, live=True)
+    gate.window_ok = lambda cmd, frame: cmd.args.get("x", 0) > 500
+    out = asyncio.run(gate.assess(parse_line("click 300 200", width=1280, height=720)))
+    assert out.action == "deny" and "not on one of this task's windows" in out.reason
+    assert asyncio.run(gate.assess(parse_line("click 900 200", width=1280, height=720))).action != "deny"
+    gate.window_ok = lambda cmd, frame: 1 / 0                 # a failing check never lets input through
+    assert asyncio.run(gate.assess(parse_line('type "x"', width=1280, height=720))).action == "deny"
 def test_done_check_is_told_when_nothing_was_sent():
     from freefall.brain.loop import NEEDS_COMMIT, Brain
 
@@ -343,3 +356,58 @@ def test_a_click_asked_about_on_the_risk_score_counts_for_press_again():
     assert first.action == "allow" and first.label == ""                # asked on the score, not as a Send
     again = asyncio.run(gate.assess(parse_line("click 695 637", width=1280, height=720)))
     assert again.question == "Press that button again? It was already pressed 1x in this task."
+
+
+def test_practice_runs_refuse_every_system_key_and_other_windows():
+    from freefall.commands import parse_line
+    from freefall.safety.gate import practice_refusal
+
+    ours = frozenset({"Demo Mail", "Demo Sheet"})
+    refused = ["press windows", "press win", "press super", "press cmd", "press meta", "hold win",
+               "press win+r", "press win+d", "press win+e", "press win+l", "press win+x", "press win+tab",
+               "press alt+tab", "press alt+shift+tab", "press alt+esc", "press alt+f4", "hold alt+tab",
+               "press ctrl+esc", "press ctrl+alt+del", "press ctrl+alt+delete",
+               'focus "Settings"', 'waitfor "Untitled - Notepad"', 'focus "Ctrl+Alt+Speak - GitHub"']
+    for line in refused:
+        cmd = parse_line(line, width=1280, height=720)
+        assert getattr(cmd, "verb", None) is None or practice_refusal(cmd, ours), line
+    for line in ["press escape", "press return", "press ctrl+a", "press tab", "press alt+down", "hold shift",
+                 'focus "Demo Mail"', 'waitfor "Demo Sheet"']:
+        assert practice_refusal(parse_line(line, width=1280, height=720), ours) == "", line
+    for line in ["press printscreen", "press prtsc", "press print", "press snapshot"]:   # no such key at all
+        assert getattr(parse_line(line, width=1280, height=720), "verb", None) is None, line
+
+
+def test_a_practice_gate_refuses_system_keys_before_anything_else():
+    import asyncio
+
+    from freefall.commands import parse_line
+    from freefall.safety.gate import SafetyGate
+
+    gate = SafetyGate(None, live=True)
+    gate.window_ok, gate.window_titles = (lambda cmd, frame: True), frozenset({"Demo Mail"})
+    v = asyncio.run(gate.assess(parse_line("press windows", width=1280, height=720)))
+    assert v.action == "deny" and "Windows key" in v.reason
+    assert asyncio.run(gate.assess(parse_line('focus "Other"', width=1280, height=720))).action == "deny"
+
+
+def test_every_unattended_runner_names_its_windows(monkeypatch):
+    from freefall import scorecard
+
+    assert scorecard.only_windows_env(["Demo Mail"])["FREEFALL_ONLY_WINDOWS"] == "Demo Mail"
+    assert scorecard.only_windows_env([])["FREEFALL_ONLY_WINDOWS"] == "(none)"   # never "anything goes"
+    import inspect
+
+    from freefall import selftest, showcase
+    assert "only_windows_env" in inspect.getsource(selftest) and "only_windows_env" in inspect.getsource(showcase)
+    assert "pad.title for pad in task.pads" in inspect.getsource(scorecard)
+
+
+def test_a_title_that_only_starts_like_ours_is_not_ours(monkeypatch):
+    from freefall import cli
+
+    if not hasattr(cli, "_window_guard"):
+        return
+    import inspect
+    src = inspect.getsource(cli._window_guard)
+    assert "startswith" not in src
