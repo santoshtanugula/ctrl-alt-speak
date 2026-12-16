@@ -473,6 +473,11 @@ async def _run_async(args, cfg: Config) -> int:
             if only:
                 gate.window_ok = _window_guard(only)  # practice runs: the user's own windows are never touched
                 gate.window_titles = frozenset(only)
+                if tele.path is not None:
+                    from .practice_frames import FrameKeeper
+
+                    keeper = FrameKeeper(tele.path.with_suffix(""), set(only))   # <log>/turn-NN.jpg
+                    brain.keep_frame = keeper.keep
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
     from . import settings as _settings

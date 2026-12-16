@@ -185,6 +185,7 @@ class Brain:
         self._enter_front: str | None = None  # window in front when a plain Enter went out
         self._enter_front_id: int | None = None  # ... and its handle
         self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
+        self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
@@ -801,6 +802,8 @@ class Brain:
             windows=None if self.cfg.dry_run else self._windows(),
         )
         self.feedback = []
+        if self.keep_frame is not None and frames:
+            self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
         images = list(frames) + self.extra_images
         if self.square:
             images = [square_picture(f) for f in images]   # Qwen: pixels and its 0-1000 grid agree
