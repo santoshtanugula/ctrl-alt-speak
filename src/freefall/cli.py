@@ -974,8 +974,12 @@ def cmd_showcase(args) -> int:
             return 2
     extra = ["--max-turns", str(args.max_turns or 20)] + (["--decider", args.decider] if args.decider else [])
     folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "showcase"
-    with sh.bar_on_screen(not args.no_bar, len(tasks) * len(models) * (args.timeout + 60)):
-        scores = sh.run_showcase(models, tasks, folder, timeout=args.timeout, extra=extra)
+    try:
+        with sh.bar_on_screen(not args.no_bar, len(tasks) * len(models) * (args.timeout + 60)):
+            scores = sh.run_showcase(models, tasks, folder, timeout=args.timeout, extra=extra)
+    except sh.BarMissing as exc:
+        print(f"stopped: {exc}")
+        return 2
     print("\n" + sc.table(scores))
     saved = sc.save(scores, folder)
     print(f"\nresults: {saved}")
@@ -1034,8 +1038,12 @@ def cmd_opentest(args) -> int:
     from . import showcase as sh
 
     ours = bool(args.agent_cmd) and "freefall" in args.agent_cmd     # our own agent runs with its bar, as users have it
-    with sh.bar_on_screen(ours and not args.no_bar, len(tasks) * (args.timeout + 60)):
-        scores = bench.run(args.agent, tasks, folder, runner, timeout=args.timeout)
+    try:
+        with sh.bar_on_screen(ours and not args.no_bar, len(tasks) * (args.timeout + 60)):
+            scores = bench.run(args.agent, tasks, folder, runner, timeout=args.timeout)
+    except sh.BarMissing as exc:
+        print(f"stopped: {exc}")
+        return 2
     print("\n" + sc.table(scores))
     saved = sc.save(scores, folder)
     card = bench.summary(args.agent, scores, left)

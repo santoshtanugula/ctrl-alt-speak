@@ -23,6 +23,9 @@ class FakePointer:
             return 0.01
         return 0.0
 
+    def acted(self):
+        self.acts = getattr(self, "acts", 0) + 1
+
 
 FRAME = Frame(b"", 1000, 800, 0.0)        # screen pixels = picture pixels (+0.5 centre)
 
@@ -191,3 +194,11 @@ def test_the_hold_reaches_the_bar_cleaned(tmp_path):
         assert got[0]["hold"] == 2.0 and "hold" not in got[1]          # silly holds are dropped
     finally:
         svc.close()
+
+
+def test_the_bar_hears_at_once_when_the_action_went_out():
+    ex = Executor(DryRunBackend(), SessionClock(), live=True)
+    ex.pointer = FakePointer()
+    run(ex, "click 300 200")
+    run(ex, "move 50 60")                          # a move only shows the arrow: no duck, nothing to end
+    assert ex.pointer.acts == 1

@@ -108,6 +108,10 @@ class PointerClient:
         await asyncio.sleep(self.glide_s)
         return time.perf_counter() - t0
 
+    def acted(self) -> bool:
+        """The action went out: the bar's pill may take taps again at once."""
+        return self._send({"acted": True})
+
     def show(self, x: float, y: float, r: float, label: str = "", box=None) -> bool:
         """Ring (x, y) with radius r and a short label: the user asked where something is.
         With the control's box (left, top, right, bottom) the outline fits it instead."""
@@ -224,6 +228,8 @@ class PointerService:
                 h = msg.get("hold")
                 if "point" in clean and isinstance(h, (int, float)) and 0 < h <= 10:
                     clean["hold"] = float(h)
+                if msg.get("acted") is True:
+                    clean["acted"] = True
                 if msg.get("hide"):
                     clean["hide"] = True
                 if clean:

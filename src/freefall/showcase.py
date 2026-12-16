@@ -374,24 +374,52 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
     return {**parse_run(out or ""), **read_log(out or ""), "asked": asked}
 
 
+class BarMissing(RuntimeError):
+    pass
+
+
+def _bar_window_up() -> bool:
+    from . import bar
+    from . import winplatform as wp
+
+    return bar.TITLE in wp.window_titles(200)
+
+
 class bar_on_screen:
     """The real bar on screen for the runs, where the user keeps it and hidden from screenshots, as
-    users have it: every published number is measured with it. Off (no-op) when `on` is False."""
+    users have it: every published number is measured with it. Off (no-op) when `on` is False.
+    When the user's own bar already runs it is used as it is (one copy only); when no bar comes up,
+    BarMissing is raised: a run never quietly goes ahead without the bar."""
 
-    def __init__(self, on: bool, seconds: float, start=None):
+    def __init__(self, on: bool, seconds: float, start=None, up=None, wait_s: float = 10.0, sleep=time.sleep):
         self.on, self.seconds, self.proc = on and sys.platform == "win32", seconds, None
         self.start = start or (lambda secs: subprocess.Popen([_python(True), "-m", "freefall", "showbar",
                                                               "--seconds", str(secs)]))
+        self.up, self.wait_s, self.sleep = up or _bar_window_up, wait_s, sleep
+        self.reused = False
 
     def __enter__(self):
-        if self.on:
-            self.proc = self.start(self.seconds)
-            time.sleep(3)                               # it is drawn and its pointer service is up
+        if not self.on:
+            return self
+        if self.up():
+            self.reused = True                          # the user's own bar: used as it is, left running
+            return self
+        self.proc = self.start(self.seconds)
+        waited = 0.0
+        while not self.up():
+            if waited >= self.wait_s:
+                self.__exit__(None, None, None)
+                raise BarMissing("the bar did not come up, so nothing was run (users always have it); "
+                                 "use --no-bar only to debug without it")
+            self.sleep(0.25)
+            waited += 0.25
+        self.sleep(0.5)                                 # its pointer service is listening
         return self
 
     def __exit__(self, *exc):
         if self.proc is not None:
             self.proc.terminate()
+            self.proc = None
         return False
 
 

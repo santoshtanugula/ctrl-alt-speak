@@ -32,6 +32,7 @@ HIT_TITLE = "Ctrl+Alt+Speak bar pill"   # the invisible window over the pill tha
 DUCK_S = 0.6             # after the agent points under the pill: let its click through for this long
 DUCK_MAX_S = 3.0
 DUCK_OPACITY = 0.3
+ACTED_GRACE_S = 0.05     # after the agent's action went out, the OS still delivers it: a short margin
 FPS = 20                 # how often the window checks for a new picture
 PHASES = 16              # an animation loop is this many pictures, drawn once and then reused
 LEVELS = 4               # mic loudness steps for the listening wave
@@ -199,6 +200,11 @@ class GlassBar:
     def _deliver(self, msg: dict) -> None:
         """A message from the task (any thread). When the agent is about to act under the pill,
         the pill lets that action through at once, from this thread, before the click is sent."""
+        if msg.get("acted"):
+            if self._duck_until:                      # the action is out: end the duck almost at once
+                self._duck_until = min(self._duck_until, time.monotonic() + ACTED_GRACE_S)
+                threading.Timer(ACTED_GRACE_S, self._end_duck_now).start()
+            return
         if self.overlay is not None:
             self.overlay.deliver(msg)
         if "point" in msg:
@@ -210,6 +216,11 @@ class GlassBar:
         """Let input through the pill for `seconds` (thread-safe: a window style, set directly)."""
         self._duck_until = max(self._duck_until, time.monotonic() + seconds)
         self.hit.set_through(True)
+
+    def _end_duck_now(self) -> None:
+        """From a timer thread: give the pill its taps back without waiting for the UI tick."""
+        if time.monotonic() >= self._duck_until and self.hit.through:
+            self.hit.set_through(False)
 
     def _unduck_if_due(self) -> None:
         ducking = time.monotonic() < self._duck_until
