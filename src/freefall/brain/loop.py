@@ -218,6 +218,18 @@ class Brain:
         self._enter_front: str | None = None  # window in front when a plain Enter went out
         self._enter_front_id: int | None = None  # ... and its handle
         self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
+        # Handles of the front program's open pop-up lists (Windows); None elsewhere.
+        self.popups: Callable[[], frozenset[int]] | None = None
+        self._popups_before: frozenset[int] | None = None
+        self._popup_click_t = 0.0
+        self.popup_rect: Callable[[int], tuple[float, float, float, float] | None] | None = None
+        self._open_list: tuple[float, float, float, float] | None = None
+        self._zoom_at: tuple[float, float] | None = None
+        self._dead_spots: list[list[float]] = []
+        # (kind, name, chosen) of a radio button or check box at a global point (Windows UIA).
+        self.choice_at: Callable[[float, float], tuple[str, str, bool] | None] | None = None
+        self._choice_clicks: list[tuple[float, float]] = []
+        self._commit_waiting: str | None = None
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
@@ -485,6 +497,18 @@ class Brain:
             self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}. The window you asked "
                                  "for is in front now: read positions off the new screenshot and continue "
                                  "from there. Do not repeat the focus or waitfor line.")
+        if not self.cfg.dry_run and self._skip_rest is None and cmd.verb in MUTATING:
+            await self._list_opened(cmd)
+        if not self.cfg.dry_run and self._skip_rest is None and cmd.verb in ("click", "double"):
+            x, y = cmd.args.get("x"), cmd.args.get("y")
+            if any(s[2] >= 2 and abs(s[0] - x) <= DEAD_NEAR and abs(s[1] - y) <= DEAD_NEAR
+                   for s in self._dead_spots if isinstance(x, (int, float)) and isinstance(y, (int, float))):
+                # Live: one dead spot was clicked 9 to 13 times in a row (a radio button one off).
+                self._skip_rest = "that spot was clicked twice already and changed nothing either time"
+                self._zoom_at = (x, y)
+                self.feedback.append(
+                    f"Stopped before {cmd.as_written}: {self._skip_rest}. If what you wanted there is already "
+                    "set, move on to the next step. Otherwise it is somewhere else: read its position again.")
         if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "focus", "done", "point"}:
             self.confirmed.append(f"{cmd.as_written} (skipped: not run)")
             self.print(f"  skipped {cmd.raw}")
@@ -576,6 +600,8 @@ class Brain:
             timing.extra["first"] = _reading_log(first)
             if first.action == "allow":
                 first = await self._recheck_stale(cmd, frame, first, timing)
+        if first.action == "confirm" and getattr(first, "label", "") and getattr(self.gate, "live", False):
+            first = await self._fields_before_commit(cmd, first)
         verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
@@ -596,6 +622,7 @@ class Brain:
             # The planner and the done check must know this happened: after a real Send the
             # form cleared, the check said "not done", and the mail was written and sent again.
             self._committed.append(verdict.label)
+            self._commit_waiting = None
             self.feedback.append(
                 f'The user approved it and "{verdict.label}" has now been pressed ({len(self._committed)} approved '
                 "step(s) so far). The app may clear or change after it: that is the result, not a failure. "
@@ -614,7 +641,19 @@ class Brain:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
         before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
+        if before is not None and self.popups is not None:
+            try:
+                self._popups_before = self.popups()
+            except Exception:
+                self._popups_before = None
         res = await self.executor.execute(cmd, frame)
+        if before is not None and self.choice_at is not None and frame is not None and "x" in cmd.args:
+            try:
+                self._choice_clicks.append(Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"]))
+            except Exception:
+                pass
+        if self._popups_before is not None:
+            self._popup_click_t = self.clock.now()
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._acted = True
@@ -868,6 +907,7 @@ class Brain:
                          "see and clear them in Settings; follow them in every task unless the task itself "
                          f"says otherwise): {self.standing}")
         self._skip_rest = None
+        self._popups_before = None
         self._front_is_new = False
         self._look_first = False
         self._rotate_clicks(hints_out=hints)
@@ -891,6 +931,38 @@ class Brain:
             focused=self._focused(),
             windows=None if self.cfg.dry_run else self._windows(),
         )
+        # Lines left out of a stopped turn are shown once. Live, after a drop-down stop the
+        # model saw "... (skipped: not run)" for 5+ turns and kept re-sending those lines.
+        self.confirmed = [c for c in self.confirmed if not c.endswith("(skipped: not run)")]
+        if self._open_list is not None and frames:
+            from .listruler import list_closeup
+
+            try:
+                got = list_closeup(frames[-1], self._open_list, self.space)
+            except Exception:
+                got = None
+            if got:
+                self.extra_images.append(got[0])
+                context += "\n" + got[1]
+        self._open_list = None
+        if self._zoom_at is not None and frames:
+            from .listruler import spot_closeup
+
+            try:
+                got = spot_closeup(frames[-1], *self._zoom_at, self.space)
+            except Exception:
+                got = None
+            if got:
+                self.extra_images.append(got[0])
+                context += "\n" + got[1]
+        self._zoom_at = None
+        context += self._choices_now()
+        if self._commit_waiting:
+            # Live: after a held Submit the model fixed the field, then never pressed Submit again
+            # (10 turns of other clicks). The hold note was shown once only.
+            context += (f'\n"{self._commit_waiting}" is still to be pressed: it was held back because the form did not '
+                        f"match the task yet. Fix what does not match; as soon as every field matches the task, press "
+                        f'"{self._commit_waiting}".')
         self.feedback = []
         if self.keep_frame is not None and frames:
             self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
@@ -1305,6 +1377,14 @@ class Brain:
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+            x, y = cmd.args.get("x"), cmd.args.get("y")
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                spot = next((s for s in self._dead_spots if abs(s[0] - x) <= DEAD_NEAR and abs(s[1] - y) <= DEAD_NEAR), None)
+                if spot is None:
+                    self._dead_spots.append([x, y, 1])
+                else:
+                    spot[2] += 1
+                self._zoom_at = (x, y)
             if self._turn_clicks and self._turn_clicks[-1][2]:
                 self._turn_clicks[-1][3] = False
 
@@ -1334,6 +1414,54 @@ class Brain:
         if right - left > 6 or bottom - top > 48:
             return False                       # more than a text cursor changed
         return not (isinstance(y, (int, float)) and top - 4 <= y <= bottom + 4)
+
+    def _choices_now(self) -> str:
+        """What the radio buttons and check boxes clicked last turn show now, read from the app."""
+        clicks, self._choice_clicks = self._choice_clicks, []
+        if self.choice_at is None or not clicks:
+            return ""
+        seen: dict[str, str] = {}
+        for gx, gy in clicks:
+            try:
+                got = self.choice_at(gx, gy)
+            except Exception:
+                got = None
+            if got:
+                kind, name, on = got
+                state = ("chosen" if on else "not chosen") if kind == "radio" else ("ticked" if on else "not ticked")
+                seen[name or kind] = f'"{name}" {kind == "radio" and "option" or "check box"} is {state}'
+        if not seen:
+            return ""
+        self._log("choices", seen=list(seen.values()))
+        return ("\nRead from the app after your clicks: " + "; ".join(seen.values()) +
+                ". Clicking a check box again flips it back.")
+
+    async def _list_opened(self, cmd: Command) -> None:
+        """After a click opened a drop-down list, the rest of the turn waits for the next picture.
+
+        Live, in 19 of 44 turns the model clicked the form's City drop-down and then, in the same
+        reply, typed the city into it (nothing lands: it is read-only) or clicked elsewhere, which
+        only closed the list. A prompt rule saying so was not followed."""
+        before, self._popups_before = self._popups_before, None
+        if before is None or self.popups is None:
+            return
+        wait = self._popup_click_t + 0.15 - self.clock.now()
+        if wait > 0:
+            await asyncio.sleep(wait)                       # the list posts within ~0.1 s of the click
+        try:
+            new = self.popups() - before
+        except Exception:
+            return
+        if new and self.popup_rect is not None:
+            try:
+                self._open_list = self.popup_rect(max(new))
+            except Exception:
+                self._open_list = None
+        if new:
+            self._skip_rest = "that click opened a drop-down list"
+            self.feedback.append(
+                f"Stopped before {cmd.as_written}: {self._skip_rest}. Nothing can be typed into it. Find the option "
+                "you want in the list in this screenshot and click it.")
 
     def _front_id(self) -> int | None:
         """Which window is in front, exactly. Title and program are not enough: on a real PC a
@@ -1443,6 +1571,58 @@ class Brain:
                                 "in front (it shows what was there to read). The last is the screen now: "
                                 "judge whether the task is complete by the screen now.")
 
+    async def _fields_before_commit(self, cmd: Command, v: Verdict) -> Verdict:
+        """Before Send/Submit/Save is put to the user: is what the task asked to fill in there?
+
+        Live, 3 of 4 form runs pressed Submit with a field still empty (a drop-down never picked,
+        a name typed into the wrong box). The user was asked "Press Submit?" and said yes; only
+        the done check afterwards saw the empty field, when the form had already gone.
+        Asked at most twice per button, so a wrong "not yet" cannot hold the task forever:
+        after that the user decides, as before."""
+        if not self._wrote and not FILLS.search(self.task or ""):
+            return v                                    # nothing was filled in: nothing to check
+        # A button with no name is labelled by where it was clicked, which moves a few pixels
+        # each time: live, its hold count never passed 0. Count those together.
+        key = "unnamed" if v.at is not None else v.label.casefold()
+        held = self._fields_held.get(key, 0)
+        if held >= 2:
+            return v
+        await self._settle()
+        frame = self.ring.newest()
+        if frame is None:
+            return v
+        # One close-up, not the steady wait of the done checks: live, that wait made each Send
+        # 3.5 s slower, and the settle above already waited for the typing to land.
+        close = self._closeup_pictures()
+        note = ("\nAfter it, full-resolution close-ups of the windows the agent worked in, for reading exact values."
+                if close else "")
+        answers = await self._decide(
+            [dq.step_done()],
+            text=(f"Task: {self.task}\nThe agent is about to press \"{v.label}\". It has NOT been pressed yet: do "
+                  f"not judge whether it was pressed.\nExpected effect: every field or value the task gives that "
+                  f"must be filled in before pressing \"{v.label}\" is filled in, in the right box, exactly as "
+                  f"asked (names, amounts and choices letter for letter; a drop-down shows the asked option; a radio "
+                  f"button or check box counts only if it visibly shows the asked state: a row of options with "
+                  f"none marked means nothing was chosen)."
+                  f"{note}"),
+            images=[frame] + close,
+        )
+        p = answers[0].probability if answers else None
+        self._log("fields_check", label=v.label, p=p, closeups=len(close), held=held)
+        if p is None or p > 0.5:
+            return v                                    # live, both p = 0.5 answers were wrong forms
+        self._fields_held[key] = held + 1
+        self._commit_waiting = v.label
+        # The check saw the values are not there, so typing them again is the fix, not a repeat:
+        # live, the repeat hold then refused the retyped address, subject and body 6 times.
+        self._typed = {}
+        self._nudged = set()
+        self.print(f"fields check p={p:.2f}: \"{v.label}\" held back")
+        return Verdict("deny", (f'"{v.label}" was not pressed: the form does not show everything the task asks for '
+                                f"yet. Compare each field with the task, fill the empty or wrong one (a drop-down: "
+                                f"click it, then click the option), then press \"{v.label}\" again"),
+                       v.risk, v.decision_ms, "fields")
+
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""
         if not self._committed and NEEDS_COMMIT.search(self.task):
@@ -1513,6 +1693,11 @@ class Brain:
         self._committed = []
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
         self._showed, self._acted = False, False
+        self._fields_held = {}
+        self._dead_spots: list[list[float]] = []
+        self._zoom_at: tuple[float, float] | None = None
+        self._choice_clicks = []
+        self._commit_waiting: str | None = None
         self._repeat_held = set()
         self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):
@@ -1750,6 +1935,8 @@ SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go 
 ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|send|post|confirm|done|"
                   r"reply|forward|pay|buy|order|publish|share|invite|upload|import|delete|remove)\b", re.I)
 # Words in the user's own request that mean a button has to be pressed for the task to count.
+DEAD_NEAR = 8   # screenshot pixels: clicks this close count as the same spot
+FILLS = re.compile(r"\b(fill|form|field|enter|choose|select|pick)\b", re.I)
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 
 def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,

@@ -189,6 +189,55 @@ def foreground_hwnd() -> int | None:
     return int(_win().GetForegroundWindow() or 0) or None
 
 
+def front_popups() -> frozenset[int]:
+    """Visible pop-up windows (no title bar) of the program in front, other than the front
+    window itself: an open drop-down list. Tk and browsers draw these as their own top-level
+    windows of the same process, often unowned."""
+    if not is_windows():
+        return frozenset()
+    import ctypes
+    from ctypes import wintypes
+
+    u = _win()
+    front = u.GetForegroundWindow()
+    if not front:
+        return frozenset()
+    pid = wintypes.DWORD(0)
+    u.GetWindowThreadProcessId(front, ctypes.byref(pid))
+    found: set[int] = set()
+    get_style = getattr(u, "GetWindowLongPtrW", None) or u.GetWindowLongW
+    get_style.restype = ctypes.c_ssize_t
+
+    def each(h, _):
+        if h and h != front and u.IsWindowVisible(h):
+            other = wintypes.DWORD(0)
+            u.GetWindowThreadProcessId(h, ctypes.byref(other))
+            if other.value == pid.value:
+                style = get_style(h, -16) & 0xFFFFFFFF                  # GWL_STYLE
+                ex = get_style(h, -20) & 0xFFFFFFFF                     # GWL_EXSTYLE
+                # No title bar, and a pop-up, a tool window or (Tk's top-level list, probed on the
+                # PC: style 0x56000008, ex 0x88) a top-level window marked WS_CHILD.
+                if (style & 0x00C00000) != 0x00C00000 and (style & 0xC0000000 or ex & 0x80):
+                    found.add(int(h))
+        return True
+
+    u.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(each), 0)
+    return frozenset(found)
+
+
+def window_rect(h: int) -> tuple[float, float, float, float] | None:
+    """A window's screen rectangle in physical pixels (the process is DPI aware)."""
+    if not is_windows():
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    r = wintypes.RECT()
+    if not ctypes.windll.user32.GetWindowRect(wintypes.HWND(h), ctypes.byref(r)):
+        return None
+    return float(r.left), float(r.top), float(r.right), float(r.bottom)
+
+
 def window_matches(want: str, window: tuple[str, str] | None) -> bool:
     """True when `want` names the window in front: part of its title or its program name."""
     if not window or not want.strip():

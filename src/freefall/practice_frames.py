@@ -92,7 +92,14 @@ def visible_windows(own_titles: set[str]) -> list[tuple[Rect, bool]]:
             return True
         pid = wintypes.DWORD()
         u.GetWindowThreadProcessId(h, ctypes.byref(pid))
-        found.append(((r.left, r.top, r.right, r.bottom), buf.value in own_titles, pid.value, bool(buf.value.strip())))
+        style = u.GetWindowLongW(h, -16) & 0xFFFFFFFF                          # GWL_STYLE
+        ex = u.GetWindowLongW(h, -20) & 0xFFFFFFFF                             # GWL_EXSTYLE
+        # A pop-up with no title bar (Tk names its drop-down list "popdown", style WS_CHILD, ex
+        # WS_EX_TOOLWINDOW) is a helper of its program, like an untitled one: counted as a
+        # title, it made our own form's list black.
+        popup = bool(style & 0xC0000000 or ex & 0x80) and (style & 0x00C00000) != 0x00C00000
+        titled = bool(buf.value.strip()) and not popup
+        found.append(((r.left, r.top, r.right, r.bottom), buf.value in own_titles, pid.value, titled))
         return True
 
     u.EnumWindows(EnumProc(keep), 0)          # top to bottom

@@ -298,14 +298,30 @@ class Themed:
         return self._tk.Checkbutton(master, **kw)
 
     def Radiobutton(self, master=None, **kw):
-        """A pill you pick: same variable and value as a radio button, no tiny dot."""
+        """A radio button as on a real form: a dot to the left, and the chosen one in violet and bold.
+        It was a flat pill with no dot, and "not chosen" looked like "chosen" except for a faint tint:
+        live, the fields check passed a form whose plan was never picked (2 of 6 runs)."""
         kw = self._common(master, kw)
-        for k, v in (("indicatoron", 0), ("selectcolor", VIOLET_SOFT), ("activebackground", VIOLET_SOFT),
-                     ("relief", "flat"), ("offrelief", "flat"), ("overrelief", "flat"), ("bd", 0),
-                     ("padx", 10), ("pady", 2), ("highlightthickness", 1), ("highlightbackground", LINE),
+        for k, v in (("indicatoron", 1), ("selectcolor", CARD), ("activebackground", kw["bg"]),
+                     ("relief", "flat"), ("bd", 0), ("padx", 6), ("pady", 2), ("highlightthickness", 0),
                      ("cursor", "hand2")):
             kw.setdefault(k, v)
-        return self._tk.Radiobutton(master, **kw)
+        rb = self._tk.Radiobutton(master, **kw)
+        var, value, font = kw.get("variable"), kw.get("value"), kw["font"]
+        if var is not None and isinstance(font, tuple):
+            plain, bold = font[:2], font[:2] + ("bold",)
+
+            def show(*_):
+                try:
+                    chosen = var.get() == value
+                    rb.configure(fg=VIOLET if chosen else INK, activeforeground=VIOLET if chosen else INK,
+                                 font=bold if chosen else plain)
+                except Exception:
+                    pass                                # the window is closing
+
+            var.trace_add("write", show)
+            show()
+        return rb
 
     def MailList(self, master=None, **kw):
         return MailList(self._tk, master, self.body, **kw)

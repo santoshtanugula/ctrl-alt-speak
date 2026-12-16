@@ -151,3 +151,38 @@ def test_a_blinking_text_cursor_is_not_a_change_but_a_click_into_a_field_is():
     assert same(plain, caret, 250, 220)          # cursor blinked far from the click: nothing happened
     assert not same(plain, caret, 100, 40)       # the click put the cursor there: it worked
     assert not same(plain, button, 250, 220)     # something real changed
+
+
+def test_a_spot_dead_twice_is_not_clicked_a_third_time_and_is_shown_up_close():
+    # Live: one dead spot on a row of radio buttons was clicked 9 to 13 times in a row.
+    from types import SimpleNamespace
+
+    from freefall.commands import parse_line
+
+    brain, backend = live(['done "ok"\n'])
+    brain.run_reset = None
+    before = SimpleNamespace(jpeg=b"same", t=1.0)
+    for x in (100, 104):
+        cmd = parse_line(f"click {x} 200")
+        brain._click_probe, brain._last_dispatch_t = (cmd, before), 1.5
+        brain.ring = SimpleNamespace(newest=lambda: SimpleNamespace(jpeg=b"same", t=2.0))
+        brain._note_dead_click()
+    assert brain._dead_spots == [[100, 200, 2]] and brain._zoom_at == (104, 200)
+
+
+def test_spot_closeup_marks_the_click_in_model_numbers():
+    import io
+
+    from PIL import Image
+
+    from freefall.brain.listruler import spot_closeup
+    from freefall.commands import NORM1000, PIXELS
+    from freefall.types import Frame
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1280, 832), (240, 240, 240)).save(buf, "JPEG")
+    f = Frame(buf.getvalue(), 1280, 832, 0.0)
+    pic, note = spot_closeup(f, 735, 481, PIXELS)
+    assert "735 481" in note and pic.width > 700
+    pic, note = spot_closeup(f, 1279, 831, NORM1000)        # at the corner: still a full close-up
+    assert "999 999" in note and pic.width > 700

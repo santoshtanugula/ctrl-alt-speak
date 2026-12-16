@@ -521,3 +521,157 @@ def test_no_window_handle_is_read_again():
 def test_a_failed_name_lookup_is_read_again():
     got, asked, timing = _skip_case(label="ERROR")
     assert got.action == "confirm" and len(asked) == 1
+
+
+def _form_brain(step_done, script, **cfg):
+    from freefall.act.quartz import DryRunBackend
+    from freefall.act.executor import Executor
+    from freefall.brain.loop import Brain, BrainConfig
+    from freefall.capture.ring import FrameRing
+    from freefall.clock import SessionClock
+    from freefall.providers.fake import FakeProvider
+    from freefall.safety.killswitch import KillSwitch
+
+    clock, ring, ks = SessionClock(), FrameRing(), KillSwitch()
+    fr = frame()
+    ring.push(Frame(fr.jpeg, fr.width, fr.height, clock.now()))
+    decider = FakeDecider({"label": "other button", "risk": 0, "commits": 0, "step_done": step_done})
+    gate = SafetyGate(decider, live=True, confirm=yes)
+    gate.label_at = lambda cmd, f: "Submit" if cmd.args.get("x") == 300 else ""
+    brain = Brain(
+        provider=FakeProvider(script=script, chunk=5), decider=decider, ring=ring,
+        executor=Executor(DryRunBackend(), clock, ks), gate=gate, clock=clock, killswitch=ks,
+        config=BrainConfig(**{"max_turns": len(script), "verify_done": False, **cfg}), printer=lambda m: None,
+    )
+    return brain, gate, decider
+
+
+def test_submit_waits_while_the_form_misses_a_field():
+    # Live: 3 of 4 form runs pressed Submit with City empty; only the check after it saw that.
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', "click 300 200\n", "click 300 200\n", 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.1, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao, city Pune. Then submit it."))
+    asked = [c for c in decider.calls if "has NOT been pressed" in c["text"]]
+    assert len(asked) == 2                         # held back twice, then the user decides
+    assert gate.pressed == {"submit": 1} and brain._fields_held == {"submit": 2}
+
+
+def test_a_complete_form_is_put_to_the_user_at_once():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.9, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    assert gate.pressed == {"submit": 1} and brain._fields_held == {}
+
+
+def test_a_plain_send_with_nothing_filled_is_not_checked():
+    brain, gate, decider = _form_brain(0.1, ["click 300 200\n", 'done "ok"\n'])
+    asyncio.run(brain.run("press submit"))
+    assert gate.pressed == {"submit": 1}
+    assert not [c for c in decider.calls if "has NOT been pressed" in c["text"]]
+
+
+def test_after_a_held_submit_the_same_text_may_be_typed_again():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'click 100 100\ntype "Asha Rao"\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.1, script, dry_run=False, early_done_threshold=None,
+                                       replan_check=False, app_response_timeout_s=0.01)
+    backend = brain.executor.backend
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    assert [e.text for e in backend.posted if e.kind == "unicode"].count("Asha Rao") == 2
+
+
+def _live_form(step_done, script):
+    return _form_brain(step_done, script, dry_run=False, early_done_threshold=None,
+                       replan_check=False, app_response_timeout_s=0.01)
+
+
+def test_typing_after_a_click_that_opened_a_list_waits_for_the_next_picture():
+    # Live: 19 of 44 turns clicked the City drop-down, then typed the city into it in the same reply.
+    brain, gate, decider = _live_form(0.9, ['click 200 150\ntype "Pune"\n', 'done "ok"\n'])
+    backend = brain.executor.backend
+    opened = []
+    brain.popups = lambda: frozenset(opened)
+    real = brain.executor.execute
+
+    async def execute(cmd, frame):
+        r = await real(cmd, frame)
+        if cmd.verb == "click":
+            opened.append(7)                       # the list window appears after the click
+        return r
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    assert [e.text for e in backend.posted if e.kind == "unicode"] == []
+    ctx2 = brain.provider.calls[1]["messages"][1].content
+    assert "opened a drop-down list" in ctx2
+
+
+def test_no_list_no_hold():
+    brain, gate, decider = _live_form(0.9, ['click 200 150\ntype "Pune"\n', 'done "ok"\n'])
+    backend = brain.executor.backend
+    brain.popups = lambda: frozenset({3})          # a pop-up that was already open stays out of it
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    assert [e.text for e in backend.posted if e.kind == "unicode"] == ["Pune"]
+
+
+def test_an_even_answer_holds_the_submit():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.5, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    assert gate.pressed == {} and brain._fields_held == {"submit": 1}
+
+
+def test_the_turn_after_a_list_opened_gets_its_close_up():
+    brain, gate, decider = _live_form(0.9, ['click 200 150\ntype "Pune"\n', 'done "ok"\n'])
+    opened = []
+    brain.popups = lambda: frozenset(opened)
+    brain.popup_rect = lambda h: (0.0, 0.0, 400.0, 300.0)
+    real = brain.executor.execute
+
+    async def execute(cmd, frame):
+        r = await real(cmd, frame)
+        if cmd.verb == "click":
+            opened.append(7)
+        return r
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    call = brain.provider.calls[1]
+    assert "drop-down list is open" in call["messages"][1].content
+
+
+def test_lines_left_out_of_a_stopped_turn_are_shown_once():
+    script = ['click 200 150\ntype "Pune"\nclick 400 400\n', 'click 210 180\n', 'done "ok"\n']
+    brain, gate, decider = _live_form(0.9, script)
+    opened = []
+    brain.popups = lambda: frozenset(opened)
+    real = brain.executor.execute
+
+    async def execute(cmd, frame):
+        r = await real(cmd, frame)
+        if cmd.verb == "click" and not opened:
+            opened.append(7)
+        return r
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    ctx2 = brain.provider.calls[1]["messages"][1].content
+    ctx3 = brain.provider.calls[2]["messages"][1].content
+    assert "skipped: not run" in ctx2 and "skipped: not run" not in ctx3
+
+
+def test_the_next_turn_is_told_what_a_clicked_choice_now_shows():
+    # Live: a radio button one option off in 4 of 6 forms; a check box flipped back on every re-sent plan.
+    brain, gate, decider = _live_form(0.9, ['click 200 150\nclick 250 150\n', 'done "ok"\n'])
+    states = {True: ("radio", "Team", True), False: ("check", "Send me the newsletter", False)}
+    brain.choice_at = lambda gx, gy: states[gx < 225]
+    asyncio.run(brain.run("Fill in the form: plan Team, no newsletter."))
+    ctx2 = brain.provider.calls[1]["messages"][1].content
+    assert '"Team" option is chosen' in ctx2 and '"Send me the newsletter" check box is not ticked' in ctx2
+
+
+def test_a_held_submit_is_remembered_every_turn_until_pressed():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'click 120 120\n', 'click 130 130\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.1, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    for call in brain.provider.calls[1:3]:
+        assert '"Submit" is still to be pressed' in call["messages"][1].content
