@@ -45,3 +45,21 @@ def test_wait_for_network_backs_off_then_gives_up():
                                    say=lambda *a: None)
     assert not ok and slept == [5.0, 10.0, 20.0]
     assert showcase.wait_for_network("fake:demo", probe=lambda u: False) is True     # no internet model
+
+
+def test_reading_app_state_tries_again_when_the_file_is_busy(tmp_path, monkeypatch):
+    from freefall import demodesk
+
+    f = tmp_path / "s.json"
+    f.write_text('{"boxes": {"send": [1, 2, 3, 4]}}', encoding="utf-8")
+    real, calls = Path.read_text, []
+
+    def flaky(self, *a, **k):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError("in use")                       # the app is replacing it
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", flaky)
+    assert demodesk.read_state(f, wait=0) == {"boxes": {"send": [1, 2, 3, 4]}}
+    assert demodesk.read_state(tmp_path / "missing.json") == {}
