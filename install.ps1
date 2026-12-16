@@ -47,7 +47,7 @@ if (Test-Path -LiteralPath $venvPy) {
 }
 
 Say "2 of 5  Installing (a few minutes the first time)"
-& $venvPy -m pip install --quiet --disable-pip-version-check -e ".[wake,natural]"
+& $venvPy -m pip install --quiet --disable-pip-version-check -e ".[wake,natural,bar]"
 if ($LASTEXITCODE -ne 0) { Fail "the install step failed; the lines above say why" }
 
 Say "3 of 5  Checking this PC"
