@@ -476,7 +476,9 @@ def _skip_case(label="", front_now=5, planned=5):
     asked = []
 
     class Gate:
-        def commit_label(self, cmd, frame):
+        def label_at(self, cmd, frame):
+            if label == "ERROR":
+                raise TimeoutError("UIA too slow")
             return label
 
         async def assess(self, cmd, frame, context):
@@ -513,4 +515,9 @@ def test_another_window_in_front_is_read_again():
 
 def test_no_window_handle_is_read_again():
     got, asked, timing = _skip_case(front_now=None, planned=None)
+    assert got.action == "confirm" and len(asked) == 1
+
+
+def test_a_failed_name_lookup_is_read_again():
+    got, asked, timing = _skip_case(label="ERROR")
     assert got.action == "confirm" and len(asked) == 1

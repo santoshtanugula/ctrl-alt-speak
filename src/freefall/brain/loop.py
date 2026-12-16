@@ -1215,13 +1215,17 @@ class Brain:
     def _commit_label_now(self, cmd: Command, frame: Frame) -> bool:
         """The control under the click is named like a committing button, looked up now (the
         lookup made when the line was read ran before the turn's earlier commands). Unsure: True."""
-        look = getattr(self.gate, "commit_label", None)
-        if look is None:
-            return False
+        label_at = getattr(self.gate, "label_at", None)
+        if label_at is None:                      # no name lookup here (not Windows, or a dry run)
+            look = getattr(self.gate, "commit_label", None)
+            return bool(look(cmd, frame)) if look is not None else False
         try:
-            return bool(look(cmd, frame))
+            label = label_at(cmd, frame) or ""
         except Exception:
-            return True
+            return True                           # a failed or slow lookup is not "no Send here"
+        from ..safety.gate import COMMIT
+
+        return len(label) <= 40 and bool(COMMIT.search(label))   # as SafetyGate.commit_label reads it
 
     def _committed_note(self) -> str:
         if not self._committed:
