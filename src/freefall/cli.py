@@ -850,6 +850,61 @@ def cmd_scorecard(args) -> int:
     return 0 if all(s.passed for s in scores) else 1
 
 
+def cmd_demoapp(args) -> int:
+    import json as _json
+
+    from . import demodesk
+
+    data = {}
+    if args.data:
+        try:
+            data = _json.loads(Path(args.data).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"could not read {args.data}: {exc}")
+            return 2
+    state = Path(args.state) if args.state else Path.home() / ".freefall" / "demo" / f"{args.kind}.json"
+    return demodesk.run(args.kind, data, state, args.seconds, args.focus)
+
+
+def cmd_showcase(args) -> int:
+    from . import scorecard as sc
+    from . import showcase as sh
+
+    tasks = sh.build()
+    if args.tasks:
+        want = [t.strip() for t in args.tasks.split(",") if t.strip()]
+        unknown = [t for t in want if t not in {x.key for x in tasks}]
+        if unknown:
+            print(f"unknown task(s): {', '.join(unknown)}. Choose from: {', '.join(t.key for t in tasks)}")
+            return 2
+        tasks = [t for t in tasks if t.key in want]
+    models = args.model or [load_config(None, {}).provider]
+    if not args.live:
+        print("Showcase tasks (add --live to really run them; each opens its own practice apps):")
+        for t in tasks:
+            print(f"  {t.key:11} {t.group:10} {t.name}")
+        print(f"models: {', '.join(models)}")
+        return 0
+    if sys.platform != "win32":
+        print("The showcase runs on Windows only for now (it needs the practice apps and window focus).")
+        return 2
+    if any(split_spec(m)[0] == "fake" for m in models):
+        print("refusing: a scripted fake model does not look at the screen.")
+        return 2
+    if not args.yes_live:
+        print("LIVE: this moves your mouse and types, only into its own practice apps. Hands off until it ends. "
+              "Esc twice stops it.")
+        if input("Type 'live' to continue: ").strip() != "live":
+            print("aborted")
+            return 2
+    extra = ["--max-turns", str(args.max_turns or 20)] + (["--decider", args.decider] if args.decider else [])
+    folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "showcase"
+    scores = sh.run_showcase(models, tasks, folder, timeout=args.timeout, extra=extra)
+    print("\n" + sc.table(scores))
+    print(f"\nresults: {sc.save(scores, folder)}")
+    return 0 if all(s.passed for s in scores) else 1
+
+
 def cmd_key(args, prompt=None) -> int:
     """Keys go in by hidden typing on this PC only: never as an argument (shell history) or a file."""
     from . import keystore
@@ -968,6 +1023,23 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--title", help="window title (a second pad with another title makes a decoy)")
     tp.add_argument("--text", help="text the pad holds when it opens")
     tp.set_defaults(func=cmd_testpad)
+    da = sub.add_parser("demoapp", help="open one practice app (mail, sheet, form, invoice, files) with made-up content")
+    da.add_argument("--kind", required=True, choices=["mail", "sheet", "form", "invoice", "files"])
+    da.add_argument("--data", help="JSON file with what the app shows")
+    da.add_argument("--state", help="JSON file the app mirrors its state to")
+    da.add_argument("--seconds", type=float, default=180.0, help="close by itself after this long")
+    da.add_argument("--focus", action="store_true")
+    da.set_defaults(func=cmd_demoapp)
+    sw = sub.add_parser("showcase", help="hard many-step tasks across practice apps (exact checks)")
+    sw.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
+    sw.add_argument("--tasks", help="comma-separated task keys (default: all)")
+    sw.add_argument("--live", action="store_true")
+    sw.add_argument("--yes-live", action="store_true", help="skip the live-mode confirmation")
+    sw.add_argument("--timeout", type=float, default=240.0, help="seconds allowed per task")
+    sw.add_argument("--max-turns", type=int)
+    sw.add_argument("--decider")
+    sw.add_argument("--out-dir")
+    sw.set_defaults(func=cmd_showcase)
     sc = sub.add_parser("scorecard", help="score a model on five fixed tasks in our own test windows (exact checks)")
     sc.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
     sc.add_argument("--tasks", help="comma list of: type, switch, replace, append, read (default all)")
