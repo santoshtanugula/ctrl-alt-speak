@@ -71,3 +71,17 @@ def test_count_is_in_the_reply():
 def test_press_now_dry_run():
     assert instant.press_now("next tab", live=False) == "Next tab."
     assert instant.press_now("send the mail", live=False) is None
+
+
+def test_never_look_app_in_front_is_left_alone(monkeypatch):
+    import freefall.winplatform as wp
+
+    monkeypatch.setattr(wp, "is_windows", lambda: True)
+    monkeypatch.setattr(wp, "foreground_window", lambda: ("Chat", "whatsapp"))
+    pressed = []
+    monkeypatch.setattr(wp, "make_live_backend", lambda: pressed.append(1))
+    assert instant.blocked_front(["whatsapp"])
+    assert instant.press_now("scroll down", live=True, never_look=["whatsapp"]) == instant.BLOCKED_REPLY
+    assert pressed == []
+    monkeypatch.setattr(wp, "foreground_window", lambda: ("Inbox", "chrome"))
+    assert not instant.blocked_front(["whatsapp"])

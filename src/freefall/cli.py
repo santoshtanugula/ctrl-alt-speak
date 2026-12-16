@@ -661,6 +661,11 @@ async def _run_instant(args, cfg: Config, quick, live: bool, clock, out) -> int:
     from .winplatform import make_live_backend
 
     lines, reply = quick
+    from . import instant
+
+    if live and instant.blocked_front(list(cfg.exclude_bundle_ids)):
+        out(f"result: not done: {instant.BLOCKED_REPLY}")
+        return 1
     t0 = time.perf_counter()
     tele = Telemetry(cfg.runs_dir, clock)
     tele.event("session", version=__version__, live=live, provider="instant", decider="none")
