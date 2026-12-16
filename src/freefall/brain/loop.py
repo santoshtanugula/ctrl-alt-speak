@@ -1629,10 +1629,53 @@ def spot_unchanged(before: Frame, after: Frame, x, y, radius: int = 48, share: f
         if a.size != b.size:
             return False
         moved = ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).histogram()[255]
-        return moved < share * a.size[0] * a.size[1]
+        if moved >= share * a.size[0] * a.size[1]:
+            return False
+        # A layout that slid (Enter in a note's title pushes the body down 72 px) can change few
+        # pixels when the area is mostly blank, yet the spot now holds another field.
+        return _vertical_shift(before.jpeg, after.jpeg, int(x), int(y), before.width, before.height) == 0
     except Exception:
         return False
 
+
+def _vertical_shift(before: bytes, after: bytes, x: int, y: int, w: int, h: int,
+                    half_w: int = 110, depth: int = 140, reach: int = 96, step: int = 2) -> int:
+    """How far the content at and below (x, y) slid up or down between two pictures (0: it did not,
+    or there is no content to tell by). Enter in a note's title pushes the body down; a moving
+    selection in a sheet's rows does not move the rows. Compared by where the edges are, row by row."""
+    import io
+
+    from PIL import Image, ImageFilter
+
+    def rows(data: bytes) -> list[float]:
+        img = Image.open(io.BytesIO(data)).convert("L").filter(ImageFilter.FIND_EDGES)
+        img = img.point(lambda v: 255 if v > 60 else 0)
+        left, right = max(0, x - half_w), min(w, x + half_w)
+        strip = img.crop((left, 0, right, h)).resize((1, h), Image.BOX)
+        return [v / 255 for v in strip.tobytes()]
+
+    a, b = rows(before), rows(after)
+    top, bottom = max(0, y - 40), min(h, y + depth)   # a field's own top edge is just above its inside
+    ref = a[top:bottom]
+    if sum(ref) < 0.05:
+        return 0                                    # nothing there to tell a slide by
+
+    def score(dy: int) -> float:
+        got = 0.0
+        for k, v in enumerate(ref):
+            yy = top + k + dy
+            if 0 <= yy < h:
+                got += min(v, b[yy])
+        return got / sum(ref)
+
+    still = score(0)
+    best_dy, best = 0, still
+    for dy in range(-reach, reach + 1, step):
+        if dy:
+            sc = score(dy)
+            if sc > best:
+                best_dy, best = dy, sc
+    return best_dy if best > max(0.6, still + 0.25) else 0
 
 SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go by
 # Buttons that make something happen once per press (a second press adds or sends again).

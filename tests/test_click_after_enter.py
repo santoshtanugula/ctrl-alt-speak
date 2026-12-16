@@ -34,6 +34,34 @@ def test_spot_unchanged_small_vs_big_change():
     assert not spot_unchanged(frame(a), frame(a), None, 130)
 
 
+def _note(dy):
+    """A note: title box, a label and a body box; Enter in the title pushes everything below down."""
+    def draw(d):
+        d.rectangle((60, 60, 700, 100), outline="black", width=2)               # title field
+        d.text((60, 120 + dy), "Body", fill="black")
+        d.rectangle((60, 140 + dy, 700, 600 + dy), outline="black", width=2)   # body field
+    return jpeg(draw)
+
+
+def _sheet(row):
+    def draw(d):
+        for r in range(8):
+            for c in range(4):
+                d.rectangle((60 + c * 120, 60 + r * 30, 180 + c * 120, 90 + r * 30), outline="gray")
+        d.text((70, 68), "4800", fill="black")
+        d.rectangle((180, 60 + row * 30, 300, 90 + row * 30), outline="green", width=3)   # selected cell
+    return jpeg(draw)
+
+
+def test_a_layout_that_slid_is_a_change():
+    # the click aimed at the body's top; after Enter the title row grew and the body moved 72 px
+    assert not spot_unchanged(frame(_note(0)), frame(_note(72)), 300, 160)
+
+
+def test_a_selection_moving_one_cell_is_not():
+    assert spot_unchanged(frame(_sheet(0)), frame(_sheet(1)), 240, 105)
+
+
 def _after_enter_pushes(brain, backend, data):
     """Once Enter has gone out, the screen shows a new picture."""
     real = brain.executor.execute
