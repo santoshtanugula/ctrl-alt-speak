@@ -159,18 +159,33 @@ def sounddevice_player(samples, rate) -> None:
 
 
 def write_wav(path: Path, chunks: list[tuple]) -> Path:
-    import numpy as np
+    """Write float samples (-1..1) to a 16-bit mono WAV. Uses numpy when it is there (Kokoro
+    brings it), plain Python otherwise, so the command and its tests need no extras."""
+    import array
 
     rate = chunks[0][1] if chunks else 24000
-    audio = np.concatenate([np.asarray(a, dtype="float32") for a, _ in chunks]) if chunks else np.zeros(1, "float32")
-    pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
+    try:
+        import numpy as np
+
+        audio = (np.concatenate([np.asarray(a, dtype="float32") for a, _ in chunks]) if chunks
+                 else np.zeros(1, "float32"))
+        data = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+    except ImportError:
+        pcm = array.array("h", (int(max(-1.0, min(1.0, float(v))) * 32767) for a, _ in chunks for v in a) or [0])
+        if pcm.itemsize != 2:
+            raise
+        import sys
+
+        if sys.byteorder == "big":
+            pcm.byteswap()
+        data = pcm.tobytes()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(rate)
-        w.writeframes(pcm.tobytes())
+        w.writeframes(data)
     return path
 
 
