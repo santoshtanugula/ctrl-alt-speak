@@ -107,7 +107,11 @@ def windows_top_down():
         buf = ctypes.create_unicode_buffer(256)
         u.GetWindowTextW(h, buf, 256)
         r = wintypes.RECT()
-        u.GetWindowRect(h, ctypes.byref(r))
+        # The visible frame, not GetWindowRect: a window maximised on the screen beside this one
+        # reaches about 11 px into it with its invisible resize border. That alone dropped 1138 of
+        # 1269 frames of a recording as "something not ours on the stage".
+        if dwm.DwmGetWindowAttribute(h, 9, ctypes.byref(r), ctypes.sizeof(r)) != 0:   # DWMWA_EXTENDED_FRAME_BOUNDS
+            u.GetWindowRect(h, ctypes.byref(r))
         cloaked = ctypes.c_int(0)
         dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4)               # DWMWA_CLOAKED
         shown = bool(u.IsWindowVisible(h)) and not cloaked.value and not u.IsIconic(h)
