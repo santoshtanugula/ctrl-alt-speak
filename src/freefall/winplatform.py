@@ -478,3 +478,29 @@ def foreground_center() -> tuple[float, float] | None:
     if not hwnd or not u.GetWindowRect(hwnd, byref(r)) or r.right <= r.left:
         return None
     return (r.left + r.right) / 2, (r.top + r.bottom) / 2
+
+
+def caret_pos() -> tuple[int, int] | None:
+    """Screen point (physical px) of the text cursor in the window in front, from the
+    Win32 caret; None when that app shows none (many draw their own)."""
+    if not is_windows():
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class GUITHREADINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hwndActive", wintypes.HWND),
+                    ("hwndFocus", wintypes.HWND), ("hwndCapture", wintypes.HWND),
+                    ("hwndMenuOwner", wintypes.HWND), ("hwndMoveSize", wintypes.HWND),
+                    ("hwndCaret", wintypes.HWND), ("rcCaret", wintypes.RECT)]
+
+    u = ctypes.windll.user32
+    info = GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(GUITHREADINFO)
+    if not u.GetGUIThreadInfo(0, ctypes.byref(info)) or not info.hwndCaret:
+        return None
+    pt = wintypes.POINT(info.rcCaret.left, (info.rcCaret.top + info.rcCaret.bottom) // 2)
+    if not u.ClientToScreen(info.hwndCaret, ctypes.byref(pt)):
+        return None
+    return pt.x, pt.y
+

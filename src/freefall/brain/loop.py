@@ -187,6 +187,10 @@ class Brain:
         self._enter_front: str | None = None  # window in front when a plain Enter went out
         self._enter_front_id: int | None = None  # ... and its handle
         self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
+        # Screen point of the text cursor (Win32 caret) in the window in front, or None when
+        # that app has none. Used to check a click meant for a text field took the keyboard.
+        self.caret_at: Callable[[], tuple[int, int] | None] | None = None
+        self._caret_probe: tuple[float, float, tuple[int, int] | None, float] | None = None
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._look_first = False  # an Enter went out: the screen may be changing a lot
@@ -537,8 +541,29 @@ class Brain:
         if enter and not self.cfg.dry_run:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
+        if cmd.verb == "type" and self._caret_probe is not None:
+            why = await self._caret_check(timing)
+            if why:
+                timing.dispatched_t = self.clock.now()
+                timing.extra["verdict"] = "skipped"
+                self._skip_rest = why
+                self.confirmed.append(f"{cmd.as_written} (skipped: {why})")
+                self.feedback.append(f"{cmd.as_written} was NOT typed: {why}. Click the middle of the field "
+                                     "you want (look at the screenshot for where it really is), then type.")
+                self.print(f"  skipped {cmd.raw}: {why}")
+                self._finish_timing(timing)
+                return
+        elif cmd.verb in MUTATING:
+            self._caret_probe = None
+        caret_before = None
+        if cmd.verb in ("click", "double") and self.caret_at is not None and not self.cfg.dry_run:
+            caret_before = self._caret_now()
         before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
         res = await self.executor.execute(cmd, frame)
+        if cmd.verb in ("click", "double") and self.caret_at is not None and not self.cfg.dry_run and res.error is None:
+            m = Mapping.for_frame(frame)
+            gx, gy = m.to_global(cmd.args["x"], cmd.args["y"])
+            self._caret_probe = (gx, gy, caret_before, 25 * m.height_pt / m.shot_h)   # 25 frame px
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
@@ -565,6 +590,32 @@ class Brain:
                                      "screenshot: part of the text is in the first window.")
             self.feedback.append(f"{cmd.as_written} failed: {res.error}")
         self._finish_timing(timing)
+
+    def _caret_now(self) -> tuple[int, int] | None:
+        try:
+            return self.caret_at() if self.caret_at is not None else None
+        except Exception:
+            return None
+
+    async def _caret_check(self, timing: ActionTiming) -> str:
+        """Typing right after a click: did the click give a text field the keyboard?
+        Only a caret that is known, did not move, and is not near the click stops the
+        typing; no caret information (many apps have none) never does."""
+        gx, gy, before, tol = self._caret_probe
+        self._caret_probe = None
+        start = time.perf_counter()
+        after = self._caret_now()
+        while before is not None and after == before and time.perf_counter() - start < 0.3:
+            await asyncio.sleep(0.03)       # the app may still be moving its caret
+            after = self._caret_now()
+        near = after is not None and abs(after[1] - gy) <= tol
+        blocked = before is not None and after is not None and after == before and not near
+        timing.extra["caret"] = {"click": [round(gx), round(gy)], "before": before, "after": after,
+                                 "moved": None if before is None or after is None else after != before,
+                                 "blocked": blocked, "ms": round((time.perf_counter() - start) * 1000, 1)}
+        if not blocked:
+            return ""
+        return "nothing at that point took the keyboard (the text cursor did not move there)"
 
     async def _waitfor(self, cmd: Command, timing: ActionTiming) -> None:
         """Hold the turn until the named window has the keyboard. On timeout the
