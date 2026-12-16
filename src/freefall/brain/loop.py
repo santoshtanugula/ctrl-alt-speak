@@ -992,11 +992,38 @@ class Brain:
         newest = self.ring.newest()
         if newest is None or newest is before or newest.t <= (self._last_dispatch_t or 0):
             return
-        if newest.jpeg == before.jpeg:
+        if self._nothing_changed(before.jpeg, newest.jpeg, cmd.args.get("x"), cmd.args.get("y")):
             self.feedback.append(
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+
+    @staticmethod
+    def _nothing_changed(before: bytes, after: bytes, x=None, y=None) -> bool:
+        """True when two pictures differ by nothing, or only by a blinking text cursor
+        somewhere else. Measured on a real PC: with a cursor blinking in a text field,
+        two grabs of an untouched screen matched byte for byte only about half the time.
+        A thin change on the click's own row is the click landing in a field: that counts."""
+        if before == after:
+            return True
+        try:
+            import io
+
+            from PIL import Image, ImageChops
+
+            a = Image.open(io.BytesIO(before)).convert("L")
+            b = Image.open(io.BytesIO(after)).convert("L")
+            if a.size != b.size:
+                return False
+            box = ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).getbbox()
+        except Exception:
+            return False
+        if box is None:
+            return True
+        left, top, right, bottom = box
+        if right - left > 6 or bottom - top > 48:
+            return False                       # more than a text cursor changed
+        return not (isinstance(y, (int, float)) and top - 4 <= y <= bottom + 4)
 
     def _front_id(self) -> int | None:
         """Which window is in front, exactly. Title and program are not enough: on a real PC a

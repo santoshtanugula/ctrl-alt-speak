@@ -125,3 +125,28 @@ def test_saying_done_again_and_again_gets_a_firmer_answer():
     seen = _spy(brain)
     asyncio.run(brain.run("t"))
     assert any("Saying done again will not help" in c for c in seen)
+
+
+def test_a_blinking_text_cursor_is_not_a_change_but_a_click_into_a_field_is():
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from freefall.brain.loop import Brain
+
+    def shot(*rects):
+        img = Image.new("RGB", (400, 300), "white")
+        d = ImageDraw.Draw(img)
+        d.rectangle((20, 20, 380, 60), outline="black")
+        for r in rects:
+            d.rectangle(r, fill="black")
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=70)
+        return out.getvalue()
+
+    plain, caret, button = shot(), shot((100, 30, 101, 50)), shot((200, 200, 300, 240))
+    same = Brain._nothing_changed
+    assert same(plain, plain, 250, 220)
+    assert same(plain, caret, 250, 220)          # cursor blinked far from the click: nothing happened
+    assert not same(plain, caret, 100, 40)       # the click put the cursor there: it worked
+    assert not same(plain, button, 250, 220)     # something real changed
