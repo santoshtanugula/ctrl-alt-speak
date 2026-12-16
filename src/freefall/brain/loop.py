@@ -995,13 +995,21 @@ class Brain:
         scale = getattr(frame.display, "scale", 1.0) or 1.0
         r = self.SHOW_RADIUS * (scale if sys.platform == "win32" else 1.0)
         box = [round(gx - r), round(gy - r), round(gx + r), round(gy + r)]
+        fit, ms = None, 0.0
+        if sys.platform == "win32" and not self.cfg.dry_run:
+            from .. import uia
+
+            fit, ms = uia.element_box(gx, gy)          # the control's own box, if found in time
+        if fit:
+            gap = 7 * (scale if sys.platform == "win32" else 1.0)
+            box = [round(fit[0] - gap), round(fit[1] - gap), round(fit[2] + gap), round(fit[3] + gap)]
         label = cmd.args.get("label", "")
-        self.print(f'show: "{label}" at {round(gx)},{round(gy)}')
-        self._log("shown", box=box, label=label)
+        self.print(f'show: "{label}" at {round(gx)},{round(gy)}' + (" (fitted)" if fit else ""))
+        self._log("shown", box=box, label=label, fitted=bool(fit), lookup_ms=round(ms, 1))
         ptr = getattr(self.executor, "pointer", None)
         if ptr is not None and not self.cfg.dry_run:
             try:
-                ptr.show(gx, gy, r, label)
+                ptr.show(gx, gy, r, label, box=fit)
             except Exception:
                 pass
 

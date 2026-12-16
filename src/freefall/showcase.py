@@ -194,7 +194,7 @@ def build(rng: random.Random | None = None) -> list[Hard]:
     sheet_items = {"rows": [[n, ""] for n in items] + [["Total", ""]]}
     renamed = [f if f != "report-draft.txt" else "report-final.txt" for f in files]
     days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
-    return [
+    core = [
         Hard("inv2sheet", "Invoice into a sheet: three amounts and the total",
              f'Copy the three amounts from the "{T["invoice"]}" window into column B of the "{T["sheet"]}" '
              "window, each next to its item name, and put the invoice total in B4.",
@@ -287,6 +287,9 @@ def build(rng: random.Random | None = None) -> list[Hard]:
                  sent_to(asker_addr, total, subject=number)(s), same_amount(_cell(s, 0, 1), total)),
              answer=True, group="Many apps"),
     ]
+    from . import hundred
+
+    return core + hundred.build(rng)
 
 
 # ------------------------------------------------------------------ real runs
