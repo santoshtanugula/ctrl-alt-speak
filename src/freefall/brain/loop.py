@@ -1188,6 +1188,13 @@ class Brain:
             fresh = None
         timing.extra["changed_under"] = (None if fresh is None else
                                          region_changed(frame, fresh, cmd.args["x"], cmd.args["y"]))
+        if (fresh is not None and timing.extra["changed_under"] is False
+                and spot_unchanged(frame, fresh, cmd.args.get("x"), cmd.args.get("y"))):
+            # The spot looks as it did when the first reading approved it (filling cells after
+            # Enter): a second model reading cost 0.9-2 s per click and found nothing new. A
+            # Send, Delete or Pay label is still asked about by name, whatever the readings say.
+            timing.extra["rechecked"] = "skipped: spot unchanged"
+            return first
         context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
         again = await self.gate.assess(cmd, fresh or frame, context)
         timing.extra["second"] = _reading_log(again)

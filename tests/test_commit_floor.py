@@ -455,3 +455,35 @@ def test_the_label_list_matches_the_committing_words():
 
     assert all(COMMIT.match(w) for w in COMMIT_LABELS)
     assert not any(COMMIT.match(w) for w in LABEL_OPTIONS if w not in COMMIT_LABELS)
+
+
+def test_second_reading_is_skipped_when_the_spot_looks_the_same():
+    """Filling cells after Enter: the second model reading cost 0.9-2 s per click on a real PC."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from freefall.brain.loop import Brain
+    from freefall.commands import parse_line
+    from freefall.safety.gate import Verdict
+
+    old = _frame()
+    new = _frame()
+    new.t = old.t + 3.0
+
+    class Ring:
+        async def wait_for(self, predicate, timeout, poll=0.015):
+            return new if predicate(new) else None
+
+    asked = []
+
+    class Gate:
+        async def assess(self, cmd, frame, context):
+            asked.append(frame)
+            return Verdict("confirm", "x", 1.0)
+
+    me = SimpleNamespace(_last_dispatch_t=old.t + 1.0, cfg=SimpleNamespace(dry_run=False), ring=Ring(), gate=Gate(),
+                         task="fill the column", confirmed=[])
+    timing = SimpleNamespace(extra={})
+    allow = Verdict("allow", "", 0.0)
+    got = asyncio.run(Brain._recheck_stale(me, parse_line("click 200 150", width=400, height=300), old, allow, timing))
+    assert got is allow and asked == [] and timing.extra["rechecked"] == "skipped: spot unchanged"
