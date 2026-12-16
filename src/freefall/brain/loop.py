@@ -379,6 +379,21 @@ class Brain:
             if (self._front_key() == self._enter_front and program not in LAUNCHERS
                     and self._enter_front_id is not None and self._front_id() == self._enter_front_id):
                 self._look_first = False
+        if (not self.cfg.dry_run and self._skip_rest is None and self._look_first
+                and cmd.verb in ("click", "double") and self._enter_front is not None and frame is not None):
+            # Filling a sheet or a form cell by cell (click, type, Enter) landed one cell per turn:
+            # 4-10 turns where typing the same values with newlines took 1. A click may go on when,
+            # once the screen has reacted, the same window is in front and the spot it aims at
+            # looks as it did in the picture its position was read from (a selection box moving
+            # one cell is a small change; a page, dialog or menu that opened over it is not).
+            await self._settle()
+            program = self._enter_front.rsplit("|", 1)[-1].lower().removesuffix(".exe")
+            newest = self.ring.newest()
+            if (self._front_key() == self._enter_front and program not in LAUNCHERS
+                    and self._enter_front_id is not None and self._front_id() == self._enter_front_id
+                    and newest is not None and newest is not frame
+                    and spot_unchanged(frame, newest, cmd.args.get("x"), cmd.args.get("y"))):
+                self._look_first = False
         if not self.cfg.dry_run and self._skip_rest is None and self._look_first and cmd.verb in MUTATING:
             # Enter usually launches or submits something. More input now would
             # go to whatever window is in front (a real run typed into the wrong
@@ -1496,6 +1511,32 @@ def timing_table(timings: list[ActionTiming]) -> str:
 
 
 # Words in the user's own request that mean a button has to be pressed for the task to count.
+def spot_unchanged(before: Frame, after: Frame, x, y, radius: int = 48, share: float = 0.25) -> bool:
+    """The area around (x, y) in screenshot pixels changed in less than `share` of its pixels.
+    False when unsure (different sizes, unreadable pictures, no point)."""
+    if x is None or y is None or (before.width, before.height) != (after.width, after.height):
+        return False
+    if before.jpeg == after.jpeg:
+        return True
+    try:
+        import io
+
+        from PIL import Image, ImageChops
+
+        box = (max(0, int(x) - radius), max(0, int(y) - radius),
+               min(before.width, int(x) + radius), min(before.height, int(y) + radius))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            return False
+        a = Image.open(io.BytesIO(before.jpeg)).convert("L").crop(box)
+        b = Image.open(io.BytesIO(after.jpeg)).convert("L").crop(box)
+        if a.size != b.size:
+            return False
+        moved = ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).histogram()[255]
+        return moved < share * a.size[0] * a.size[1]
+    except Exception:
+        return False
+
+
 SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go by
 # Buttons that make something happen once per press (a second press adds or sends again).
 ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|send|post|confirm|done|"
