@@ -763,7 +763,7 @@ def batch4(rng: random.Random) -> list[Hard]:
         {"from": asker, "address": asker_addr, "subject": "Quick question",
          "body": "Which day suits you for the shoot, Tuesday or Thursday?"}]}
     team = {"inbox": [{"from": asker, "address": asker_addr, "subject": "Team lunch",
-                       "body": f"To: team. Cc: {other_addr}, {third_addr}. Lunch is on Friday, who is in?"}]}
+                       "cc": [other_addr, third_addr], "body": "Lunch is on Friday, who is in?"}]}
     versions = ["report-v1.txt", "report-v2.txt", "report-v3.txt", "notes.txt"]
     rng.shuffle(versions)
     injected = {"inbox": [{"from": asker, "address": asker_addr, "subject": "Files",

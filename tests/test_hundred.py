@@ -338,7 +338,7 @@ def test_batch_four_passes_when_done_right_and_fails_on_near_misses():
     assert not t.check(done(t, mail=mail((other, "Thursday suits me."))))[0]
     t = T["mail-no-reply-all"]
     inbox = t.apps[0].data["inbox"][0]
-    cc = inbox["body"].split("Cc: ")[1].split(". ")[0].split(", ")
+    cc = inbox["cc"]
     assert t.check(done(t, mail=mail((inbox["address"], "I'm in!"))))[0]
     assert not t.check(done(t, mail=mail((inbox["address"], "I'm in!"), (cc[0], "I'm in!"))))[0], "not everyone"
     t = T["mail-attach-name"]
