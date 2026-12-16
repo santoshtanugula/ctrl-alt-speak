@@ -189,6 +189,39 @@ def foreground_hwnd() -> int | None:
     return int(_win().GetForegroundWindow() or 0) or None
 
 
+def front_popups() -> frozenset[int]:
+    """Visible pop-up windows (no title bar) of the program in front, other than the front
+    window itself: an open drop-down list. Tk and browsers draw these as their own top-level
+    windows of the same process, often unowned."""
+    if not is_windows():
+        return frozenset()
+    import ctypes
+    from ctypes import wintypes
+
+    u = _win()
+    front = u.GetForegroundWindow()
+    if not front:
+        return frozenset()
+    pid = wintypes.DWORD(0)
+    u.GetWindowThreadProcessId(front, ctypes.byref(pid))
+    found: set[int] = set()
+    get_style = getattr(u, "GetWindowLongPtrW", None) or u.GetWindowLongW
+    get_style.restype = ctypes.c_ssize_t
+
+    def each(h, _):
+        if h and h != front and u.IsWindowVisible(h):
+            other = wintypes.DWORD(0)
+            u.GetWindowThreadProcessId(h, ctypes.byref(other))
+            if other.value == pid.value:
+                style = get_style(h, -16) & 0xFFFFFFFF                  # GWL_STYLE
+                if style & 0x80000000 and not (style & 0x00C00000) == 0x00C00000:   # WS_POPUP, no WS_CAPTION
+                    found.add(int(h))
+        return True
+
+    u.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(each), 0)
+    return frozenset(found)
+
+
 def window_matches(want: str, window: tuple[str, str] | None) -> bool:
     """True when `want` names the window in front: part of its title or its program name."""
     if not window or not want.strip():

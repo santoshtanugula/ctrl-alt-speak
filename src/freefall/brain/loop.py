@@ -218,6 +218,10 @@ class Brain:
         self._enter_front: str | None = None  # window in front when a plain Enter went out
         self._enter_front_id: int | None = None  # ... and its handle
         self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
+        # Handles of the front program's open pop-up lists (Windows); None elsewhere.
+        self.popups: Callable[[], frozenset[int]] | None = None
+        self._popups_before: frozenset[int] | None = None
+        self._popup_click_t = 0.0
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
@@ -485,6 +489,8 @@ class Brain:
             self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}. The window you asked "
                                  "for is in front now: read positions off the new screenshot and continue "
                                  "from there. Do not repeat the focus or waitfor line.")
+        if not self.cfg.dry_run and self._skip_rest is None and cmd.verb in MUTATING:
+            await self._list_opened(cmd)
         if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "focus", "done", "point"}:
             self.confirmed.append(f"{cmd.as_written} (skipped: not run)")
             self.print(f"  skipped {cmd.raw}")
@@ -616,7 +622,14 @@ class Brain:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
         before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
+        if before is not None and self.popups is not None:
+            try:
+                self._popups_before = self.popups()
+            except Exception:
+                self._popups_before = None
         res = await self.executor.execute(cmd, frame)
+        if self._popups_before is not None:
+            self._popup_click_t = self.clock.now()
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._acted = True
@@ -870,6 +883,7 @@ class Brain:
                          "see and clear them in Settings; follow them in every task unless the task itself "
                          f"says otherwise): {self.standing}")
         self._skip_rest = None
+        self._popups_before = None
         self._front_is_new = False
         self._look_first = False
         self._rotate_clicks(hints_out=hints)
@@ -1337,6 +1351,28 @@ class Brain:
             return False                       # more than a text cursor changed
         return not (isinstance(y, (int, float)) and top - 4 <= y <= bottom + 4)
 
+    async def _list_opened(self, cmd: Command) -> None:
+        """After a click opened a drop-down list, the rest of the turn waits for the next picture.
+
+        Live, in 19 of 44 turns the model clicked the form's City drop-down and then, in the same
+        reply, typed the city into it (nothing lands: it is read-only) or clicked elsewhere, which
+        only closed the list. A prompt rule saying so was not followed."""
+        before, self._popups_before = self._popups_before, None
+        if before is None or self.popups is None:
+            return
+        wait = self._popup_click_t + 0.15 - self.clock.now()
+        if wait > 0:
+            await asyncio.sleep(wait)                       # the list posts within ~0.1 s of the click
+        try:
+            new = self.popups() - before
+        except Exception:
+            return
+        if new:
+            self._skip_rest = "that click opened a drop-down list"
+            self.feedback.append(
+                f"Stopped before {cmd.as_written}: {self._skip_rest}. Nothing can be typed into it. Find the option "
+                "you want in the list in this screenshot and click it.")
+
     def _front_id(self) -> int | None:
         """Which window is in front, exactly. Title and program are not enough: on a real PC a
         second window with the same title took the front and looked identical. Without a
@@ -1455,7 +1491,9 @@ class Brain:
         after that the user decides, as before."""
         if not self._wrote and not FILLS.search(self.task or ""):
             return v                                    # nothing was filled in: nothing to check
-        key = v.label.casefold()
+        # A button with no name is labelled by where it was clicked, which moves a few pixels
+        # each time: live, its hold count never passed 0. Count those together.
+        key = "unnamed" if v.at is not None else v.label.casefold()
         held = self._fields_held.get(key, 0)
         if held >= 2:
             return v
@@ -1479,8 +1517,8 @@ class Brain:
         )
         p = answers[0].probability if answers else None
         self._log("fields_check", label=v.label, p=p, closeups=len(close), held=held)
-        if p is None or p >= 0.5:
-            return v
+        if p is None or p > 0.5:
+            return v                                    # live, both p = 0.5 answers were wrong forms
         self._fields_held[key] = held + 1
         # The check saw the values are not there, so typing them again is the fix, not a repeat:
         # live, the repeat hold then refused the retyped address, subject and body 6 times.

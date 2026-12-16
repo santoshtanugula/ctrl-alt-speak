@@ -577,3 +577,44 @@ def test_after_a_held_submit_the_same_text_may_be_typed_again():
     backend = brain.executor.backend
     asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
     assert [e.text for e in backend.posted if e.kind == "unicode"].count("Asha Rao") == 2
+
+
+def _live_form(step_done, script):
+    return _form_brain(step_done, script, dry_run=False, early_done_threshold=None,
+                       replan_check=False, app_response_timeout_s=0.01)
+
+
+def test_typing_after_a_click_that_opened_a_list_waits_for_the_next_picture():
+    # Live: 19 of 44 turns clicked the City drop-down, then typed the city into it in the same reply.
+    brain, gate, decider = _live_form(0.9, ['click 200 150\ntype "Pune"\n', 'done "ok"\n'])
+    backend = brain.executor.backend
+    opened = []
+    brain.popups = lambda: frozenset(opened)
+    real = brain.executor.execute
+
+    async def execute(cmd, frame):
+        r = await real(cmd, frame)
+        if cmd.verb == "click":
+            opened.append(7)                       # the list window appears after the click
+        return r
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    assert [e.text for e in backend.posted if e.kind == "unicode"] == []
+    ctx2 = brain.provider.calls[1]["messages"][1].content
+    assert "opened a drop-down list" in ctx2
+
+
+def test_no_list_no_hold():
+    brain, gate, decider = _live_form(0.9, ['click 200 150\ntype "Pune"\n', 'done "ok"\n'])
+    backend = brain.executor.backend
+    brain.popups = lambda: frozenset({3})          # a pop-up that was already open stays out of it
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    assert [e.text for e in backend.posted if e.kind == "unicode"] == ["Pune"]
+
+
+def test_an_even_answer_holds_the_submit():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.5, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    assert gate.pressed == {} and brain._fields_held == {"submit": 1}
