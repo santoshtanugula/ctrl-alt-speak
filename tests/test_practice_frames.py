@@ -79,3 +79,9 @@ def test_the_capturer_takes_the_list_around_each_grab_and_drops_it_if_it_changed
 def test_with_no_window_of_ours_the_picture_is_all_black():
     out = Image.open(io.BytesIO(masked_picture(frame().jpeg, mask(1280, 720, DISPLAY, [])))).convert("RGB")
     assert out.getextrema() == ((0, 0), (0, 0), (0, 0))                 # exactly black
+
+
+def test_the_assistants_own_see_through_windows_are_left_out_of_the_mask():
+    from freefall import practice_frames as pf
+    from freefall.pointer import GLOW_TITLE
+    assert GLOW_TITLE in pf.SEE_THROUGH and "Ctrl+Alt+Speak bar" in pf.SEE_THROUGH

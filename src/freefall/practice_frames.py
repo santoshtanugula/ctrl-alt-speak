@@ -54,6 +54,16 @@ def masked_picture(jpeg: bytes, m) -> bytes:
     return buf.getvalue()
 
 
+# The assistant's own see-through windows (the bar, the icon, the pointer and the glow it draws
+# round the window it works in): left out of the mask, so what lies under them is kept or blacked
+# out by its own window. Counted as someone else's, the glow blacked out the practice Sheet the
+# agent was typing into in every saved frame, and the bar's clear margin the top of it.
+from .pointer import GLOW_TITLE, POINTER_TITLE, SHOW_TITLE  # noqa: E402
+from .winplatform import OWN_TITLES  # noqa: E402
+
+SEE_THROUGH = frozenset(OWN_TITLES) | {GLOW_TITLE, POINTER_TITLE, SHOW_TITLE}
+
+
 def visible_windows(own_titles: set[str]) -> list[tuple[Rect, bool]]:
     """Visible, uncloaked top-level windows bottom to top, by their visible frame (Windows).
     Only titles are compared here; no title of another window is kept or returned."""
@@ -78,6 +88,8 @@ def visible_windows(own_titles: set[str]) -> list[tuple[Rect, bool]]:
             return True
         buf = ctypes.create_unicode_buffer(256)
         u.GetWindowTextW(h, buf, 256)
+        if buf.value in SEE_THROUGH:
+            return True
         pid = wintypes.DWORD()
         u.GetWindowThreadProcessId(h, ctypes.byref(pid))
         found.append(((r.left, r.top, r.right, r.bottom), buf.value in own_titles, pid.value, bool(buf.value.strip())))
