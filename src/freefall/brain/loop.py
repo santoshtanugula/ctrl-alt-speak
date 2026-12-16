@@ -19,7 +19,7 @@ from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult
 from ..act.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
-from ..commands import MUTATING, NORM1000, Command, LineParser, Rejected, coordinate_space, parse_line
+from ..commands import MUTATING, NORM1000, Command, LineParser, Rejected, coordinate_space, parse_line, wants_square
 from ..decide import base as dq
 from ..decide.base import Decider
 from ..providers.base import Message, Provider
@@ -27,7 +27,7 @@ from ..safety.gate import SafetyGate, Verdict
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
-from ..types import Frame
+from ..types import Frame, square_picture
 from .prompt import build_context, system_prompt
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
@@ -135,6 +135,7 @@ class Brain:
         self.decider = decider
         self.ring = ring
         self.space = coordinate_space(provider, (config or BrainConfig()).coordinate_space)
+        self.square = self.space == NORM1000 and wants_square(getattr(provider, "model", "") or "")
         self.executor = executor
         self.gate = gate
         self.clock = clock
@@ -801,6 +802,8 @@ class Brain:
         )
         self.feedback = []
         images = list(frames) + self.extra_images
+        if self.square:
+            images = [square_picture(f) for f in images]   # Qwen: pixels and its 0-1000 grid agree
         self.extra_images = []
         messages = [Message("system", system_prompt(self.space, pointer=self.pointer is not None,
                                                     practice=bool(getattr(self.gate, "window_titles", ())))),

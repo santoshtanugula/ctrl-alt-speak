@@ -453,5 +453,22 @@ def coordinate_space(provider, override: str | None = None) -> str:
 
 
 def model_space(model: str) -> str:
-    """Convention by model id, for adapters that serve many vendors' models."""
-    return NORM1000 if "gemini" in model.lower() else PIXELS
+    """Convention by model id, for adapters that serve many vendors' models.
+
+    Qwen: measured on frames of our practice windows (60 clicks), asked for pixels it wrote
+    x on its own 0-1000 scale in about a third of answers (x = 0.78 of the true point on a
+    1280 px frame: the Send button at 698 clicked at 545). Shown a square picture, where its
+    pixels and that scale are the same numbers, 59 of 60 clicks landed in the target
+    (see square_picture)."""
+    m = model.lower()
+    return NORM1000 if "gemini" in m or _grid_qwen(m) else PIXELS
+
+
+def _grid_qwen(m: str) -> bool:
+    """Qwen 3 and later point on a 0-1000 grid; Qwen2.5-VL used real pixels."""
+    return "qwen" in m and not re.search(r"qwen[-_ ]?2(\.|vl|-vl|$)", m)
+
+
+def wants_square(model: str) -> bool:
+    """Models that get a square 1000 x 1000 picture, so either way of writing X Y is right."""
+    return _grid_qwen(model.lower())
