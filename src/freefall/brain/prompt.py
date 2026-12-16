@@ -135,12 +135,18 @@ def build_context(
         lines.append("Tasks:\n" + tasks_summary)
     if notes:
         lines.append("Notes: " + " | ".join(notes[-5:]))
-    screen = f"Screenshot: {frame.width}x{frame.height} px"
-    if d is not None:
-        screen += f" of display {d.display_id} ({d.width_pt:.0f}x{d.height_pt:.0f} pt)"
-    screen += f", captured at t={frame.t:.2f}s"
     if grid:
-        screen += "; write every X Y on the 0-1000 grid"
+        # Only grid numbers: told "1280x720 px", Qwen wrote pixel numbers on the grid in about
+        # 1 in 17 first turns, landing at 1.28 x and 0.72 y of the point it meant.
+        screen = "Screenshot: 1000x1000 on your grid (0 0 top-left, 1000 1000 bottom-right)"
+        if d is not None:
+            screen += f" of display {d.display_id}"
+        screen += f", captured at t={frame.t:.2f}s; write every X Y on this grid, never in pixels"
+    else:
+        screen = f"Screenshot: {frame.width}x{frame.height} px"
+        if d is not None:
+            screen += f" of display {d.display_id} ({d.width_pt:.0f}x{d.height_pt:.0f} pt)"
+        screen += f", captured at t={frame.t:.2f}s"
     lines.append(screen)
     if cursor_px is not None:
         cx, cy = cursor_px

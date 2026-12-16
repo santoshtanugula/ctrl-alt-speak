@@ -233,6 +233,7 @@ class SafetyGate:
         # (cmd, frame) -> False when the input would land outside the windows this run may use
         # (set only for practice runs: FREEFALL_ONLY_WINDOWS)
         self.window_ok: Callable[[Command, Frame | None], bool] | None = None
+        self.grid = False   # the planner writes on the 0-1000 grid: say so when its point is off the windows
         self.window_titles: frozenset[str] = frozenset()   # the windows a practice run may use
         self.pressed: dict[str, int] = {}   # committing buttons already pressed in this task
         self.pressed_at: list[tuple[float, float]] = []   # ... and those with no name, by where they are
@@ -400,7 +401,11 @@ class SafetyGate:
                 inside = False
             if not inside:
                 # Never say which window it was: its title may be private.
-                return Verdict("deny", "not on one of this task's windows: nothing was done", 0.0, 0.0, "rule")
+                why = "not on one of this task's windows: nothing was done"
+                if self.grid and ("x" in cmd.args or "x1" in cmd.args):
+                    why = ("that point is outside this task's windows, nothing was done. Coordinates are 0-1000 "
+                           "across the whole picture: read the target's position on that grid again")
+                return Verdict("deny", why, 0.0, 0.0, "rule")
         v = self.rule_check(cmd)
         if v is not None and v.action == "deny":
             return v
