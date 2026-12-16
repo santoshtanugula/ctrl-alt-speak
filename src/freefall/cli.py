@@ -966,6 +966,45 @@ def cmd_hundred(args) -> int:
     return 0
 
 
+def cmd_demo(args) -> int:
+    """A 60-90 s recorded demo of five tasks, of our own windows only."""
+    from . import demo
+
+    try:                                  # a Hindi scene must not crash an old console code page
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
+    if args.stage:
+        return demo.run_stage(args.seconds)
+    if not (args.stage_check or args.live):
+        print(demo.plan_text())
+        print("\nAdd --stage-check to test the recording (no model), or --live --out demo.mp4 for the real one.")
+        return 0
+    if sys.platform != "win32":
+        print("The demo records Windows windows; run it on the Windows PC.")
+        return 2
+    model = None
+    if args.live:
+        model = args.model or load_config(None, {}).provider
+        if not args.yes_live:
+            print("LIVE: this moves your mouse and types, only into its own practice apps, and records them. "
+                  "Hands off until it ends. Esc twice stops it.")
+            if input("Type 'live' to continue: ").strip() != "live":
+                print("aborted")
+                return 2
+    folder = Path.home() / ".freefall" / "demo"
+    out = Path(args.out) if args.out else folder / ("demo" if args.live else "stage-check")
+    info = demo.record_scenes(folder, out, model, live=args.live)
+    print(f"{info['frames']} frames kept, {info['dropped']} dropped (something not ours was on the stage), "
+          f"{info['seconds']} s")
+    for r in info["results"]:
+        if r["passed"] is not None:
+            print(f"  {'PASS' if r['passed'] else 'FAIL'} {r['task']}" + (f" | {r['why']}" if r.get("why") else ""))
+    for w in info["written"]:
+        print(f"wrote {w}")
+    return 0 if info["written"] else 1
+
+
 def cmd_key(args, prompt=None) -> int:
     """Keys go in by hidden typing on this PC only: never as an argument (shell history) or a file."""
     from . import keystore
@@ -1084,6 +1123,15 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--title", help="window title (a second pad with another title makes a decoy)")
     tp.add_argument("--text", help="text the pad holds when it opens")
     tp.set_defaults(func=cmd_testpad)
+    dm = sub.add_parser("demo", help="a 60-90 s recorded demo of five tasks (our own windows only)")
+    dm.add_argument("--live", action="store_true", help="really run the five tasks (needs model credit)")
+    dm.add_argument("--yes-live", action="store_true")
+    dm.add_argument("--stage-check", action="store_true", help="record the stage and one app for 3 s, no model")
+    dm.add_argument("--out", help="where to write it (.mp4; a .gif is written next to it)")
+    dm.add_argument("--model", help="the planner model (default: your configured one)")
+    dm.add_argument("--stage", action="store_true", help=argparse.SUPPRESS)
+    dm.add_argument("--seconds", type=float, default=300.0, help=argparse.SUPPRESS)
+    dm.set_defaults(func=cmd_demo)
     hu = sub.add_parser("hundred", help="the list of 100 everyday tasks, and a board of tiles (PNG or HTML)")
     hu.add_argument("--board", help="write the board to this file (.png or .html)")
     hu.add_argument("--results", help="a showcase scorecard JSON (default: the latest one)")
