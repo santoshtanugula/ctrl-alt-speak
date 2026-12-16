@@ -67,7 +67,7 @@ def test_write_video_takes_pictures_on_disk_and_thins_the_gif(tmp_path):
 def test_pauses_are_held_at_most_a_second_except_the_moments_kept_in_full():
     times = [0.0, 0.5, 1.0, 4.0, 4.5, 9.0]
     keys = ["a", "a", "a", "b", "c", "c"]          # "a" unchanged for 4 s, "c" for 4.5 s
-    new, end = demo.shorten(times, keys, keep=[(4.5, 9.0)], end=10.0)
+    new, end = demo.shorten(times, keys, keep=[(4.5, 9.0)], end=10.0, most=1.0)
     assert new[:4] == [0.0, 0.5, 1.0, 1.0]         # "a" held 1 s in all; its last frame is dropped
     assert new[4] == 1.5 and new[5] == 6.0         # "c" sits in a kept moment: shown in full
     assert end == 6.0 + 1.0                        # the last frame, outside it, at most 1 s

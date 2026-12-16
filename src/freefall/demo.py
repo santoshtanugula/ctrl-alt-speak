@@ -65,7 +65,7 @@ LAYOUTS = {
                    "mail": (797, _H, 454, _TOP)},
 }
 STAGE_COLOUR = "#262D5E"         # our ink family: the light windows stand out
-MAX_HOLD_S = 1.0                 # an unchanged picture stays at most this long ("pauses shortened")
+MAX_HOLD_S = 0.6                 # an unchanged picture stays at most this long ("pauses shortened")
 END_CARD_S = 3.0
 GIF_SECONDS = 20.0               # the GIF is the opening only
 
