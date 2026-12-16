@@ -227,11 +227,15 @@ def table(scores: list[Score]) -> str:
     lines = []
     for model in dict.fromkeys(s.model for s in scores):
         mine = [s for s in scores if s.model == model]
-        passed = sum(s.passed for s in mine)
-        lines.append(f"\n{model}: {passed}/{len(mine)} passed, {sum(s.seconds for s in mine):.0f} s total, "
+        ran = [s for s in mine if s.status != "not run"]          # network down: neither pass nor fail
+        passed = sum(s.passed for s in ran)
+        skipped = len(mine) - len(ran)
+        lines.append(f"\n{model}: {passed}/{len(ran)} passed" + (f" ({skipped} not run: network)" if skipped else "")
+                     + f", {sum(s.seconds for s in mine):.0f} s total, "
                      f"{sum(s.tokens_in for s in mine)} tokens in, {sum(s.tokens_out for s in mine)} out")
         for s in mine:
-            lines.append(f"  {'PASS' if s.passed else 'FAIL'}  {s.seconds:6.1f} s  {str(s.turns or '-'):>2} turns  "
+            mark = "----" if s.status == "not run" else "PASS" if s.passed else "FAIL"
+            lines.append(f"  {mark}  {s.seconds:6.1f} s  {str(s.turns or '-'):>2} turns  "
                          f"{s.name}" + (f"  ({s.why})" if s.why and not s.passed else ""))
     return "\n".join(lines).lstrip("\n")
 
