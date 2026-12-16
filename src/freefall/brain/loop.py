@@ -868,6 +868,7 @@ class Brain:
         self._front_is_new = False
         self._look_first = False
         self._rotate_clicks(hints_out=hints)
+        self._turn_front_id = None if self.cfg.dry_run else self._front_id()   # in front when planned
         a = self.tasks.active()
         context = build_context(
             task=self.task,
@@ -1183,16 +1184,21 @@ class Brain:
             return first
         t0 = time.perf_counter()
         try:
-            fresh = await self.ring.wait_for(lambda f: f.t > last, timeout=0.8)
+            # Not the first picture after the input: the screen's first reaction came 32 ms
+            # (median) to 64 ms after it on a real PC, so a picture 1-40 ms late can still show
+            # the window that was there before a click raised another.
+            fresh = await self.ring.wait_for(lambda f: f.t >= last + 0.15, timeout=0.8)
         except Exception:
             fresh = None
         timing.extra["changed_under"] = (None if fresh is None else
                                          region_changed(frame, fresh, cmd.args["x"], cmd.args["y"]))
         if (fresh is not None and timing.extra["changed_under"] is False
-                and spot_unchanged(frame, fresh, cmd.args.get("x"), cmd.args.get("y"))):
-            # The spot looks as it did when the first reading approved it (filling cells after
-            # Enter): a second model reading cost 0.9-2 s per click and found nothing new. A
-            # Send, Delete or Pay label is still asked about by name, whatever the readings say.
+                and spot_unchanged(frame, fresh, cmd.args.get("x"), cmd.args.get("y"))
+                and self._same_front_as_planned()
+                and not self._commit_label_now(cmd, fresh)):
+            # The spot looks as it did when the first reading approved it, the same window is in
+            # front, and the control there is not named Send, Delete, Pay...: filling cells after
+            # Enter, a second model reading cost 0.9-2 s per click and found nothing new.
             timing.extra["rechecked"] = "skipped: spot unchanged"
             return first
         context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
@@ -1201,6 +1207,21 @@ class Brain:
         timing.extra["second_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         timing.extra["rechecked"] = again.action
         return again if again.action != "allow" else first
+
+    def _same_front_as_planned(self) -> bool:
+        planned = getattr(self, "_turn_front_id", None)
+        return planned is not None and self._front_id() == planned
+
+    def _commit_label_now(self, cmd: Command, frame: Frame) -> bool:
+        """The control under the click is named like a committing button, looked up now (the
+        lookup made when the line was read ran before the turn's earlier commands). Unsure: True."""
+        look = getattr(self.gate, "commit_label", None)
+        if look is None:
+            return False
+        try:
+            return bool(look(cmd, frame))
+        except Exception:
+            return True
 
     def _committed_note(self) -> str:
         if not self._committed:

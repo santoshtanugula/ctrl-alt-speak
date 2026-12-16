@@ -91,8 +91,13 @@ def test_next_cell_is_clicked_in_the_same_turn():
 def test_click_still_waits_when_another_window_came_up():
     brain, backend = live(['click 100 100\ntype "x"\npress enter\nclick 100 130\n', "done\n"], max_turns=1, enter_click_after_s=0.05)
     brain.foreground = lambda: ("Sheet", "pythonw")
-    ids = iter([7] + [8] * 50)
-    brain.front_id = lambda: next(ids)
+    seen_ids = []
+
+    def front_id():                                 # another window takes the front once Enter is out
+        seen_ids.append(1)
+        return 8 if any(e.kind == "key_down" and e.key == "return" for e in backend.posted) else 7
+
+    brain.front_id = front_id
     _after_enter_pushes(brain, backend, brain.ring.newest().jpeg)
     asyncio.run(brain.run("t"))
     assert sum(1 for e in backend.posted if e.kind == "mouse_down") == 1

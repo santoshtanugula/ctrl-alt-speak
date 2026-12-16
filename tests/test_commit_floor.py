@@ -457,8 +457,7 @@ def test_the_label_list_matches_the_committing_words():
     assert not any(COMMIT.match(w) for w in LABEL_OPTIONS if w not in COMMIT_LABELS)
 
 
-def test_second_reading_is_skipped_when_the_spot_looks_the_same():
-    """Filling cells after Enter: the second model reading cost 0.9-2 s per click on a real PC."""
+def _skip_case(label="", front_now=5, planned=5):
     import asyncio
     from types import SimpleNamespace
 
@@ -477,13 +476,41 @@ def test_second_reading_is_skipped_when_the_spot_looks_the_same():
     asked = []
 
     class Gate:
+        def commit_label(self, cmd, frame):
+            return label
+
         async def assess(self, cmd, frame, context):
             asked.append(frame)
             return Verdict("confirm", "x", 1.0)
 
     me = SimpleNamespace(_last_dispatch_t=old.t + 1.0, cfg=SimpleNamespace(dry_run=False), ring=Ring(), gate=Gate(),
-                         task="fill the column", confirmed=[])
+                         task="fill the column", confirmed=[], _turn_front_id=planned,
+                         _front_id=lambda: front_now)
+    me._same_front_as_planned = lambda: Brain._same_front_as_planned(me)
+    me._commit_label_now = lambda cmd, frame: Brain._commit_label_now(me, cmd, frame)
     timing = SimpleNamespace(extra={})
     allow = Verdict("allow", "", 0.0)
     got = asyncio.run(Brain._recheck_stale(me, parse_line("click 200 150", width=400, height=300), old, allow, timing))
-    assert got is allow and asked == [] and timing.extra["rechecked"] == "skipped: spot unchanged"
+    return got, asked, timing
+
+
+def test_second_reading_is_skipped_when_the_spot_looks_the_same():
+    """Filling cells after Enter: the second model reading cost 0.9-2 s per click on a real PC."""
+    got, asked, timing = _skip_case()
+    assert got.action == "allow" and asked == [] and timing.extra["rechecked"] == "skipped: spot unchanged"
+
+
+def test_send_found_now_is_always_read_again():
+    # a click raised the mail window; the first picture after it still showed the old app there
+    got, asked, timing = _skip_case(label="Send")
+    assert got.action == "confirm" and len(asked) == 1
+
+
+def test_another_window_in_front_is_read_again():
+    got, asked, timing = _skip_case(front_now=9, planned=5)
+    assert got.action == "confirm" and len(asked) == 1
+
+
+def test_no_window_handle_is_read_again():
+    got, asked, timing = _skip_case(front_now=None, planned=None)
+    assert got.action == "confirm" and len(asked) == 1
