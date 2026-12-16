@@ -127,7 +127,11 @@ def test_planner_and_done_check_are_told_what_was_really_pressed():
     assert done_calls, [c["questions"] for c in decider.calls]
 
 
-def test_a_button_with_no_name_that_reads_as_committing_is_counted_by_where_it_is():
+import pytest
+
+
+@pytest.mark.parametrize("tail", ["", " [label send]"])     # the label reading adds the word after the marker
+def test_a_button_with_no_name_that_reads_as_committing_is_counted_by_where_it_is(tail):
     import asyncio
 
     from freefall.commands import parse_line
@@ -136,7 +140,7 @@ def test_a_button_with_no_name_that_reads_as_committing_is_counted_by_where_it_i
     gate = SafetyGate(None, live=True)
 
     async def risk(cmd, frame, context):
-        return 1.0, 5.0, "test" + READS_AS_COMMIT
+        return 1.0, 5.0, "test" + READS_AS_COMMIT + tail
 
     async def yes(cmd, verdict):
         return True

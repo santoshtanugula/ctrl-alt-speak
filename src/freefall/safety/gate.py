@@ -423,7 +423,9 @@ class SafetyGate:
         if v is None and self.needs_risk_check(cmd):
             score, ms, backend = await self.risk(cmd, frame, context)
             reading = self.readings.pop(id(cmd), None)
-            if backend.endswith(READS_AS_COMMIT) and cmd.verb in ("click", "double"):
+            # "in", not endswith: the label reading adds " [label send]" after the marker, and with
+            # endswith a confirmed Send was never counted, so live it was sent 2 to 4 times.
+            if READS_AS_COMMIT in backend and cmd.verb in ("click", "double"):
                 # No name from the PC (many apps draw their own buttons), but the picture shows
                 # one that commits. Remember where, so pressing it again is said out loud: on a
                 # real PC a mail was sent 5 times, each "yes" given to a question that did not
