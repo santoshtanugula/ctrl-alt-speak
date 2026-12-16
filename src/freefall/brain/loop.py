@@ -909,6 +909,9 @@ class Brain:
             focused=self._focused(),
             windows=None if self.cfg.dry_run else self._windows(),
         )
+        # Lines left out of a stopped turn are shown once. Live, after a drop-down stop the
+        # model saw "... (skipped: not run)" for 5+ turns and kept re-sending those lines.
+        self.confirmed = [c for c in self.confirmed if not c.endswith("(skipped: not run)")]
         if self._open_list is not None and frames:
             from .listruler import list_closeup
 

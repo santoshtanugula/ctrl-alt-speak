@@ -637,3 +637,23 @@ def test_the_turn_after_a_list_opened_gets_its_close_up():
     asyncio.run(brain.run("Fill in the form: city Pune."))
     call = brain.provider.calls[1]
     assert "drop-down list is open" in call["messages"][1].content
+
+
+def test_lines_left_out_of_a_stopped_turn_are_shown_once():
+    script = ['click 200 150\ntype "Pune"\nclick 400 400\n', 'click 210 180\n', 'done "ok"\n']
+    brain, gate, decider = _live_form(0.9, script)
+    opened = []
+    brain.popups = lambda: frozenset(opened)
+    real = brain.executor.execute
+
+    async def execute(cmd, frame):
+        r = await real(cmd, frame)
+        if cmd.verb == "click" and not opened:
+            opened.append(7)
+        return r
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    ctx2 = brain.provider.calls[1]["messages"][1].content
+    ctx3 = brain.provider.calls[2]["messages"][1].content
+    assert "skipped: not run" in ctx2 and "skipped: not run" not in ctx3
