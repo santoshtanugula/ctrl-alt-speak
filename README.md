@@ -1,15 +1,33 @@
 # Ctrl+Alt+Speak
 
-**Talk to your Windows PC. Point with your pen. It does the work.**
+**Talk to your Windows PC. Point with your pen. It does the work, in your apps, and asks before anything risky.**
 Open source, any AI model, built on [Freefall](https://github.com/walidboulanouar/freefall).
 
-> Status: early. Practice mode and live control both work on a real Windows 11 PC; see the scorecard and self test below.
+| Say it | It works where you can see it | Ask, don't click |
+|---|---|---|
+| ![The bar: working](docs/bar-working.png) | ![Its own pointer](docs/pointer.png) | ![Show me: the Send button outlined](docs/show-me.png) |
+| A glass bar shows what it heard and what it is doing | Its own arrow glides to each click, so you can follow | "Where is Send?" outlines it instead of clicking |
+| ![Asking before Send](docs/bar-asking.png) | ![Practice mail app](docs/app-mail.png) | ![The board of 100](docs/board.png) |
+| Before send, delete or pay it asks, and waits for your "yes" | Nine practice apps with made-up data to try it safely | 100+ everyday tasks, each with an exact check |
 
 ![A spoken sentence typed into the test window in a few seconds](docs/selftest.gif)
 
-Real recording from a Windows 11 PC, in real time: the built-in self test speaks a sentence (Windows' own
-voice, from a file), the local speech model hears the wake word, and the model types into a blank test
-window. Make your own with `python -m freefall selftest --live --record my.gif`.
+Real recording from a Windows 11 PC, in real time: Windows' own voice speaks a sentence into a file, the
+local speech model hears the wake word, and the model types into a blank test window.
+Make your own with `python -m freefall selftest --live --record my.gif`.
+
+## Where it stands (honest)
+
+| | Status |
+|---|---|
+| Your own wake word, on your PC, in English | **Works**: tested by the self test |
+| Wake word and commands in Hindi or Telugu | **Coming**: Hindi heard about 7 times in 12 in a first test; needs a bigger speech model |
+| Typing, switching windows, replacing text in test windows | **Works**: live scorecard, checked letter for letter |
+| Glass bar, natural voice (Kokoro, on your PC), settings by voice | **Works**: tested; pictures above are real |
+| Show-me outline on the exact button | **Works**: live check on the practice mail |
+| Asks before send, delete, pay; text on a page can't change its settings | **Works**: tested, including planted instructions |
+| The 100 practice tasks run by a model end to end | **Coming**: all built and checked offline; live runs next |
+| The 85-second demo video | **Coming**: script is ready, recording next |
 
 ```mermaid
 flowchart LR
@@ -26,7 +44,7 @@ flowchart LR
 | Windows | 10 and 11, any display scaling, multiple screens |
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, or a model on your PC |
 | Safe by default | Practice mode until you choose live |
-| Price | Free (you pay only your model, free models work) |
+| Price | Free (you pay only your model) |
 
 ## Install (one step)
 
@@ -122,7 +140,7 @@ in, so you can follow it. Ask "where is the Send button?" and it outlines it ins
 
 ## Circle it and say it
 
-Double-tap the icon (or say "chotu, look here"), circle something with your pen or mouse, then say
+Double-tap the bar (or say "chotu, look here"), circle something with your pen or mouse, then say
 what you want: "chotu, what is this?", "chotu, reply to this one". No screenshot to take or paste.
 
 ## Never-look list
@@ -167,11 +185,11 @@ several apps in one sentence, things you circle with a pen, Hindi and Telugu req
 |---|---|
 | ![Mail before and after](docs/look/mail.png) | ![Form before and after](docs/look/form.png) |
 
-The board above has not been run live yet: the live results will replace it.
+**Coming:** the board above shows every task built but not yet run live by a model; the live results will replace it.
 
 ## Demo recording
 
-`python -m freefall demo` shows a five-scene, 85-second demo; `--live --out demo.mp4` runs and records
+**Coming:** `python -m freefall demo` shows a five-scene, 85-second demo; `--live --out demo.mp4` runs and records
 it. Only our own windows are recorded: if any other window is over the screen, that moment is skipped.
 
 ## Self test (no microphone, no sound)
