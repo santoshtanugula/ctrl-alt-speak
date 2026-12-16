@@ -246,15 +246,17 @@ def shorten(times: list[float], keys: list, keep: list[tuple[float, float]], end
     left out) does not change is held at most `most` seconds, except inside `keep` intervals (a
     question being asked, a result being shown). A frame whose new duration is 0 is dropped by
     the caller (new time equals the next one). Frames inside `drop` intervals are cut out
-    entirely. `hold` (time, seconds): the first frame at or after that time stays on that much
+    entirely. `hold` (time, seconds): the last frame at or before that time stays on that much
     longer (a question the practice user answers at once is still shown while it is spoken).
     Returns (new times, new end)."""
-    held = set()
-    for at, _ in hold:
-        i = next((n for n, t in enumerate(times) if t >= at), None)
+    def last_before(at):
+        return max((n for n, t in enumerate(times) if t <= at), default=None)
+
+    extra: dict[int, float] = {}
+    for at, secs in hold:
+        i = last_before(at)
         if i is not None:
-            held.add(i)
-    extra = {i: sum(s for at, s in hold if next((n for n, t in enumerate(times) if t >= at), None) == i) for i in held}
+            extra[i] = extra.get(i, 0.0) + secs
     new, now, run_key, used = [], 0.0, object(), 0.0
     for i, t in enumerate(times):
         until = times[i + 1] if i + 1 < len(times) else end
@@ -582,9 +584,13 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                         speech.append((now(), spoken(q)))
                         said_s = 0.5 + 0.42 * len(spoken(q).split())
                         keep.append((now(), now() + said_s))          # while it is said
-                        hold.append((now() + 0.2, said_s))            # ... even if answered at once
+                        asked_at = now()
                         asking = True
                     elif not q and asking:
+                        # The practice user answers at once: keep the question on the bar a moment so
+                        # it is in a frame, and hold that frame while the question is spoken.
+                        time.sleep(max(0.0, asked_at + 0.4 - now()))
+                        hold.append((now() - 0.05, said_s))
                         tell(HEARD, "Answer: yes" if task.answer else "Answer: no")
                         time.sleep(0.8)
                         tell(WORKING, task.name)
