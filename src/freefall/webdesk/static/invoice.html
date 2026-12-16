@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/base.css">
+<style>
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  .top { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .crumbs { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+  .crumbs b { color: var(--ink); font-weight: 500; }
+  .chip { padding: 2px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+  .top .spacer { flex: 1; }
+  .top .btn { height: 30px; }
+
+  .viewer { flex: 1; overflow: auto; padding: 26px 24px 40px; background: #E9EBE6; scrollbar-width: thin; }
+  .page {
+    width: min(640px, 100%); margin: 0 auto; padding: 44px 48px 40px; background: #fff; border-radius: 3px;
+    box-shadow: 0 1px 2px rgba(27, 36, 32, .08), 0 12px 32px -12px rgba(27, 36, 32, .22);
+    font-variant-numeric: tabular-nums;
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; }
+  .issuer b { display: block; font-size: 15px; font-weight: 600; }
+  .issuer span { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .head h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.02em; color: var(--accent); }
+  .meta { display: grid; grid-template-columns: 1fr auto; gap: 26px; margin-bottom: 26px; font-size: 13px; }
+  .meta dl { display: grid; grid-template-columns: auto auto; gap: 3px 18px; margin: 0; }
+  .meta dt { color: var(--muted); } .meta dd { margin: 0; text-align: right; font-weight: 500; }
+  .to small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+  .to b { font-size: 15px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 0; border-bottom: 1.5px solid var(--ink); }
+  th:last-child, td.amt { text-align: right; }
+  td { padding: 11px 0; border-bottom: 1px solid var(--line); }
+  td .what { display: inline-block; }
+  td.amt span { display: inline-block; }
+  .sum { display: flex; justify-content: flex-end; margin-top: 16px; }
+  .sum .total { display: inline-flex; gap: 28px; align-items: baseline; padding: 10px 14px; border-radius: 6px; background: var(--accent-soft); }
+  .sum .total span { color: var(--muted); font-size: 13px; font-weight: 500; }
+  .sum .total b { font-size: 19px; font-weight: 600; }
+  /* A narrow or short window (next to Mail or Sheets) still shows every line and the total. */
+  @media (max-width: 760px) {
+    .top .demo-mark, .top .btn { display: none; }
+    .crumbs { white-space: nowrap; }
+  }
+  @media (max-width: 600px) {
+    .viewer { padding: 12px 10px 20px; }
+    .page { padding: 22px 22px 20px; }
+    .head { margin-bottom: 16px; } .meta { margin-bottom: 14px; gap: 14px; }
+    .issuer span:last-child { display: none; }
+    td { padding: 7px 0; } .sum { margin-top: 10px; } .foot { display: none; }
+  }
+  @media (max-height: 420px) {
+    .top { padding: 6px 12px; } .brand .names span { display: none; }
+    .viewer { padding: 8px 8px 12px; } .page { padding: 14px 18px; }
+    .head, .meta .to, .issuer { display: none; } .meta { margin-bottom: 8px; font-size: 12px; }
+    .meta dl { grid-template-columns: auto auto auto auto auto auto; gap: 2px 8px; }
+    th { padding: 4px 0; } td { padding: 4px 0; font-size: 13px; } .sum { margin-top: 6px; }
+    .sum .total { padding: 5px 10px; } .sum .total b { font-size: 16px; } .foot { display: none; }
+  }
+  .foot { margin-top: 34px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.6; }
+</style>
+</head>
+<body class="invoice">
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="tile"><svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-2.5-1.6L12 20.5l-2.5-1.6L7 20.5z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/></svg></span>
+      <span class="names"><b>{{NAME}}</b><span>{{STUDIO}}</span></span>
+    </div>
+    <div class="crumbs">Invoices <span>/</span> <b id="crumb"></b> <span class="chip" id="chip"></span></div>
+    <span class="spacer"></span>
+    <span class="demo-mark">Practice app · made-up data</span>
+    <button class="btn" aria-label="Print"><svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/></svg>Print</button>
+    <button class="btn" aria-label="Download PDF"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>PDF</button>
+  </header>
+  <div class="viewer">
+    <article class="page" aria-label="Invoice">
+      <div class="head">
+        <div class="issuer"><b>{{STUDIO}}</b><span>14 Lakeview Road, Kochi 682001</span><span>accounts@tinbird.example</span></div>
+        <h1>Invoice</h1>
+      </div>
+      <div class="meta">
+        <div class="to"><small>Billed to</small><b id="customer"></b></div>
+        <dl><dt>Invoice</dt><dd id="number"></dd><dt>Issued</dt><dd>2 January</dd><dt>Due</dt><dd id="due"></dd></dl>
+      </div>
+      <table><thead><tr><th>Description</th><th>Amount (₹)</th></tr></thead><tbody id="lines"></tbody></table>
+      <div class="sum"><div class="total" id="total"><span>Total</span><b id="totalv"></b></div></div>
+      <div class="foot">Thank you for working with us. Payment within 30 days to the account on file.</div>
+    </article>
+  </div>
+</div>
+<script src="/common.js"></script>
+<script>
+(async () => {
+  const { el } = desk;
+  const data = await desk.data();
+  const $ = (id) => document.getElementById(id);
+  $("crumb").textContent = data.number || "";
+  $("number").textContent = data.number || "";
+  $("customer").textContent = data.customer || "";
+  $("due").textContent = data.due || "";
+  $("chip").textContent = data.due ? `Due ${data.due}` : "Draft";
+  $("totalv").textContent = String(data.total ?? "");
+  const items = [], amounts = [];
+  for (const [name, amount] of data.lines || []) {
+    const what = el("span", { class: "what" }, name), amt = el("span", {}, String(amount));
+    items.push(what); amounts.push(amt);
+    $("lines").append(el("tr", {}, el("td", {}, what), el("td", { class: "amt" }, amt)));
+  }
+  desk.report(() => {
+    const map = { total: $("total") };
+    items.forEach((e, i) => { map["item" + i] = e; map["line" + i] = amounts[i]; });
+    return { boxes: desk.boxes(map) };
+  });
+})();
+</script>
+</body>
+</html>

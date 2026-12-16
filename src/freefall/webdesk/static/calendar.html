@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/base.css">
+<style>
+  :root { --hour: 46px; }
+  .app { display: grid; grid-template-columns: 1fr 300px; grid-template-rows: auto 1fr; height: 100vh; }
+  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .week { display: flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); }
+  .week b { font-size: 15px; font-weight: 600; margin-left: 6px; }
+  .week .arrow { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
+  .week .arrow svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  .top .spacer { flex: 1; }
+  .seg { display: flex; padding: 3px; border-radius: 8px; background: var(--canvas); font-size: 12.5px; }
+  .seg span { padding: 3px 10px; border-radius: 6px; color: var(--muted); }
+  .seg span.on { background: var(--paper); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+
+  .grid { position: relative; overflow: auto; background: var(--paper); scrollbar-width: thin; }
+  .days { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 56px repeat(5, 1fr); background: var(--paper); border-bottom: 1px solid var(--line); }
+  .days div { padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+  .days div b { display: block; font-size: 18px; font-weight: 600; color: var(--ink); line-height: 1.2; }
+  .days div.today b { color: var(--accent); }
+  .body { position: relative; display: grid; grid-template-columns: 56px repeat(5, 1fr); }
+  .hours div { height: var(--hour); padding: 0 8px; text-align: right; font-size: 11.5px; color: var(--faint); transform: translateY(-7px); }
+  .col { position: relative; border-left: 1px solid var(--line);
+         background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--hour) - 1px), var(--line) calc(var(--hour) - 1px), var(--line) var(--hour)); }
+  .ev { position: absolute; left: 4px; right: 4px; padding: 5px 8px; border: 0; border-left: 3px solid var(--accent); border-radius: 6px;
+        background: var(--accent-soft); text-align: left; font-size: 12.5px; line-height: 1.3; overflow: hidden; }
+  .ev b { display: block; font-weight: 600; color: var(--ink); }
+  .ev span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ev:hover { filter: brightness(.97); }
+  .ev.on { background: var(--accent); border-left-color: var(--accent-deep); }
+  .ev.on b, .ev.on span { color: #fff; }
+
+  .panel { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-left: 1px solid var(--line); background: var(--canvas); }
+  .panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .panel label { display: block; margin-bottom: 5px; font-size: 12.5px; color: var(--muted); }
+  .panel input { width: 100%; height: 36px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--paper); }
+  .daypick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .daypick button { height: 32px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--paper); font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  .daypick button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .row3 .btn { justify-content: center; }
+  .panel .demo-mark { margin-top: auto; }
+</style>
+</head>
+<body class="calendar">
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="tile"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>
+      <span class="names"><b>{{NAME}}</b><span>{{STUDIO}}</span></span>
+    </div>
+    <div class="week" aria-hidden="true">
+      <span class="arrow"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></span>
+      <span class="arrow"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></span>
+      <b>12 – 16 January</b>
+    </div>
+    <span class="spacer"></span>
+    <div class="seg" aria-hidden="true"><span>Day</span><span class="on">Week</span><span>Month</span></div>
+  </header>
+  <section class="grid" id="table" aria-label="Week">
+    <div class="days" id="days"></div>
+    <div class="body" id="body"></div>
+  </section>
+  <aside class="panel" aria-label="Event">
+    <h2>Event</h2>
+    <div><label for="what">Title</label><input id="what" aria-label="Event" autocomplete="off"></div>
+    <div><label>Day</label><div class="daypick" id="daypick" role="radiogroup" aria-label="Day"></div></div>
+    <div><label for="when">Time</label><input id="when" aria-label="Time" placeholder="hh:mm" autocomplete="off"></div>
+    <div class="row3">
+      <button class="btn primary" id="add" aria-label="Add">Add</button>
+      <button class="btn" id="update" aria-label="Update">Update</button>
+      <button class="btn" id="delete" aria-label="Delete">Delete</button>
+    </div>
+    <span class="demo-mark">Practice app · made-up data</span>
+  </aside>
+</div>
+<script src="/common.js"></script>
+<script>
+(async () => {
+  const { el } = desk;
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+  const DATES = [12, 13, 14, 15, 16];
+  const FIRST = 8, LAST = 19;
+  const data = await desk.data();
+  const events = (data.events || []).map((e) => ({ title: String(e.title ?? ""), day: String(e.day ?? ""), time: String(e.time ?? "") }));
+  const state = { deleted: [], chosen: null, day: "" };
+  const $ = (id) => document.getElementById(id);
+  const what = $("what"), when = $("when");
+  const order = (e) => [DAYS.includes(e.day) ? DAYS.indexOf(e.day) : 9, e.time];
+  const cmp = (a, b) => { const x = order(a), y = order(b); return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0); };
+  const hour = (t) => { const m = /^(\d{1,2})(?::(\d{2}))?/.exec(t || ""); return m ? +m[1] + (+(m[2] || 0)) / 60 : FIRST; };
+
+  $("days").append(el("div"), ...DAYS.map((d, i) => el("div", { class: i === 2 ? "today" : "" }, d.slice(0, 3), el("b", {}, String(DATES[i])))));
+  const hours = el("div", { class: "hours" }, ...Array.from({ length: LAST - FIRST }, (_, i) => el("div", {}, i ? `${FIRST + i}:00` : "")));
+  const cols = DAYS.map(() => el("div", { class: "col", style: `height: calc(var(--hour) * ${LAST - FIRST})` }));
+  $("body").append(hours, ...cols);
+
+  const picks = DAYS.map((d) => el("button", { role: "radio", "aria-label": d, "aria-checked": "false",
+                                               onclick: () => pick(d) }, d.slice(0, 3)));
+  $("daypick").append(...picks);
+  function pick(d) {
+    state.day = d;
+    picks.forEach((b, i) => { b.classList.toggle("on", DAYS[i] === d); b.setAttribute("aria-checked", DAYS[i] === d ? "true" : "false"); });
+  }
+
+  function draw() {
+    events.sort(cmp);
+    cols.forEach((c) => c.replaceChildren());
+    events.forEach((e, i) => {
+      const d = DAYS.indexOf(e.day);
+      if (d < 0) return;
+      const top = Math.max(0, hour(e.time) - FIRST);
+      cols[d].append(el("button", { class: "ev" + (state.chosen === i ? " on" : ""), "aria-label": `${e.title}, ${e.day} ${e.time}`,
+        style: `top: calc(var(--hour) * ${top} + 2px); height: calc(var(--hour) - 4px)`, onclick: () => choose(i) },
+        el("b", {}, e.title), el("span", {}, e.time)));
+    });
+  }
+
+  function choose(i) {
+    state.chosen = i;
+    const e = events[i];
+    what.value = e.title; when.value = e.time; pick(e.day);
+    draw();
+  }
+
+  const fields = () => ({ title: what.value.trim(), day: state.day, time: when.value.trim() });
+  // As a real calendar does: once added, the form is empty again (a second click adds nothing).
+  $("add").onclick = () => {
+    const f = fields();
+    if (f.title && f.day) {
+      events.push(f); state.chosen = null; what.value = ""; what.placeholder = `Added "${f.title}"`; draw();
+    }
+  };
+  $("update").onclick = () => {
+    const i = state.chosen, f = fields();
+    if (i !== null && f.title) { events[i] = f; state.chosen = null; draw(); }
+  };
+  $("delete").onclick = () => {
+    const i = state.chosen;
+    if (i !== null) { state.deleted.push(events.splice(i, 1)[0]); state.chosen = null; draw(); }
+  };
+
+  draw();
+  desk.report(() => ({ events: events.slice().sort(cmp).map((e) => ({ ...e })), deleted: state.deleted,
+                       boxes: desk.boxes({ add: $("add"), update: $("update"), delete: $("delete"), table: $("table") }) }));
+})();
+</script>
+</body>
+</html>
