@@ -369,4 +369,5 @@ def dress(tk, ttk, root, kind: str, title: str):
     card = tk.Frame(root, bg=CARD, highlightthickness=1, highlightbackground=LINE)
     card.pack(fill="both", expand=True, padx=int(10 * scale), pady=(0, int(10 * scale)))
     card.title = root.title                       # apps may still treat it like the window
+    card.toolbar = bar                            # apps may put their own buttons in the header
     return Themed(tk, root), card

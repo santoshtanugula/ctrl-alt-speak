@@ -215,6 +215,9 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
                 button = tl
             elif re.fullmatch(r"x[1-3]", tl):
                 count = int(tl[1:])
+            elif tl in {"1", "2"}:
+                # a bare click count, as in "click 148 591 left 1" (seen from Qwen): 1 single, 2 double
+                count = int(tl)
             else:
                 return bad(f"unknown click option {t!r}")
         if not 1 <= count <= 3:
