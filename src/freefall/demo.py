@@ -45,6 +45,7 @@ SCENES = [
           latin='"Demo Notes" window mein Shopping naam ka naya note banao. Usmein doodh, ande aur chawal '
                 'likho, har ek alag line par.  (Hindi, shown here in Latin letters)'),
     Scene("three-apps", "Three apps, one sentence: reads a total, types it, sends it.", 24),
+    Scene("cal-from-mail", "Puts a meeting from a mail into the calendar.", 16),
 ]
 
 # Each scene laid out to fill the stage: (inside width, inside height, left, top of the window) in
@@ -63,6 +64,7 @@ LAYOUTS = {
     "three-apps": {"invoice": (398, 290, 27, _TOP),
                    "sheet": (398, _H - 290 - 27 - TITLE_H, 27, _TOP + TITLE_H + 290 + 27),
                    "mail": (797, _H, 454, _TOP)},
+    "cal-from-mail": {"mail": (560, _H, 27, _TOP), "calendar": (635, _H, 614, _TOP)},
 }
 STAGE_COLOUR = "#262D5E"         # our ink family: the light windows stand out
 MAX_HOLD_S = 0.6                 # an unchanged picture stays at most this long ("pauses shortened")
@@ -147,6 +149,27 @@ def windows_top_down():
         if buf.value == STAGE_TITLE:
             break
         h = u.GetWindow(h, 2)                                                      # GW_HWNDNEXT
+    return out
+
+
+def film_track() -> dict:
+    """Where our things are in this frame, in stage pixels: the practice windows, the bar and our
+    pointer (the camera follows the work; the bar is laid on top of the film)."""
+    from . import bar, demodesk, pointer
+
+    l, t, _, _ = work_area()
+    wanted = set(demodesk.TITLES.values())
+    out: dict = {"windows": {}}
+    for title, (a, b, c, d), shown in windows_top_down():
+        if not shown:
+            continue
+        rect = [a - l, b - t, c - l, d - t]
+        if title in wanted:
+            out["windows"].setdefault(title, rect)
+        elif title == bar.TITLE and "bar" not in out:
+            out["bar"] = rect
+        elif title == pointer.POINTER_TITLE and "pointer" not in out:
+            out["pointer"] = [(rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2]
     return out
 
 
@@ -462,6 +485,14 @@ def run_stage(seconds: float) -> int:
     back.setPalette(pal)
     back.setAutoFillBackground(True)
     back.setGeometry(int(l / ratio), int(t / ratio), int((r - l) / ratio), int((b - t) / ratio))
+    if os.environ.get("FREEFALL_FILM") == "1":          # a desktop's wallpaper behind the apps
+        from . import film
+
+        paper = QtWidgets.QLabel(back)
+        pix = QtGui.QPixmap(str(film.wallpaper_file((r - l, b - t))))
+        pix.setDevicePixelRatio(ratio)
+        paper.setPixmap(pix)
+        paper.setGeometry(0, 0, int((r - l) / ratio), int((b - t) / ratio))
     back.show()
     raise_stage(int(back.winId()))
     g = bar.GlassBar(on_tap=lambda: None, wake_word="chotu")
@@ -518,7 +549,8 @@ def spoken(question: str) -> str:
 
 
 def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=print,
-                  score: str | None = None, voice: bool = True, only: list[str] | None = None) -> dict:
+                  score: str | None = None, voice: bool = True, only: list[str] | None = None,
+                  film: bool = False) -> dict:
     """Run the scenes on the stage and record them. Without `live` (the stage check), opens
     the first scene's apps for 3 s and records, with no model."""
     from PIL import Image
@@ -530,22 +562,29 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     from .safety import voiceconfirm as vc
 
     plan = scenes(only=only) if live else scenes(only=only)[:1]
+    if film:
+        os.environ["FREEFALL_FILM"] = "1"               # the stage shows a wallpaper
     stage = start_stage(60.0 + sum(s.budget_s * 3 for s, _ in plan))
     raw = out.parent / (out.stem + "-raw")
     shutil.rmtree(raw, ignore_errors=True)
-    rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box, spool=raw)
+    if film:
+        from . import film as filming
+
+        rec = filming.Film(out.with_name(out.stem + "-raw.mkv"), work_area(), check=stage_box, track=film_track)
+    else:
+        rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box, spool=raw)
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions
     speech: list[tuple[float, str]] = []                # (time, words) the assistant says out loud
     keep: list[tuple[float, float]] = []                # moments shown in full: a question, a result
     drop: list[tuple[float, float]] = []                # cut out: empty stage, windows opening or closing
     cut_from = 0.0                                      # start of the stretch to cut before the next scene
     hold: list[tuple[float, float]] = []                # (time, seconds) a question stays on screen
-    now = lambda: time.monotonic() - rec._t0
+    now = lambda: time.monotonic() - (rec.t0 if film else rec._t0)
     results = []
     rec.start()
     try:
         for i, (scene, task) in enumerate(plan):
-            marks.append((time.monotonic() - rec._t0, i))
+            marks.append((now(), i))
             raise_stage_by_title()                   # above anything that came up since; its apps open above it
             os.environ["FREEFALL_PLACES"] = json.dumps(LAYOUTS.get(task.key, {}))
             try:
@@ -615,6 +654,18 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
             stage.wait(10)
         except subprocess.TimeoutExpired:
             stage.kill()
+    if film:
+        drop.append((cut_from, end + 1.0))
+        info = filming.render(rec.out, out, keep=keep, skip=drop,
+                              audio_events=speech if (voice and live) else None,
+                              end_card=lambda size: end_card(size, score, [
+                                  "Every task checked exactly, in practice apps with made-up data",
+                                  "Run the same tasks yourself: python -m freefall opentest"]),
+                              gif=out.with_suffix(".gif"))
+        rec.out.unlink(missing_ok=True)
+        rec.out.with_suffix(".json").unlink(missing_ok=True)
+        return {"frames": rec.frames, "dropped": rec.dropped, "seconds": round(info["seconds"], 1),
+                "results": results, "written": [str(out), str(out.with_suffix(".gif"))], **info}
     # Pauses shortened: a stretch where nothing below the bar changes is held at most MAX_HOLD_S.
     times = [t for t, _ in rec.frames]
     keys = []

@@ -1125,7 +1125,8 @@ def cmd_demo(args) -> int:
     folder = Path.home() / ".freefall" / "demo"
     out = Path(args.out) if args.out else folder / ("demo" if args.live else "stage-check")
     info = demo.record_scenes(folder, out, model, live=args.live, score=args.score, voice=not args.no_voice,
-                              only=[k.strip() for k in (args.scenes or "").split(",") if k.strip()] or None)
+                              only=[k.strip() for k in (args.scenes or "").split(",") if k.strip()] or None,
+                              film=bool(getattr(args, "film", False)))
     print(f"{info['frames']} frames kept, {info['dropped']} dropped (something not ours was on the stage), "
           f"{info['seconds']} s")
     for r in info["results"]:
@@ -1321,6 +1322,7 @@ def build_parser() -> argparse.ArgumentParser:
                                     "(left off when not given: never made up)")
     dm.add_argument("--no-voice", action="store_true", help="no speech track")
     dm.add_argument("--scenes", help="only these scenes, e.g. show-send,inv2sheet,reply (those that passed live twice)")
+    dm.add_argument("--film", action="store_true", help="30 fps recording with a camera that follows the work, waits played faster")
     dm.add_argument("--stage", action="store_true", help=argparse.SUPPRESS)
     dm.add_argument("--seconds", type=float, default=300.0, help=argparse.SUPPRESS)
     dm.set_defaults(func=cmd_demo)

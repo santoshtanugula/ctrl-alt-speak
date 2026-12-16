@@ -57,11 +57,11 @@ def has(kind: str) -> bool:
 
 
 def window_place(inside: tuple) -> tuple[int, int, int, int]:
-    """A practice-app place (width, height, left, top of the inside, in design pixels) as a browser
-    window: the browser's own bar (tabs and address, about 82 design pixels) goes above the inside,
-    and the window's top stays where the Tk title bar was."""
+    """A practice-app place (width, height of the inside, left, top, in design pixels) as a browser
+    window of the same outer size as the Tk window (its title bar is about 31): the browser's own
+    bar takes its room from the page, so layouts made for the Tk apps still fit the stage."""
     w, h, x, y = (int(v) for v in inside)
-    return w, h + 82 - 30, x, y
+    return w, h + 31, x, y
 
 
 def browser() -> tuple[str, str]:
