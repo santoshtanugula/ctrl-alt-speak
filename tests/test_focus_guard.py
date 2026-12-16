@@ -472,3 +472,26 @@ def test_the_next_turn_may_click_again():
     _switching(brain)
     asyncio.run(brain.run("t"))
     assert clicks(backend) != []
+
+
+def test_a_show_me_answer_is_done_without_a_screen_check():
+    # A show-only answer clicks and types nothing, so there is nothing on screen to check.
+    brain, backend = live(['show 100 100 "Send"\nsay "Send is at the bottom right."\ndone "shown"\n', "done\n"],
+                          max_turns=3)
+    brain.cfg.verify_done = True
+    async def never(*a, **k):
+        return 0.0
+    brain._verify_done = never
+    result = asyncio.run(brain.run("where is the send button?"))
+    assert result.status == "done" and result.turns == 1
+
+
+def test_a_task_that_acted_is_still_checked():
+    brain, backend = live(['type "hi"\nshow 100 100 "here"\ndone "ok"\n', 'done "ok"\n'], max_turns=1)
+    brain.cfg.verify_done = True
+    brain.foreground = lambda: ("pad", "pythonw")
+    async def never(*a, **k):
+        return 0.0
+    brain._verify_done = never
+    result = asyncio.run(brain.run("type hi and show me where"))
+    assert result.status != "done"
