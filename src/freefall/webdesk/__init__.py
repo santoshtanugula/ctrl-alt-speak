@@ -198,12 +198,13 @@ def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(n, 4_000_000))      # read it first: refusing unread breaks the connection
             # Only JSON: another site's page can send text/plain without asking first, but JSON
             # makes the browser ask (a preflight), and this server never says yes to one.
             if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 return self._refuse(415)
             try:
-                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                body = json.loads(raw.decode("utf-8") or "{}")
             except ValueError:
                 return self._refuse(400)
             if not isinstance(body, dict):
