@@ -2,7 +2,9 @@
 and the speech track places each line when it was said without overlapping."""
 import wave
 
-import numpy as np
+import pytest
+
+np = pytest.importorskip("numpy")          # the Linux job installs no numpy
 from PIL import Image
 
 from freefall import demo
