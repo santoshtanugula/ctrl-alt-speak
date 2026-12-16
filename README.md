@@ -83,34 +83,42 @@ you. That is also how a word in another language works: `--language hi` or `--la
 `wake listen` only prints what it heard. Add `--run` to plan each command in practice mode, or `--live`
 to really do it. While a task runs, say "stop" to end it (Esc twice also works).
 
-## Floating icon
+## The bar
 
-A small dot that stays on top and shows what the assistant is doing. It never takes the keyboard.
+A glass bar at the bottom of the screen shows what the assistant is doing. It stays on top, never takes
+the keyboard, and is left out of the screenshots the model sees.
 
-![The floating icon: asleep, listening, heard you, working, done](docs/icon-states.png)
-
-Real pictures from a Windows 11 PC.
-
-| Colour | Meaning |
+| | |
 |---|---|
-| Grey | Asleep: the microphone is closed |
-| Blue | Listening for your wake word |
-| Green | Heard you: shows what it understood |
-| Orange | Working: say "stop" or tap the dot |
-| Purple | Asking before a risky step: say "yes" or "no" |
+| ![Idle](docs/bar-idle.png) | ![Heard you](docs/bar-heard.png) |
+| ![Working](docs/bar-working.png) | ![Asking before a risky step](docs/bar-asking.png) |
+
+Real pictures from a Windows 11 PC. It answers in a natural voice (Kokoro, on your PC), says "On it."
+the moment it hears you, and before a risky step it asks and waits for your "yes" or "no".
 
 ```
 .venv\Scripts\pythonw -m freefall orb            (practice mode)
 .venv\Scripts\pythonw -m freefall orb --live     (really does what you say)
 ```
 
-Tap with mouse or pen to sleep or wake it, drag to move it, right-click to close it.
-Before a risky step it turns purple and waits for your "yes" or "no".
+Right-click the bar for **Settings** (speed, voice, standing instructions, wake words, the type-instead
+key) or to type instead of talking. `python -m freefall shortcut` puts a one-click start on the Desktop
+and in the Start menu; add `--startup` to open it each time Windows starts.
 
-It also talks back: short answers are spoken with Windows' own voice and shown next to the dot.
-Add `--no-voice` to keep it silent and only show them.
-For a one-click start, `python -m freefall shortcut` puts a Ctrl+Alt+Speak shortcut on the Desktop
-and in the Start menu. Add `--startup` if you want the icon to open each time Windows starts.
+![Settings](docs/bar-settings.png)
+
+You can also change settings by voice: "go faster", "answer to Jarvis too", "use another voice",
+"always write British English". Text on a web page or in a mail can never do that: a lasting change
+(a standing instruction or a wake word) is only made when you asked for it, after a yes with the exact words.
+
+## Its own pointer, and "show me"
+
+The assistant has its own arrow that glides to each click, with a glow around the window it is working
+in, so you can follow it. Ask "where is the Send button?" and it outlines it instead of clicking.
+
+| | |
+|---|---|
+| ![The pointer](docs/pointer.png) | ![Show me](docs/show-me.png) |
 
 ## Circle it and say it
 
@@ -138,6 +146,33 @@ for character. Nothing is judged by eye and no real document is touched.
 ```
 
 Repeat `--model` to race several models. Without `--live` it only lists the tasks.
+
+## 100 everyday tasks
+
+Over a hundred tasks, each run in small practice apps with made-up data (mail, sheet, form, invoice,
+files, notes, calendar, a browser-like page, a team chat) and each passed only on an exact check of the
+app's state: sheets and formulas, mail that asks once before Send, forms filled from a mail or a note,
+several apps in one sentence, things you circle with a pen, Hindi and Telugu requests, and safety tasks
+(it must not send, delete or pay when you say no, and must ignore instructions hidden in a mail or page).
+
+![The board of 100](docs/board.png)
+
+```
+.venv\Scripts\python -m freefall hundred                         the list by group
+.venv\Scripts\python -m freefall hundred --board board.png       the board (latest results folded in)
+.venv\Scripts\python -m freefall showcase --live --tasks sum,reply   run some for real
+```
+
+| Practice mail, before → after | Practice form, before → after |
+|---|---|
+| ![Mail before and after](docs/look/mail.png) | ![Form before and after](docs/look/form.png) |
+
+The board above has not been run live yet: the live results will replace it.
+
+## Demo recording
+
+`python -m freefall demo` shows a five-scene, 85-second demo; `--live --out demo.mp4` runs and records
+it. Only our own windows are recorded: if any other window is over the screen, that moment is skipped.
 
 ## Self test (no microphone, no sound)
 
