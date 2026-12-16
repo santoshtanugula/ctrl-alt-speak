@@ -224,6 +224,8 @@ class Brain:
         self._popup_click_t = 0.0
         self.popup_rect: Callable[[int], tuple[float, float, float, float] | None] | None = None
         self._open_list: tuple[float, float, float, float] | None = None
+        self._zoom_at: tuple[float, float] | None = None
+        self._dead_spots: list[list[float]] = []
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
@@ -493,6 +495,16 @@ class Brain:
                                  "from there. Do not repeat the focus or waitfor line.")
         if not self.cfg.dry_run and self._skip_rest is None and cmd.verb in MUTATING:
             await self._list_opened(cmd)
+        if not self.cfg.dry_run and self._skip_rest is None and cmd.verb in ("click", "double"):
+            x, y = cmd.args.get("x"), cmd.args.get("y")
+            if any(s[2] >= 2 and abs(s[0] - x) <= DEAD_NEAR and abs(s[1] - y) <= DEAD_NEAR
+                   for s in self._dead_spots if isinstance(x, (int, float)) and isinstance(y, (int, float))):
+                # Live: one dead spot was clicked 9 to 13 times in a row (a radio button one off).
+                self._skip_rest = "that spot was clicked twice already and changed nothing either time"
+                self._zoom_at = (x, y)
+                self.feedback.append(
+                    f"Stopped before {cmd.as_written}: {self._skip_rest}. If what you wanted there is already "
+                    "set, move on to the next step. Otherwise it is somewhere else: read its position again.")
         if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "focus", "done", "point"}:
             self.confirmed.append(f"{cmd.as_written} (skipped: not run)")
             self.print(f"  skipped {cmd.raw}")
@@ -923,6 +935,17 @@ class Brain:
                 self.extra_images.append(got[0])
                 context += "\n" + got[1]
         self._open_list = None
+        if self._zoom_at is not None and frames:
+            from .listruler import spot_closeup
+
+            try:
+                got = spot_closeup(frames[-1], *self._zoom_at, self.space)
+            except Exception:
+                got = None
+            if got:
+                self.extra_images.append(got[0])
+                context += "\n" + got[1]
+        self._zoom_at = None
         self.feedback = []
         if self.keep_frame is not None and frames:
             self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
@@ -1337,6 +1360,14 @@ class Brain:
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+            x, y = cmd.args.get("x"), cmd.args.get("y")
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                spot = next((s for s in self._dead_spots if abs(s[0] - x) <= DEAD_NEAR and abs(s[1] - y) <= DEAD_NEAR), None)
+                if spot is None:
+                    self._dead_spots.append([x, y, 1])
+                else:
+                    spot[2] += 1
+                self._zoom_at = (x, y)
             if self._turn_clicks and self._turn_clicks[-1][2]:
                 self._turn_clicks[-1][3] = False
 
@@ -1624,6 +1655,8 @@ class Brain:
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
         self._showed, self._acted = False, False
         self._fields_held = {}
+        self._dead_spots: list[list[float]] = []
+        self._zoom_at: tuple[float, float] | None = None
         self._repeat_held = set()
         self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):
@@ -1861,6 +1894,7 @@ SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go 
 ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|send|post|confirm|done|"
                   r"reply|forward|pay|buy|order|publish|share|invite|upload|import|delete|remove)\b", re.I)
 # Words in the user's own request that mean a button has to be pressed for the task to count.
+DEAD_NEAR = 8   # screenshot pixels: clicks this close count as the same spot
 FILLS = re.compile(r"\b(fill|form|field|enter|choose|select|pick)\b", re.I)
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 

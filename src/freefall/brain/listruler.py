@@ -61,3 +61,66 @@ def list_closeup(frame: Frame, rect: Rect, space: str) -> tuple[Frame, str] | No
             f"coordinates written beside it. Click the option you want at x {cx} and the y of the middle of "
             f"its row, read off those numbers.")
     return pic, note
+
+
+def spot_closeup(frame: Frame, x: float, y: float, space: str) -> tuple[Frame, str] | None:
+    """(picture, note): the area around a click that changed nothing, enlarged, with x and y rulers
+    in the model's own numbers and a cross where it clicked.
+
+    Live, the planner clicked the same dead spot 9 to 13 times in a row on a row of radio buttons
+    about 40 screenshot pixels apart, one option off each time."""
+    w, h = 300, 150
+    left = int(min(max(0, x - w / 2), max(0, frame.width - w)))
+    top = int(min(max(0, y - h / 2), max(0, frame.height - h)))
+    img = Image.open(BytesIO(frame.jpeg)).convert("RGB")
+    crop = img.crop((left, top, min(frame.width, left + w), min(frame.height, top + h)))
+    if crop.width < 20 or crop.height < 20:
+        return None
+    scale = 2.5
+    big = crop.resize((int(crop.width * scale), int(crop.height * scale)), Image.LANCZOS)
+    gx, gy = 64, 30
+    out = Image.new("RGB", (big.width + gx, big.height + gy), (255, 255, 255))
+    out.paste(big, (gx, gy))
+    draw = ImageDraw.Draw(out)
+    try:
+        font = ImageFont.load_default(size=16)
+    except TypeError:
+        font = ImageFont.load_default()
+
+    def to_model(v: float, size: int) -> float:
+        return v * 1000 / size if space == NORM1000 else v
+
+    def to_shot(v: float, size: int) -> float:
+        return v * size / 1000 if space == NORM1000 else v
+
+    for axis in ("x", "y"):
+        size = frame.width if axis == "x" else frame.height
+        lo = left if axis == "x" else top
+        hi = lo + (crop.width if axis == "x" else crop.height)
+        a, b = to_model(lo, size), to_model(hi, size)
+        step = 5 if b - a <= 120 else 10 if b - a <= 240 else 20
+        v = int(a // step + 1) * step
+        while v < b:
+            p = (to_shot(v, size) - lo) * scale
+            major = v % (2 * step) == 0
+            color = (229, 71, 107) if major else (245, 163, 0)
+            if axis == "y":
+                draw.line([(gx - (16 if major else 8), gy + p), (gx + 4, gy + p)], fill=color, width=2)
+                if major:
+                    draw.text((2, gy + p - 9), str(v), fill=(20, 26, 58), font=font)
+            else:
+                draw.line([(gx + p, gy - (12 if major else 6)), (gx + p, gy + 4)], fill=color, width=2)
+                if major:
+                    draw.text((gx + p - 14, 0), str(v), fill=(20, 26, 58), font=font)
+            v += step
+    cx, cy = gx + (x - left) * scale, gy + (y - top) * scale
+    draw.line([(cx - 10, cy - 10), (cx + 10, cy + 10)], fill=(229, 71, 107), width=3)
+    draw.line([(cx - 10, cy + 10), (cx + 10, cy - 10)], fill=(229, 71, 107), width=3)
+    buf = BytesIO()
+    out.save(buf, "JPEG", quality=85)
+    mx, my = round(to_model(x, frame.width)), round(to_model(y, frame.height))
+    pic = Frame(jpeg=buf.getvalue(), width=out.width, height=out.height, t=frame.t, label="missed spot")
+    note = (f"The last picture is a close-up around your click at {mx} {my}, which changed nothing (red cross), "
+            "with x and y in your own coordinates along its edges. Find the exact thing you meant in it and read "
+            "its centre off those numbers.")
+    return pic, note
