@@ -154,6 +154,33 @@ def foreground_window() -> tuple[str, str] | None:
     return _title(u, hwnd), _app_of(hwnd)
 
 
+def window_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+    """The visible frame of a window in screen pixels (no drop shadow), or None if it is gone,
+    hidden or minimised."""
+    if not is_windows() or not hwnd:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    h = wintypes.HWND(hwnd)
+    if not u.IsWindow(h) or not u.IsWindowVisible(h) or u.IsIconic(h):
+        return None
+    r = wintypes.RECT()
+    try:
+        ok = ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(h, 9, ctypes.byref(r), ctypes.sizeof(r)) == 0
+    except OSError:
+        ok = False
+    if not ok and not u.GetWindowRect(h, ctypes.byref(r)):
+        return None
+    return r.left, r.top, r.right, r.bottom
+
+
+def app_of_hwnd(hwnd: int) -> str:
+    return _app_of(hwnd) if is_windows() else ""
+
+
 def foreground_hwnd() -> int | None:
     """Handle of the window in front. Two windows of one program can share a title
     (shown with two test pads on a real PC); only the handle tells them apart."""

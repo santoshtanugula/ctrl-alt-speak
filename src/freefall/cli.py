@@ -461,6 +461,7 @@ async def _run_async(args, cfg: Config) -> int:
         brain.own_at = own_window_at
         brain.front_id = foreground_hwnd
         brain.executor.front_id = foreground_hwnd
+        brain.closeups = _closeups(capturer, brain.never_look)
         if live:
             from .pointer import connect as _pointer
 
@@ -1211,6 +1212,24 @@ def _practice_front(allowed: list[str]) -> str:
             return ""
     return ("a window that is not one of this task's is in front and could not be moved behind; "
             "nothing was clicked or typed")
+
+
+def _closeups(capturer, never_look: list[str]):
+    """(window handles) -> full-resolution close-ups for the final done check. A window of a
+    never-look app, or one that is gone, is left out."""
+    def get(hwnds: list[int]):
+        from .neverlook import is_blocked
+        from .winplatform import app_of_hwnd, window_rect
+
+        boxes = []
+        for h in hwnds:
+            if never_look and is_blocked(app_of_hwnd(h), never_look):
+                continue
+            r = window_rect(h)
+            if r:
+                boxes.append(r)
+        return capturer.closeups(boxes)
+    return get
 
 
 def _window_guard(allowed: list[str]):
