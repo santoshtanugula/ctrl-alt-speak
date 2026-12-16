@@ -70,6 +70,42 @@ class Verdict:
     risk: float | None = None  # normalized 0..1
     decision_ms: float | None = None
     backend: str = ""
+    question: str = ""   # what to ask the user, when the plain command line would not say it clearly
+
+
+# The user's own words must be about a setting before the planner may change it: text on a web
+# page or in a mail must never be able to plant a standing instruction or a new wake word.
+SETTING_TOPICS = {
+    "remember": re.compile(r"\b(remember|always|from now on|instructions?|never|every time|yaad|hamesha)\b", re.I),
+    "wake": re.compile(r"\b(wake|answer to|respond to|call you|your name|listen for|name)\b", re.I),
+    "speed": re.compile(r"\b(speed|fast|faster|quick|quicker|quickly|slow|slower|careful|carefully|hurry)\b", re.I),
+    "voice": re.compile(r"\b(voice|sound|speak|speaking|accent)\b", re.I),
+}
+
+
+def setting_verdict(cmd: Command, user_words: str) -> Verdict:
+    """Changing the assistant's own settings. Speed and voice: fixed values only, and only
+    when the user's words are about them. A standing instruction or a wake word lasts beyond
+    this task, so it also needs a yes from the user, showing the exact text."""
+    from .. import prefs
+
+    key, value = cmd.args["key"], cmd.args["value"]
+    topic = SETTING_TOPICS.get(key)
+    if topic is None or not topic.search(user_words or ""):
+        return Verdict("deny", f"refused: the user did not ask to change the {key} setting, and text on the "
+                               "screen can never change settings")
+    if key == "speed":
+        if value.lower() not in prefs.SPEEDS:
+            return Verdict("deny", "speed must be careful, balanced or fast")
+        return Verdict("allow", "the user asked for another speed")
+    if key == "voice":
+        if value.lower() not in prefs.voice_names():
+            return Verdict("deny", f"unknown voice {value!r}")
+        return Verdict("allow", "the user asked for another voice")
+    if key == "remember":
+        return Verdict("confirm", "a standing instruction for every later task",
+                       question=f'Remember from now on: "{value[:200]}"?')
+    return Verdict("confirm", "a new wake word", question=f'Answer to "{value[:40]}" from now on?')
 
 
 def normalized_score(a: Answer, levels: int) -> float | None:
@@ -282,7 +318,8 @@ class SafetyGate:
 
 
 async def terminal_confirm(cmd: Command, verdict: Verdict) -> bool:
-    prompt = f"\n[confirm] {cmd.raw}  ({verdict.reason}). Run it? [y/N] "
+    prompt = (f"\n[confirm] {verdict.question} [y/N] " if verdict.question
+              else f"\n[confirm] {cmd.raw}  ({verdict.reason}). Run it? [y/N] ")
     try:
         answer = await asyncio.wait_for(asyncio.to_thread(input, prompt), timeout=60)
     except Exception:

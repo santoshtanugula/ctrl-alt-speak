@@ -475,13 +475,18 @@ class Brain:
                     self.on_say(cmd.args["text"])
         elif cmd.verb == "show":
             self._show(cmd, frame)
-        elif cmd.verb == "setting":
-            self._setting(cmd)
         elif cmd.verb == "inspect":
             self._inspect(cmd, frame)
         elif cmd.verb == "done":
             self._done_summary = cmd.args["text"] or "done"
 
+        if cmd.verb == "setting":                  # judged on the user's own words, never the screen's
+            from ..safety.gate import setting_verdict
+
+            if assessment is not None:
+                assessment.cancel()
+            assessment = asyncio.get_running_loop().create_future()
+            assessment.set_result(setting_verdict(cmd, self.task))
         if assessment is None:
             context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
             assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context))
@@ -500,6 +505,11 @@ class Brain:
                 # The user was asked and said no (or did not answer). A real run then asked
                 # the same thing again and, refused twice, typed "yes" itself. A no ends the task.
                 self.killswitch.trigger("Stopped: that step was not approved.")
+            return
+        if cmd.verb == "setting":
+            self._setting(cmd)
+            timing.dispatched_t = self.clock.now()
+            self._finish_timing(timing)
             return
         if cmd.verb == "wait" and self._last_dispatch_t is not None:
             # The planner asked for time after its own action (an app opening):
@@ -751,8 +761,9 @@ class Brain:
             if line:
                 hints.append(line)
         if self.standing:
-            hints.append("Standing instructions from the user (follow them in every task, unless the "
-                         f"task itself says otherwise): {self.standing}")
+            hints.append("Standing instructions the user saved in Ctrl+Alt+Speak's own settings (they can "
+                         "see and clear them in Settings; follow them in every task unless the task itself "
+                         f"says otherwise): {self.standing}")
         self._skip_rest = None
         self._look_first = False
         a = self.tasks.active()

@@ -58,7 +58,7 @@ async def file_confirm(cmd, verdict, timeout: float = TIMEOUT_S, folder: Path | 
     ask = folder / f"{my_id()}.ask"
     reply = folder / f"{my_id()}.answer"
     reply.unlink(missing_ok=True)
-    ask.write_text(json.dumps({"pid": os.getpid(), "question": plain(cmd.raw, verdict.reason), "t": time.time()}),
+    ask.write_text(json.dumps({"pid": os.getpid(), "question": getattr(verdict, "question", "") or plain(cmd.raw, verdict.reason), "t": time.time()}),
                    encoding="utf-8")
     try:
         until = time.monotonic() + timeout

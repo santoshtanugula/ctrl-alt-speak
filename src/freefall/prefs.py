@@ -21,6 +21,12 @@ SPEEDS = {"careful": "deliberate", "slow": "deliberate", "deliberate": "delibera
           "balanced": "balanced", "default": "balanced", "fast": "fast", "quick": "fast", "faster": "fast"}
 
 
+def voice_names() -> set[str]:
+    from . import voice as V
+
+    return {n.lower() for n in V.CATALOGUE} | {"windows", "off"}
+
+
 def files(folder: Path | None = None) -> dict[str, Path | None]:
     folder = folder or (Path(os.environ["FREEFALL_PREFS_DIR"]) if os.environ.get("FREEFALL_PREFS_DIR") else None)
     if folder is None:
