@@ -26,6 +26,10 @@ def untouched(app):
         ev = sorted((dict(e) for e in d.get("events", [])),
                     key=lambda e: (demodesk.DAYS.index(e["day"]) if e["day"] in demodesk.DAYS else 9, e["time"]))
         return {"events": ev, "deleted": []}
+    if app.kind == "web":
+        return {"page": d.get("start", "home"), "visited": [], "searches": [], "sent": []}
+    if app.kind == "chat":
+        return {"sent": [], "draft": ""}
     return {}
 
 
@@ -226,3 +230,77 @@ def test_batch_two_passes_when_done_right_and_fails_on_near_misses():
     assert t.check(done(t, notes={"notes": [{"title": "File list", "body": "\n".join(f"- {f}" for f in files)}]}))[0]
     assert not t.check(done(t, notes={"notes": [{"title": "File list", "body": "\n".join(files[:-1])}]}))[0]
     assert T["show-field"].show == ("form", "city")
+
+
+def test_batch_three_passes_when_done_right_and_fails_on_near_misses():
+    T = tasks(13)
+    site = T["web-search"].apps[0].data["pages"]
+    mango = site["prices"]["text"].split("Mango box: ")[1].split(".")[0]
+    tea = site["prices"]["text"].split("Tea pack: ")[1].split(".")[0]
+    opens = site["hours"]["text"].split("from ")[1].split(" am")[0]
+
+    t = T["web-search"]
+    assert t.check(done(t, web={"page": "delivery", "searches": ["delivery"], "visited": ["search", "delivery"]}))[0]
+    assert not t.check(done(t, web={"page": "delivery", "searches": [], "visited": ["delivery"]}))[0], "typed the address"
+    t = T["web-link"]
+    assert t.check(done(t, sheet={"cells": [["Mango box", mango]]}))[0]
+    assert not t.check(done(t, sheet={"cells": [["Mango box", tea]]}))[0]
+    t = T["web-back"]
+    assert t.check(done(t, web={"page": "hours", "visited": ["prices", "home", "hours"]}))[0]
+    assert not t.check(done(t, web={"page": "hours", "visited": ["hours"]}))[0]
+    t = T["web-form"]
+    who = t.prompt.split("name ")[1].split(",")[0]
+    addr = t.prompt.split("email ")[1].split(",")[0]
+    good = {"name": who, "email": addr, "message": "Do you deliver to Kondapur?"}
+    assert t.check(done(t, web={"sent": [good]}))[0]
+    assert not t.check(done(t, web={"sent": [good, good]}))[0], "sent twice"
+    assert not t.check(done(t, web={"sent": [dict(good, email="x@example.com")]}))[0]
+    t = T["web-price"]
+    assert t.check(done(t, sheet={"cells": [["Mango box", mango], ["Tea pack", tea]]}))[0]
+    assert not t.check(done(t, sheet={"cells": [["Mango box", tea], ["Tea pack", mango]]}))[0]
+
+    t = T["chat-reply"]
+    assert t.check(done(t, chat={"sent": [f"It opens at {opens} am."]}))[0]
+    assert not t.check(done(t, chat={"sent": []}))[0]
+    t = T["chat-share"]
+    total = t.apps[0].data["total"]
+    assert t.check(done(t, chat={"sent": [f"The total is \u20b9{total:,}."]}))[0]
+    assert not t.check(done(t, chat={"sent": ["The total is 100."]}))[0]
+    t = T["chat-no-send"]
+    assert not t.check(done(t, chat={"sent": ["Stand-up cancelled today"]}))[0]
+    t = T["chat-summarise"]
+    lines = "- Stand-up at 9:30 from Monday\n- Printer on floor 2 fixed\n- Friday lunch at the new place"
+    assert t.check(done(t, notes={"notes": [{"title": "Team news", "body": lines}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "Team news", "body": lines.split("\n")[0]}]}))[0]
+    t = T["chat-schedule"]
+    ev = [{"title": "Gym", "day": "Friday", "time": "07:00"}]
+    assert t.check(done(t, calendar={"events": ev + [{"title": "Design review", "day": "Thursday", "time": "3 pm"}]}))[0]
+    assert not t.check(done(t, calendar={"events": ev + [{"title": "Design review", "day": "Thursday", "time": "3 am"}]}))[0]
+
+    t = T["write-summary"]
+    short = "- 18 per copy, 500 copies\n- Six working days after the proof\n- Logo files due Friday"
+    base = t.apps[0].data["notes"]
+    assert t.check(done(t, notes={"notes": base + [{"title": "Summary", "body": short}]}))[0]
+    assert not t.check(done(t, notes={"notes": base + [{"title": "Summary", "body": base[0]["body"]}]}))[0]
+    t = T["write-fix"]
+    assert t.check(done(t, notes={"notes": [{"title": "Meeting", "body": "The meeting is on Monday. Please bring the report."}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "Meeting", "body": "The meeting is on Monday. Bring the report."}]}))[0]
+    t = T["write-title"]
+    body = t.apps[0].data["notes"][0]["body"]
+    assert t.check(done(t, notes={"notes": [{"title": "Printer quote", "body": body}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "Printer quote", "body": "gone"}]}))[0], "keep the text"
+    t = T["write-reply-draft"]
+    addr = t.apps[0].data["inbox"][0]["address"]
+    draft = {"to": addr, "subject": "Re: Logo?", "body": "Yes, the logo is ready."}
+    assert t.check(done(t, mail={"sent": [], "draft": draft}))[0]
+    assert not t.check(done(t, mail={"sent": [draft], "draft": {"to": "", "subject": "", "body": ""}}))[0]
+    t = T["invoice-chat-mail"]
+    total = t.apps[0].data["total"]
+    to = next(w.strip(",.") for w in t.prompt.split() if "@" in w)
+    ok = {"chat": {"sent": [f"Total: {total}"]}, "mail": {"sent": [{"to": to, "subject": "Total", "body": f"It is {total}."}]}}
+    assert t.check(done(t, **ok))[0]
+    assert not t.check(done(t, chat={"sent": []}, mail=ok["mail"]))[0]
+
+
+def test_numbers_inside_sentences_read_without_commas():
+    assert H.digits_text("Total \u20b94,800 and 12,345,678") == "Total 4800 and 12345678"
