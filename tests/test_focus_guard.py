@@ -423,3 +423,52 @@ def test_a_window_appearing_from_nothing_in_front_also_stops_long_text():
     brain.executor.front_id = lambda: None if len(typed(backend)) < 1 else 7
     asyncio.run(brain.run("t"))
     assert "".join(typed(backend)) == "a" * 20
+
+
+def clicks(backend):
+    return [e for e in backend.posted if e.kind in ("mouse_down", "left_down", "click") or "down" in e.kind and "key" not in e.kind]
+
+
+def _switching(brain, start=("Demo Sheet", "pythonw")):
+    front = [start]
+    brain.foreground = lambda: front[0]
+
+    def focus(want):
+        front[0] = (want, "pythonw")
+        return True
+
+    brain.focus_window = focus
+    return front
+
+
+def test_a_click_after_a_window_switch_waits_for_a_fresh_look():
+    """Live, clicks written in the same turn as the focus that fronted another window missed their
+    field 5 times in 39: they were read off a picture from before the switch."""
+    brain, backend = live(['focus "Demo Mail"\nclick 300 300\ntype "a@example.com"\ndone "ok"\n', 'say "x"\n'],
+                          max_turns=1)
+    _switching(brain)
+    result = asyncio.run(brain.run("t"))
+    assert clicks(backend) == [] and typed(backend) == [] and result.status != "done"
+    assert any("have not seen it yet" in f for f in brain.feedback)
+
+
+def test_typing_after_a_window_switch_is_not_held_back():
+    brain, backend = live(['focus "Demo Mail"\ntype "hello"\ndone "ok"\n'])
+    _switching(brain)
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello"]
+
+
+def test_a_click_after_focus_on_the_window_already_in_front_goes_out():
+    brain, backend = live(['focus "Demo Mail"\nclick 300 300\ndone "ok"\n'])
+    _switching(brain, start=("Demo Mail", "pythonw"))
+    asyncio.run(brain.run("t"))
+    assert clicks(backend) != []
+    assert not any("have not seen it yet" in f for f in brain.feedback)
+
+
+def test_the_next_turn_may_click_again():
+    brain, backend = live(['focus "Demo Mail"\nclick 300 300\n', 'click 300 300\ndone "ok"\n'], max_turns=2)
+    _switching(brain)
+    asyncio.run(brain.run("t"))
+    assert clicks(backend) != []
