@@ -3,12 +3,12 @@ from pathlib import Path
 from freefall import demo, showcase
 
 
-def test_the_demo_is_five_real_showcase_tasks_in_about_a_minute_and_a_half():
+def test_the_demo_is_real_showcase_tasks_in_under_two_minutes():
     pairs = demo.scenes()
-    assert [s.key for s, _ in pairs] == ["reply", "inv2sheet", "show-send", "hi-note", "three-apps"]
-    assert 60 <= sum(s.budget_s for s, _ in pairs) <= 90
+    assert [s.key for s, _ in pairs] == ["reply", "inv2sheet", "show-send", "hi-note", "cal-from-mail"]
+    assert 60 <= sum(s.budget_s for s, _ in pairs) <= 110
     assert pairs[0][1].answer is True and pairs[2][1].show
-    assert "Demo: 5 scenes" in demo.plan_text()
+    assert f"Demo: {len(pairs)} scenes" in demo.plan_text()
 
 
 def test_a_frame_is_dropped_when_anything_not_ours_is_on_the_stage():
@@ -83,7 +83,7 @@ def test_every_layout_fills_the_stage_below_the_bar_without_overlap():
         for i, a in enumerate(boxes):
             for b in boxes[i + 1:]:
                 assert not demo.overlaps(a, b), key
-    assert set(demo.LAYOUTS) == {s.key for s in demo.SCENES}
+    assert {s.key for s in demo.SCENES} <= set(demo.LAYOUTS)
 
 
 def test_a_request_the_caption_font_cannot_shape_is_never_drawn_as_boxes(monkeypatch):

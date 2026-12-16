@@ -90,7 +90,7 @@ freefall = "freefall.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-freefall = ["assets/*"]
+freefall = ["assets/*", "assets/fonts/*", "webdesk/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

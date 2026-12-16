@@ -78,11 +78,23 @@ def visible_windows(own_titles: set[str]) -> list[tuple[Rect, bool]]:
             return True
         buf = ctypes.create_unicode_buffer(256)
         u.GetWindowTextW(h, buf, 256)
-        found.append(((r.left, r.top, r.right, r.bottom), buf.value in own_titles))
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        found.append(((r.left, r.top, r.right, r.bottom), buf.value in own_titles, pid.value, bool(buf.value.strip())))
         return True
 
     u.EnumWindows(EnumProc(keep), 0)          # top to bottom
-    return found[::-1]
+    return own_helpers(found)[::-1]
+
+
+def own_helpers(found):
+    """(rect, ours) for each (rect, title is ours, process, has a title). A browser draws one of our
+    practice pages with untitled helper windows of the same process over it: those count as ours.
+    A process is trusted only if every titled window it shows is one of ours (a throwaway profile
+    holds just our page); any untitled window of another process stays someone else's."""
+    ours = {pid for _r, own, pid, _t in found if own}
+    ours -= {pid for _r, own, pid, titled in found if titled and not own}
+    return [(r, own or (not titled and pid in ours)) for r, own, pid, titled in found]
 
 
 class FrameKeeper:

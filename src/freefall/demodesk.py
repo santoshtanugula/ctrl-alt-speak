@@ -25,6 +25,29 @@ PLACES = {"invoice": (400, 290, 10, 6), "sheet": (470, 290, 420, 6), "files": (3
           "notes": (480, 300, 780, 336), "calendar": (370, 290, 900, 6),
           # the browser takes the mail's place, the chat the form's
           "web": (760, 300, 10, 336), "chat": (480, 300, 780, 336)}
+WEB = os.environ.get("FREEFALL_WEB_APPS") == "1"     # the apps as web apps in a real browser (webdesk)
+if WEB:
+    from . import webdesk as _web
+
+    TITLES = {**TITLES, **{k: _web.window_title(k) for k in _web.NAMES}}
+
+
+def plain_names(text: str) -> str:
+    """A task as a person would say it with the web apps: 'In the "Mail · Tinbird - Google Chrome"
+    window, ...' becomes 'In Mail, ...'. The agent finds the app by that name among the run's own
+    windows only (the guard limits the search to them). Unchanged with the Tk apps."""
+    if not WEB:
+        return text
+    import re
+
+    for kind, name in _web.NAMES.items():
+        title = re.escape(TITLES[kind])
+        text = re.sub(rf'\bthe "{title}" window\b', name, text)
+        text = re.sub(rf'"{title}" window\b', name, text)
+        text = re.sub(rf'"{title}"', name, text)
+    return text
+
+
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
 FONT = ("Segoe UI", 11)
 CITIES = ["Hyderabad", "Pune", "Chennai", "Kochi", "Jaipur", "Indore"]
@@ -733,6 +756,17 @@ def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: 
         print(f"unknown app {kind!r}; choose from: {', '.join(BUILDERS)}")
         return 2
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("FREEFALL_WEB_APPS") == "1":       # the same app as a web app in a real browser
+        from . import webdesk
+
+        if webdesk.has(kind):
+            place = PLACES[kind]
+            try:
+                place = json.loads(os.environ.get("FREEFALL_PLACES") or "{}").get(kind) or place
+            except ValueError:
+                pass
+            return webdesk.run(kind, data, state_path, webdesk.page_title(kind), webdesk.window_place(place),
+                               seconds, focus)
     try:  # real screen pixels everywhere: sharp text, and "boxes" match what run --mark expects
         from .winplatform import ensure_dpi_aware
 
