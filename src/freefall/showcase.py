@@ -350,7 +350,10 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
         cmd += ["--mark", ",".join(str(int(v)) for v in mark)]
     asked: list[str] = []
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                            errors="replace", env={**os.environ, vc.ID_ENV: task_id, "PYTHONIOENCODING": "utf-8"})
+                            errors="replace", env={**os.environ, vc.ID_ENV: task_id, "PYTHONIOENCODING": "utf-8",
+                                                   # only the task's practice apps may be clicked or typed in
+                                                   "FREEFALL_ONLY_WINDOWS": "|".join(
+                                                       demodesk.TITLES[a.kind] for a in task.apps)})
 
     def answerer():
         while proc.poll() is None:

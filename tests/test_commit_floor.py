@@ -300,3 +300,18 @@ def test_after_any_input_this_turn_the_second_reading_wins_even_if_the_screen_lo
                                            Verdict("allow", "", 0.0), timing))
     assert got.action == "confirm" and timing.extra["second"]["action"] == "confirm"
     assert timing.extra["changed_under"] is None and "second_ms" in timing.extra
+
+
+def test_input_outside_the_tasks_windows_is_refused_without_naming_the_window():
+    import asyncio
+
+    from freefall.commands import parse_line
+    from freefall.safety.gate import SafetyGate
+
+    gate = SafetyGate(None, live=True)
+    gate.window_ok = lambda cmd, frame: cmd.args.get("x", 0) > 500
+    out = asyncio.run(gate.assess(parse_line("click 300 200", width=1280, height=720)))
+    assert out.action == "deny" and "not on one of this task's windows" in out.reason
+    assert asyncio.run(gate.assess(parse_line("click 900 200", width=1280, height=720))).action != "deny"
+    gate.window_ok = lambda cmd, frame: 1 / 0                 # a failing check never lets input through
+    assert asyncio.run(gate.assess(parse_line('type "x"', width=1280, height=720))).action == "deny"

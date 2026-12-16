@@ -195,6 +195,9 @@ class SafetyGate:
         self.held: set[str] = set()
         # (cmd, frame) -> the name of the control under a click, from the PC itself ("" = unknown)
         self.label_at: Callable[[Command, Frame], str] | None = None
+        # (cmd, frame) -> False when the input would land outside the windows this run may use
+        # (set only for practice runs: FREEFALL_ONLY_WINDOWS)
+        self.window_ok: Callable[[Command, Frame | None], bool] | None = None
         self.pressed: dict[str, int] = {}   # committing buttons already pressed in this task
         self.pressed_at: list[tuple[float, float]] = []   # ... and those with no name, by where they are
         self.readings: dict[int, dict] = {}   # id(cmd) -> the last picture check of that command
@@ -332,6 +335,14 @@ class SafetyGate:
     async def assess(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
         """Rules + risk score, no user interaction. Safe to run concurrently for
         several streamed commands so risk latency overlaps model writing."""
+        if self.window_ok is not None and cmd.verb in ("click", "double", "drag", "scroll", "type", "press", "hold"):
+            try:
+                inside = self.window_ok(cmd, frame)
+            except Exception:
+                inside = False
+            if not inside:
+                # Never say which window it was: its title may be private.
+                return Verdict("deny", "not on one of this task's windows: nothing was done", 0.0, 0.0, "rule")
         v = self.rule_check(cmd)
         if v is not None and v.action == "deny":
             return v

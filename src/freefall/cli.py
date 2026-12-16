@@ -463,6 +463,9 @@ async def _run_async(args, cfg: Config) -> int:
                 return uia.element_name(gx, gy)
 
             gate.label_at = _label               # a click on Send/Delete/Pay is always asked about
+            only = [t for t in os.environ.get("FREEFALL_ONLY_WINDOWS", "").split("|") if t]
+            if only:
+                gate.window_ok = _window_guard(only)  # practice runs: the user's own windows are never touched
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
     from . import settings as _settings
@@ -1011,6 +1014,41 @@ def cmd_demo(args) -> int:
     for w in info["written"]:
         print(f"wrote {w}")
     return 0 if info["written"] else 1
+
+
+def _window_guard(allowed: list[str]):
+    """For practice runs: input may only land on the named windows (or our own overlays).
+    A click goes by the window under the point, typing and keys by the window in front."""
+    import ctypes
+    from ctypes import wintypes
+
+    from .act.mapping import Mapping
+    from .winplatform import ensure_dpi_aware
+
+    ensure_dpi_aware()
+    u = ctypes.windll.user32
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = (wintypes.POINT,), wintypes.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = (wintypes.HWND, ctypes.c_uint), wintypes.HWND
+    ok = set(allowed)
+
+    def title(h) -> str:
+        buf = ctypes.create_unicode_buffer(256)
+        u.GetWindowTextW(h, buf, 256)
+        return buf.value
+
+    def allowed_title(t: str) -> bool:
+        return t in ok or t.startswith("Ctrl+Alt+Speak")
+
+    def check(cmd, frame) -> bool:
+        if cmd.verb in ("click", "double", "drag", "scroll") or (cmd.verb == "hold" and cmd.args.get("key") == "mouse"):
+            if frame is None or "x" not in cmd.args:
+                return allowed_title(title(u.GetForegroundWindow()))
+            gx, gy = Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"])
+            h = u.WindowFromPoint(wintypes.POINT(int(gx), int(gy)))
+            return bool(h) and allowed_title(title(u.GetAncestor(h, 2)))      # GA_ROOT
+        return allowed_title(title(u.GetForegroundWindow()))
+
+    return check
 
 
 def cmd_key(args, prompt=None) -> int:
