@@ -171,6 +171,16 @@ def raise_stage(hwnd: int) -> None:
     ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # TOP, no move/size/activate
 
 
+def raise_stage_by_title() -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    h = ctypes.windll.user32.FindWindowW(None, STAGE_TITLE)
+    if h:
+        raise_stage(h)
+
+
 REAL_TIME = "real time"
 
 
@@ -383,6 +393,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     try:
         for i, (scene, task) in enumerate(plan):
             marks.append((time.monotonic() - rec._t0, i))
+            raise_stage_by_title()                   # above anything that came up since; its apps open above it
             procs, files = showcase.open_apps(task, folder, 300)
             try:
                 tell(LISTENING, 'Say "chotu"')
