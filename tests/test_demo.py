@@ -5,9 +5,9 @@ from freefall import demo, showcase
 
 def test_the_demo_is_five_real_showcase_tasks_in_about_a_minute_and_a_half():
     pairs = demo.scenes()
-    assert [s.key for s, _ in pairs] == ["show-send", "inv2sheet", "reply", "three-apps", "hi-note"]
+    assert [s.key for s, _ in pairs] == ["reply", "inv2sheet", "show-send", "hi-note", "three-apps"]
     assert 60 <= sum(s.budget_s for s, _ in pairs) <= 90
-    assert pairs[0][1].show and pairs[2][1].answer is True
+    assert pairs[0][1].answer is True and pairs[2][1].show
     assert "Demo: 5 scenes" in demo.plan_text()
 
 
@@ -28,8 +28,8 @@ def test_captions_and_the_video_list(tmp_path):
     from PIL import Image
 
     pic = Image.new("RGB", (1920, 1008), "#E3E7F1")
-    out = demo.caption(pic, ["Asked in Hindi", "“" + "word " * 60 + "”"], 5, 5)
-    assert out.size == (1920, 1008 + 118)
+    out = demo.caption(pic, ["Asked in Hindi", "Request: " + "word " * 60], 5, 5, took=12.4)
+    assert out.size == (1920, 1008 + 150)
     frames = [(0.0, Path(tmp_path / "a.png")), (0.5, Path(tmp_path / "b.png"))]
     text = demo.concat_list(frames, 2.0)
     assert "duration 0.500" in text and "duration 1.500" in text and text.count("file '") == 3
@@ -62,3 +62,32 @@ def test_write_video_takes_pictures_on_disk_and_thins_the_gif(tmp_path):
     assert "clip.gif" in sorted(w.name for w in written)
     assert gif.n_frames <= 15                             # about 4 a second, not all 40
     assert all(p.exists() for _, p in paths)              # the caller's pictures are left alone
+
+
+def test_pauses_are_held_at_most_a_second_except_the_moments_kept_in_full():
+    times = [0.0, 0.5, 1.0, 4.0, 4.5, 9.0]
+    keys = ["a", "a", "a", "b", "c", "c"]          # "a" unchanged for 4 s, "c" for 4.5 s
+    new, end = demo.shorten(times, keys, keep=[(4.5, 9.0)], end=10.0)
+    assert new[:4] == [0.0, 0.5, 1.0, 1.0]         # "a" held 1 s in all; its last frame is dropped
+    assert new[4] == 1.5 and new[5] == 6.0         # "c" sits in a kept moment: shown in full
+    assert end == 6.0 + 1.0                        # the last frame, outside it, at most 1 s
+    assert abs(demo.remap(4.7, times, new, end) - 1.7) < 1e-9   # the voice moves with its picture
+
+
+def test_every_layout_fills_the_stage_below_the_bar_without_overlap():
+    for key, places in demo.LAYOUTS.items():
+        boxes = [(x, y, x + w, y + demo.TITLE_H + h) for w, h, x, y in places.values()]
+        for l, t, r, b in boxes:
+            assert t >= demo.BAND and b <= 672 - 20 and l >= 0 and r <= 1280, key
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                assert not demo.overlaps(a, b), key
+    assert set(demo.LAYOUTS) == {s.key for s in demo.SCENES}
+
+
+def test_a_request_the_caption_font_cannot_shape_is_never_drawn_as_boxes(monkeypatch):
+    hindi = [s for s in demo.SCENES if s.key == "hi-note"][0]
+    monkeypatch.setattr(demo, "shapes", lambda text: all(ord(c) < 0x0900 for c in text))
+    line = demo.request_line(hindi, "नोट बनाओ")
+    assert "Shopping naam" in line and all(ord(c) < 0x0900 for c in line)
+    assert demo.request_line(demo.SCENES[0], "Reply to Kavya.") == "Request: Reply to Kavya."

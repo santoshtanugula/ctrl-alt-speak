@@ -736,7 +736,12 @@ def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: 
     root = tk.Tk()
     root.title(TITLES[kind])
     scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
-    w, h, x, y = (int(v * scale) for v in PLACES[kind])
+    place = PLACES[kind]
+    try:   # the demo video lays each scene out to fill its stage
+        place = json.loads(os.environ.get("FREEFALL_PLACES") or "{}").get(kind) or place
+    except ValueError:
+        pass
+    w, h, x, y = (int(v * scale) for v in place)
     root.geometry(f"{w}x{h}+{x}+{y}")
     global FONT
     if os.environ.get("FREEFALL_PLAIN_APPS") == "1":        # the old grey look, for before/after pictures
