@@ -1275,7 +1275,30 @@ def _window_guard(allowed: list[str]):
         if not h:
             return False
         root = u.GetAncestor(h, 2)                                       # GA_ROOT
-        return allowed_title(title(root)) or allowed_title(title(u.GetAncestor(h, 3)))   # GA_ROOTOWNER
+        if allowed_title(title(root)) or allowed_title(title(u.GetAncestor(h, 3))):   # GA_ROOTOWNER
+            return True
+        # Tk makes its drop-down an unowned top-level window ("popdown"): probed on the PC, its
+        # root and root owner are itself. Each practice app is its own process, so a window of
+        # the same process as a task window is that app's own list or dialog.
+        return pid_of(root) in task_pids()
+
+    def pid_of(h) -> int:
+        pid = wintypes.DWORD(0)
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        return pid.value
+
+    def task_pids() -> set[int]:
+        found: set[int] = set()
+        proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def each(h, _):
+            if u.IsWindowVisible(h) and title(h) in ok:              # the task's own windows only, not ours
+                found.add(pid_of(h))
+            return True
+
+        u.EnumWindows(proc(each), 0)
+        found.discard(0)
+        return found
 
     def check(cmd, frame) -> bool:
         if cmd.verb in ("click", "double", "drag", "scroll") or (cmd.verb == "hold" and cmd.args.get("key") == "mouse"):
