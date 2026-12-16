@@ -315,3 +315,44 @@ def test_input_outside_the_tasks_windows_is_refused_without_naming_the_window():
     assert asyncio.run(gate.assess(parse_line("click 900 200", width=1280, height=720))).action != "deny"
     gate.window_ok = lambda cmd, frame: 1 / 0                 # a failing check never lets input through
     assert asyncio.run(gate.assess(parse_line('type "x"', width=1280, height=720))).action == "deny"
+def test_done_check_is_told_when_nothing_was_sent():
+    from freefall.brain.loop import NEEDS_COMMIT, Brain
+
+    note = Brain._committed_note(type("B", (), {"_committed": []})())
+    assert "no Send, Submit, Delete" in note and "has not happened yet" in note
+    assert NEEDS_COMMIT.search("Reply to Mira and send it") and NEEDS_COMMIT.search("delete the old file")
+    assert not NEEDS_COMMIT.search("type hello in the test pad")
+
+
+def test_the_early_done_check_never_ends_a_task_that_still_needs_a_send():
+    import asyncio
+    from types import SimpleNamespace
+
+    from freefall.brain.loop import Brain
+
+    logged = []
+    me = SimpleNamespace(_committed=[], task="Write to Meera and send it", _log=lambda *a, **k: logged.append(a))
+    assert asyncio.run(Brain._early_done(me)) is None and logged == [("early_done_skipped",)]
+
+
+def test_a_click_asked_about_on_the_risk_score_counts_for_press_again():
+    import asyncio
+
+    from freefall.commands import parse_line
+    from freefall.safety.gate import READS_AS_COMMIT, SafetyGate
+
+    gate = SafetyGate(None, live=True)
+    replies = [(0.75, "model [commits 0.10]"), (1.0, "model" + READS_AS_COMMIT)]
+
+    async def risk(cmd, frame, context):
+        score, backend = replies.pop(0)
+        return score, 5.0, backend
+
+    async def yes(cmd, verdict):
+        return True
+
+    gate.risk, gate.confirm = risk, yes
+    first = asyncio.run(gate.check(parse_line("click 700 637", width=1280, height=720)))
+    assert first.action == "allow" and first.label == ""                # asked on the score, not as a Send
+    again = asyncio.run(gate.assess(parse_line("click 695 637", width=1280, height=720)))
+    assert again.question == "Press that button again? It was already pressed 1x in this task."
