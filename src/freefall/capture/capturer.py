@@ -40,6 +40,9 @@ class Capturer:
         self.jpeg_quality = jpeg_quality
         self.gate = gate or ChangeGate()
         self.on_frame = on_frame
+        # Practice runs: the visible windows (bottom to top, ours or not) at each grab, so a
+        # saved frame is masked by what was on screen in it, not by what is there later.
+        self.windows_at_grab = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.stats = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
@@ -59,7 +62,10 @@ class Capturer:
     def capture_once(self) -> Frame | None:
         t = self.clock.now()
         t0 = time.monotonic()
+        seen = self._windows_now()
         img: Image.Image = self.backend.grab(self.display, self.max_edge)
+        if seen is not None and self._windows_now() != seen:
+            seen = None                      # windows moved while grabbing: no trusted list
         t1 = time.monotonic()
         self.stats["grabs"] += 1
         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
@@ -94,10 +100,20 @@ class Capturer:
             diff=round(score, 2),
             meta={"grab_ms": self.stats["grab_ms"], "encode_ms": self.stats["encode_ms"], "backend": self.backend.name},
         )
+        if self.windows_at_grab is not None:
+            frame.meta["grab_windows"] = seen     # list taken at this grab (None: not trustworthy)
         self.ring.push(frame)
         if self.on_frame:
             self.on_frame(frame)
         return frame
+
+    def _windows_now(self):
+        if self.windows_at_grab is None:
+            return None
+        try:
+            return self.windows_at_grab()
+        except Exception:
+            return None
 
     def _run(self) -> None:
         period = 1.0 / max(self.fps, 0.1)

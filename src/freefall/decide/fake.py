@@ -30,7 +30,10 @@ class FakeDecider:
             if q.kind == "predicate":
                 a.probability = 0.5 if v is None else float(v)
             elif q.kind == "choice":
-                a.choice = v if v is not None else (q.options or [None])[0]
+                # The safety label reading lists committing words first: unscripted, a fake
+                # reads a harmless "other button" there rather than "send".
+                fallback = "other button" if q.name == "label" and "other button" in (q.options or []) else None
+                a.choice = v if v is not None else (fallback or (q.options or [None])[0])
             else:
                 a.score = 0.0 if v is None else float(v)
             out.append(a)

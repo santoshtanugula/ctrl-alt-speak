@@ -69,3 +69,19 @@ class ToolSpec:
     name: str
     description: str
     parameters: dict[str, Any] = field(default_factory=dict)
+
+
+def square_picture(frame: "Frame", side: int = 1000) -> "Frame":
+    """The frame stretched to side x side, for planners that write X Y on a 0-1000 grid
+    whatever they are told: on this picture their pixels and the grid agree. Coordinates
+    are still read on the 0-1000 grid and mapped to the frame as usual."""
+    import io
+
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(frame.jpeg)).convert("RGB").resize((side, side), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=85)
+    return Frame(out.getvalue(), side, side, frame.t, seq=frame.seq, display=frame.display, changed=frame.changed,
+                 diff=frame.diff, label=frame.label, meta=dict(frame.meta))
+

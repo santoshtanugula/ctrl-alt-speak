@@ -80,7 +80,16 @@ def platform_prompt(prompt: str, platform: str | None = None) -> str:
     return prompt
 
 
-def system_prompt(space: str = "pixels", *, pointer: bool = False) -> str:
+# Practice runs (only the task's own windows may be used). Live, a run closed its mail
+# window with alt+f4 and then pressed the Windows key to look for it, opening Start.
+PRACTICE_NOTE = (
+    "\n- This is a practice run in its own windows only. Never press the Windows key, alt+tab, alt+f4 or "
+    "ctrl+esc, never open Start, the taskbar or any other app, and never close a window. If a window the "
+    "task needs is gone, say so in one say line and write done: do not go looking for it."
+)
+
+
+def system_prompt(space: str = "pixels", *, pointer: bool = False, practice: bool = False) -> str:
     """The planner prompt in the coordinate space the model writes.
 
     pointer: add the `point "..."` line. Its instruction carries no
@@ -89,6 +98,12 @@ def system_prompt(space: str = "pixels", *, pointer: bool = False) -> str:
     prompt = platform_prompt(SYSTEM_PROMPT)
     if space == "norm1000":
         prompt = prompt.replace("coordinates are pixels in the attached screenshot, origin top-left", GRID_NOTE)
+    if practice:
+        # The shortcut line teaches Start and alt+tab: a practice run must not use them.
+        prompt = prompt.replace(
+            "press windows opens Start (then wait 500, type an app name and press return), ", "").replace(
+            ", alt+tab switches apps, windows+d shows the desktop", "")
+        prompt += PRACTICE_NOTE
     return prompt + (POINT_PROMPT if pointer else "")
 
 

@@ -219,16 +219,20 @@ def build_mail(tk, ttk, root, data):
 
     lst.bind("<<ListboxSelect>>", show)
     form = tk.LabelFrame(root, text="New message", font=FONT)
-    form.pack(fill="x", padx=10, pady=(4, 10))
+    busy = len(inbox) > 3          # a long inbox: compact fields so every mail still shows
+    pad = 1 if busy else 4
+    # Packed before the list so it keeps its full height: with the taller fields, the list
+    # took the room first and the Send button was cut in half at the bottom.
+    form.pack(fill="x", side="bottom", padx=10, pady=(2, 6) if busy else (4, 10), before=top)
     tk.Label(form, text="To", font=FONT, width=8, anchor="w").grid(row=0, column=0)
     to = tk.Entry(form, font=FONT, width=52)
-    to.grid(row=0, column=1, sticky="we", pady=3, ipady=4)
+    to.grid(row=0, column=1, sticky="we", pady=1 if busy else 3, ipady=pad)
     tk.Label(form, text="Subject", font=FONT, width=8, anchor="w").grid(row=1, column=0)
     subject = tk.Entry(form, font=FONT, width=52)
-    subject.grid(row=1, column=1, sticky="we", pady=3, ipady=4)
+    subject.grid(row=1, column=1, sticky="we", pady=1 if busy else 3, ipady=pad)
     tk.Label(form, text="Message", font=FONT, width=8, anchor="nw").grid(row=2, column=0, sticky="n")
-    body = tk.Text(form, font=FONT, height=2, width=52, wrap="word")
-    body.grid(row=2, column=1, sticky="we", pady=3)
+    body = tk.Text(form, font=FONT, height=1 if busy else 2, width=52, wrap="word")
+    body.grid(row=2, column=1, sticky="we", pady=1 if busy else 3)
     status = tk.Label(form, text="", font=FONT, fg="#177245", anchor="w")
     status.grid(row=0, column=2, sticky="e", padx=(8, 0))
 
