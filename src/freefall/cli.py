@@ -995,6 +995,29 @@ def cmd_showcase(args) -> int:
     return 0 if all(s.passed for s in scores) else 1
 
 
+def cmd_league(args) -> int:
+    """Pictures from open-test summaries: a card per agent, the table of all of them, and a web page."""
+    from . import league
+
+    paths = [Path(x) for x in args.summaries]
+    found = []
+    for x in paths:
+        found += sorted(x.glob("*.summary.json")) if x.is_dir() else [x]
+    rows = league.load(found)
+    if not rows:
+        print("no open-test summaries found: run `opentest` first, or name its *.summary.json files")
+        return 2
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    league.table(rows).save(out / "league.png")
+    (out / "league.html").write_text(league.page(rows), encoding="utf-8")
+    for d in rows:
+        name = "".join(ch if ch.isalnum() else "-" for ch in str(d["agent"]).lower()).strip("-") or "agent"
+        league.card(d).save(out / f"card-{name}.png")
+    print(f"{len(rows)} result(s): {out / 'league.png'}, {out / 'league.html'} and a card each")
+    return 0
+
+
 def cmd_opentest(args) -> int:
     """Score ANY desktop agent on the same tasks with the same exact checks."""
     import json as _json
@@ -1326,6 +1349,10 @@ def build_parser() -> argparse.ArgumentParser:
     be.add_argument("--out-dir")
     be.add_argument("--no-bar", action="store_true", help="our own agent without its bar on screen (debugging only)")
     be.set_defaults(func=cmd_opentest)
+    lg = sub.add_parser("league", help="pictures of open-test results: a card per agent and the table of all")
+    lg.add_argument("summaries", nargs="+", help="*.summary.json files, or folders holding them")
+    lg.add_argument("--out-dir", default="league")
+    lg.set_defaults(func=cmd_league)
     sw = sub.add_parser("showcase", help="hard many-step tasks across practice apps (exact checks)")
     sw.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
     sw.add_argument("--tasks", help="comma-separated task keys (default: all)")
