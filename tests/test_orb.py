@@ -138,6 +138,12 @@ def test_real_icon_stays_on_top_and_never_takes_the_keyboard(tmp_path):
             time.sleep(0.2)
             wp.focus_window("Ctrl+Alt+Speak test pad")
         assert (wp.foreground_window() or ("", ""))[0] == "Ctrl+Alt+Speak test pad"
+        # The demo shows the glass bar when PySide6 is installed, the round icon otherwise.
+        # (This used to look only for the icon, and passed only while an old icon was running.)
+        from freefall import bar
+
+        title = bar.TITLE if bar.available() else orb.Icon.TITLE
+        assert not ctypes.windll.user32.FindWindowW(None, title), f"close the running {title!r} first"
         icon = subprocess.Popen([exe, "-m", "freefall", "orb", "--demo", "--seconds", "8"])
         u = ctypes.windll.user32
         u.FindWindowW.restype = ctypes.c_void_p
@@ -145,7 +151,7 @@ def test_real_icon_stays_on_top_and_never_takes_the_keyboard(tmp_path):
         hwnd = None
         until = time.time() + 15
         while time.time() < until and not hwnd:
-            hwnd = u.FindWindowW(None, orb.Icon.TITLE)
+            hwnd = u.FindWindowW(None, title)
             time.sleep(0.2)
         assert hwnd, "the icon window never appeared"
         time.sleep(1.5)                                   # let it draw a few states
@@ -153,7 +159,7 @@ def test_real_icon_stays_on_top_and_never_takes_the_keyboard(tmp_path):
         assert ex & 0x8, "not always on top"              # WS_EX_TOPMOST
         assert ex & 0x08000000, "could take the keyboard"  # WS_EX_NOACTIVATE
         assert (wp.foreground_window() or ("", ""))[0] == "Ctrl+Alt+Speak test pad"   # the pad kept the keyboard
-        assert orb.Icon.TITLE not in wp.window_titles(50)  # not offered to the model as a window to switch to
+        assert title not in wp.window_titles(50)          # not offered to the model as a window to switch to
         assert icon.wait(20) == 0
     finally:
         pad.kill()
