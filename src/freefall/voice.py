@@ -72,9 +72,21 @@ class Choice:
     def load(cls, path: Path | None = None) -> "Choice":
         try:
             d = json.loads((path or settings_path()).read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            d = {}
+        if not isinstance(d, dict):
+            d = {}
+        if "voice" not in d and path is None:
+            try:                               # the settings panel's voice picker
+                from . import settings
+
+                d["voice"] = settings.load().get("voice") or DEFAULT_VOICE
+            except Exception:
+                pass
+        try:
             return cls(str(d.get("engine", "auto")), str(d.get("voice", DEFAULT_VOICE)),
                        float(d.get("speed", 1.0)))
-        except (OSError, ValueError, TypeError):
+        except (ValueError, TypeError):
             return cls()
 
     def save(self, path: Path | None = None) -> None:
@@ -417,6 +429,12 @@ def cmd_voice(args, out=print) -> int:
             choice.engine = name
         elif name in CATALOGUE:
             choice.engine, choice.voice = "auto", name
+            try:
+                from . import settings
+
+                settings.set_value("voice", name)
+            except Exception:
+                pass
         else:
             out(f"Unknown voice {name!r}. See: voice list")
             return 2

@@ -71,6 +71,8 @@ class Controller:
         self.heard_show_s, self.poll_s, self.confirm_dir = heard_show_s, poll_s, confirm_dir
         self.marker, self.take_mark = marker, take_mark
         self.state = ASLEEP
+        self.wire_dir = None                  # taskwire's folder (tests set their own)
+        self._told_until = 0.0
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
         self._waiting: tuple[Hit, float] | None = None
@@ -183,8 +185,11 @@ class Controller:
                 self._answer(reply)
             return
         if self.state == WORKING:
-            if says_stop(hit.command if hit else text):
+            words = hit.command if hit else text
+            if says_stop(words):
                 self.stop_task("Stopped.")
+            elif hit is not None and hit.command:
+                self.tell_task(hit.command)      # "chotu, no, the other window"
             return
         if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
@@ -211,6 +216,8 @@ class Controller:
         if self.state in (WORKING, ASKING):
             if says_stop(text):
                 self.stop_task("Stopped.")
+            elif self.state == WORKING:
+                self.tell_task(text)
             return
         self._set(HEARD, f"“{text}”")
         await asyncio.sleep(self.heard_show_s)
@@ -221,18 +228,40 @@ class Controller:
         self._set(WORKING, 'Working… say "stop"')
         asyncio.get_running_loop().create_task(self._watch(self.task))
 
+    def tell_task(self, text: str) -> None:
+        """Pass words to the running task; it takes them at its next step."""
+        from . import taskwire
+
+        tid = confirm_id(self.task)
+        if tid is not None and taskwire.send_words(str(tid), text, self.wire_dir):
+            self._told_until = time.monotonic() + 2.5
+            self._set(WORKING, f"Got it: {text[:80]}\nChanging course")
+
     async def _watch(self, task) -> None:
+        from . import taskwire
         from .safety.voiceconfirm import pending
 
+        shown = None
         while task.poll() is None:
             await asyncio.sleep(self.poll_s)
             if self.task is not task:
                 continue
-            question = pending(confirm_id(task), self.confirm_dir)
+            tid = confirm_id(task)
+            question = pending(tid, self.confirm_dir)
             if question and self.state == WORKING:
                 self._set(ASKING, f'{question}  Say "yes" or "no"')
             elif not question and self.state == ASKING:
                 self._set(WORKING, "No answer: skipped that step.")
+            elif self.state == WORKING and tid is not None and time.monotonic() > self._told_until:
+                status = taskwire.read_status(str(tid), self.wire_dir)
+                if status and status.get("title"):
+                    line = f'{status["title"]}\n{status.get("detail") or ""}'.rstrip("\n")
+                    if line != shown:
+                        shown = line
+                        self._set(WORKING, line)
+        tid = confirm_id(task)
+        if tid is not None:
+            taskwire.clear(str(tid), self.wire_dir)
         if self.task is task:                 # ended by itself, not stopped
             self.task = None
             self._set(LISTENING if self._listening else ASLEEP, self.outcome(task))

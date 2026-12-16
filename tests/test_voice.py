@@ -115,11 +115,15 @@ def test_choice_saves_and_loads(tmp_path):
 
 
 def test_command_use_list_and_try(tmp_path, monkeypatch):
+    from freefall import settings
+
     monkeypatch.setattr(V, "settings_path", lambda: tmp_path / "voice.json")
+    monkeypatch.setattr(settings, "settings_path", lambda: tmp_path / "settings.json")
     monkeypatch.setattr(V, "have_model", lambda root=None: True)
     out = []
     assert V.cmd_voice(Namespace(action="use", words=["bm_george"], speed=1.3, out=None), out.append) == 0
     assert V.Choice.load(tmp_path / "voice.json") == V.Choice("auto", "bm_george", 1.3)
+    assert settings.load(tmp_path / "settings.json")["voice"] == "bm_george"   # the panel shows the same
     assert V.cmd_voice(Namespace(action="use", words=["klingon"], speed=None, out=None), out.append) == 2
     out.clear()
     V.cmd_voice(Namespace(action="list", words=[], speed=None, out=None), out.append)

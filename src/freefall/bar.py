@@ -28,7 +28,10 @@ from .orb import ASKING, ASLEEP, HEARD, LISTENING, WORKING, View, load_place, sa
 
 TITLE = "Ctrl+Alt+Speak bar"
 TYPE_TITLE = "Ctrl+Alt+Speak type box"
-FPS = 20                 # frames a second while something moves (35 ms a frame to draw here)
+FPS = 20                 # how often the window checks for a new picture
+PHASES = 16              # an animation loop is this many pictures, drawn once and then reused
+LEVELS = 4               # mic loudness steps for the listening wave
+CACHE = 96               # pictures kept (about 0.7 MB each at 150%)
 DONE_SHOW_S = 3.5        # how long "Done" / "Stopped" stays before the bar rests again
 CAPTION_REST_S = 5.0     # a note shown at rest (e.g. "Mic problem") fades after this
 
@@ -45,7 +48,7 @@ def bar_view(view: View, wake_word: str, was_working: bool) -> tuple[skin.BarVie
         if was_working and cap:
             stopped = cap.lower().startswith("stopped") or "did not work" in cap.lower()
             return skin.BarView(skin.STOPPED if stopped else skin.DONE, cap[:110],
-                                "" if stopped else "Done"), True
+                                "" if stopped or cap.lower().startswith("done") else "Done"), True
         if cap and not cap.startswith("Say "):
             return skin.BarView(skin.LISTENING, cap, "Listening"), False
         return skin.BarView(skin.IDLE, f"Say “{wake_word}”", "or press Ctrl + Space to type"), False
@@ -120,12 +123,15 @@ class GlassBar:
         self._drawn_for = None
         self._wake = threading.Event()
         self._closing = False
+        from collections import OrderedDict
+
+        self._cache: "OrderedDict[skin.BarView, object]" = OrderedDict()
 
         self.w = _Window(self)
         self.scale = self.w.devicePixelRatioF() or 1.0
         place = load_place(_place_path())
         geo = self.app.primaryScreen().availableGeometry()
-        self.anchor = place if place else (geo.center().x(), geo.top() + 8)
+        self.anchor = place if place else (geo.center().x(), geo.top() + skin.PAD)
         self.typebox = _TypeBox(self)
 
         threading.Thread(target=self._painter, daemon=True, name="bar-paint").start()
@@ -144,10 +150,17 @@ class GlassBar:
                 want = self._want
             if want == self._drawn_for:
                 continue
-            img = skin.render_bar(want, self.scale)
-            qimg = self.QtGui.QImage(img.tobytes("raw", "RGBA"), img.width, img.height,
-                                     self.QtGui.QImage.Format_RGBA8888).copy()
-            qimg.setDevicePixelRatio(self.scale)
+            qimg = self._cache.get(want)
+            if qimg is None:
+                img = skin.render_bar(want, self.scale)   # ~50-80 ms; each loop picture is drawn once
+                qimg = self.QtGui.QImage(img.tobytes("raw", "RGBA"), img.width, img.height,
+                                         self.QtGui.QImage.Format_RGBA8888).copy()
+                qimg.setDevicePixelRatio(self.scale)
+                self._cache[want] = qimg
+                while len(self._cache) > CACHE:
+                    self._cache.popitem(last=False)
+            else:
+                self._cache.move_to_end(want)
             with self._lock:
                 self._frame = (qimg, want)
                 self._drawn_for = want
@@ -181,7 +194,8 @@ class GlassBar:
             phase = ((time.monotonic() - self._phase0) * 0.8) % 1.0
             level = max(0.0, min(1.0, float(self.levels() or 0.0))) if want.state == skin.LISTENING else 0.0
             want = skin.BarView(want.state, want.title, want.detail, want.partial,
-                                round(phase * 40) / 40, round(level * 8) / 8, self.w.stop_hot)
+                                (int(phase * PHASES) % PHASES) / PHASES, round(level * LEVELS) / LEVELS,
+                                self.w.stop_hot)
         elif self.w.stop_hot != want.stop_hot:
             want = skin.BarView(want.state, want.title, want.detail, want.partial, 0.0, 0.0, self.w.stop_hot)
         with self._lock:
