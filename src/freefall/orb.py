@@ -74,6 +74,7 @@ class Controller:
         self.wire_dir = None                  # taskwire's folder (tests set their own)
         self._told_until = 0.0
         self.say = None                       # the bar's own voice: say(line), set by run()
+        self.change_voice = None              # change_voice(name, sample=False), set by run()
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
         self._waiting: tuple[Hit, float] | None = None
@@ -231,6 +232,20 @@ class Controller:
         self.task = self.runner(text, mark) if mark else self.runner(text)
         self._set(WORKING, 'Working… say "stop"')
         asyncio.get_running_loop().create_task(self._watch(self.task))
+
+    def settings_changed(self, changes: dict) -> None:
+        """The panel saved something: use it now, without a restart."""
+        if "wake_words" in changes:
+            from .audio.wake import WakeWords
+
+            fresh = WakeWords.load(getattr(self.wake, "path", None))
+            self.wake.words = fresh.words
+            if self.stt is not None and hasattr(self.stt, "hint"):
+                self.stt.hint = self.wake.hint()
+        if "voice" in changes and self.change_voice:
+            self.change_voice(changes["voice"])
+        if "hear" in changes and self.change_voice:
+            self.change_voice(changes["hear"], sample=True)
 
     def acknowledge(self, line: str) -> None:
         """Say a short line out loud (the bar's own voice; silent when there is none)."""
@@ -581,6 +596,31 @@ def start_voice():
     return None
 
 
+SAMPLE_LINE = "Hi! This is how I'll sound when I tell you what I did."
+
+
+def change_voice(name: str, sample: bool = False) -> None:
+    """The panel picked a voice. A natural one is loaded in the background and takes over
+    from the old one (the bar keeps working meanwhile). Windows or silent: the bar stops
+    lending its voice, so each task uses the saved choice itself."""
+    from .voice import CATALOGUE, NaturalVoice, VoiceService, have_model, Choice
+
+    service = getattr(start_voice, "service", None)
+    if name in CATALOGUE and have_model():
+        old = getattr(service, "voice", None) if service else None
+        voice = old if isinstance(old, NaturalVoice) and old.voice == name else \
+            NaturalVoice(voice=name, speed=Choice.load().speed)
+        if service is None:
+            start_voice.service = service = VoiceService(voice)
+        service.voice = voice
+        if sample:
+            voice.Speak(SAMPLE_LINE, 1)       # only when the user pressed "Hear it"
+        return
+    if service is not None and name in ("windows", "off"):
+        service.close()
+        start_voice.service = None
+
+
 def task_options(result, speak: bool = True) -> list[str]:
     """How the icon starts a task. Without `speak` answers are only shown next to the dot."""
     return ["--confirm-by", "voice", *(["--speak"] if speak else []), "--result-file", str(result)]
@@ -662,7 +702,8 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
         icon = glass.GlassBar(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
                               on_double=lambda: box["c"].double_tap(), on_answer=lambda yes: box["c"].answer(yes),
                               on_stop=lambda: box["c"].stop(), on_typed=lambda text: box["c"].typed(text),
-                              wake_word=(wake.words or ["chotu"])[0], levels=lambda: level["v"])
+                              wake_word=(list(wake.words) or ["chotu"])[0], levels=lambda: level["v"],
+                              on_settings=lambda changes: box["c"].settings_changed(changes))
     else:
         icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
                     on_double=lambda: box["c"].double_tap())
@@ -676,9 +717,10 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))
         if speak:
-            service = start_voice()
-            if service is not None:
-                control.say = lambda line: service.voice.Speak(line, 1)
+            start_voice()
+            control.say = lambda line: (getattr(start_voice, "service", None) and
+                                        start_voice.service.voice.Speak(line, 1))
+            control.change_voice = change_voice
         problem = get_ready(wake, have_model, lambda size: download_model(size, say=lambda *_: None),
                             lambda line: icon.views.put(View(ASLEEP, line)))
         if problem:

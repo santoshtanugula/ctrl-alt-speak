@@ -100,13 +100,16 @@ class GlassBar:
     def __init__(self, on_tap: Callable[[], None], on_close: Callable[[], None] | None = None,
                  on_double: Callable[[], None] | None = None, on_answer: Callable[[bool], None] | None = None,
                  on_stop: Callable[[], None] | None = None, on_typed: Callable[[str], None] | None = None,
-                 wake_word: str = "chotu", levels: Callable[[], float] | None = None):
+                 wake_word: str = "chotu", levels: Callable[[], float] | None = None,
+                 on_settings: Callable[[dict], None] | None = None):
         from PySide6 import QtCore, QtGui, QtWidgets
 
         self.Qt, self.QtCore, self.QtGui, self.QtWidgets = QtCore.Qt, QtCore, QtGui, QtWidgets
         self.on_tap, self.on_close, self.on_double = on_tap, on_close, on_double
         self.on_answer, self.on_stop, self.on_typed = on_answer, on_stop, on_typed
         self.wake_word, self.levels = wake_word, levels or (lambda: 0.0)
+        self.on_settings = on_settings
+        self._panel = None
         self.views: queue.Queue[View] = queue.Queue()
         self.show_in_capture = os.environ.get("FREEFALL_SHOW_BAR", "") == "1"
         self.had_keyboard = window_in_front()
@@ -224,6 +227,21 @@ class GlassBar:
                 self.on_stop()
                 return
         self.on_tap()
+
+    def open_settings(self) -> None:
+        if self._panel is None:
+            from .panel import make_panel
+
+            def changed(changes: dict) -> None:
+                if "wake_words" in changes and changes["wake_words"]:
+                    self.wake_word = changes["wake_words"][0]
+                    if self.view.title.startswith("Say “"):     # the idle line names the word
+                        self.view = skin.BarView(self.view.state, f"Say “{self.wake_word}”", self.view.detail)
+                if self.on_settings:
+                    self.on_settings(changes)
+
+            self._panel = make_panel(self, changed)
+        self._panel.open_panel()
 
     def moved(self, centre_x: int, top: int) -> None:
         self.anchor = (centre_x, top)
@@ -368,6 +386,7 @@ def _make_window_class():
         def _menu(self, where):
             m = QtWidgets.QMenu()
             m.addAction("Type instead  (Ctrl + Space)", self.host.typebox.open_box)
+            m.addAction("Settings…", self.host.open_settings)
             m.addAction("Pause / listen", self.host.on_tap)
             m.addSeparator()
             m.addAction("Quit Ctrl+Alt+Speak", self.host.close)
