@@ -367,6 +367,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                   score: str | None = None, voice: bool = True, only: list[str] | None = None) -> dict:
     """Run the scenes on the stage and record them. Without `live` (the stage check), opens
     the first scene's apps for 3 s and records, with no model."""
+    folder.mkdir(parents=True, exist_ok=True)
     from . import showcase
     from .orb import ASKING, HEARD, LISTENING, WORKING
     from .record import WindowRecorder, grab_box
