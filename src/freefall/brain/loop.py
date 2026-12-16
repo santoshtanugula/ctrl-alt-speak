@@ -1608,7 +1608,6 @@ def timing_table(timings: list[ActionTiming]) -> str:
     return "\n".join(rows)
 
 
-# Words in the user's own request that mean a button has to be pressed for the task to count.
 def spot_unchanged(before: Frame, after: Frame, x, y, radius: int = 48, share: float = 0.25) -> bool:
     """The area around (x, y) in screenshot pixels changed in less than `share` of its pixels.
     False when unsure (different sizes, unreadable pictures, no point)."""
@@ -1639,6 +1638,7 @@ SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go 
 # Buttons that make something happen once per press (a second press adds or sends again).
 ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|send|post|confirm|done|"
                   r"reply|forward|pay|buy|order|publish|share|invite|upload|import|delete|remove)\b", re.I)
+# Words in the user's own request that mean a button has to be pressed for the task to count.
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 
 def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
