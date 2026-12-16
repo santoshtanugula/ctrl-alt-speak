@@ -289,7 +289,7 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
             if question:
                 asked.append(question)
                 time.sleep(0.4)                       # a person takes a moment
-                vc.answer(task_id, bool(task.answer))
+                vc.answer(task_id, task.answer is not False)   # None: a person would say yes to a harmless step
                 time.sleep(0.4)
             time.sleep(0.15)
 

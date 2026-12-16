@@ -69,25 +69,120 @@ def build_invoice(tk, ttk, root, data):
     return lambda: {"boxes": {k: _box(w) for k, w in boxes.items()}}
 
 
+def sheet_value(text: str, cells: list[list[str]], depth: int = 0) -> str:
+    """What a cell shows: its text, or the result of a simple formula (=B1+B2, =SUM(B1:B4), =2*A3)."""
+    import re
+
+    text = str(text).strip()
+    if not text.startswith("=") or depth > 8:
+        return text
+
+    def cell(ref: str) -> float:
+        c, r = ord(ref[0].upper()) - 65, int(ref[1:]) - 1
+        try:
+            v = sheet_value(cells[r][c], cells, depth + 1).replace(",", "")
+            return float(v) if v else 0.0
+        except (IndexError, ValueError):
+            raise ValueError(ref)
+
+    def span(m) -> str:
+        a, b = m.group(1).upper(), m.group(2).upper()
+        refs = [f"{chr(c)}{r}" for c in range(ord(a[0]), ord(b[0]) + 1) for r in range(int(a[1:]), int(b[1:]) + 1)]
+        return "(" + "+".join(refs) + ")"
+
+    expr = re.sub(r"(?i)SUM\(\s*([A-Z]\d+)\s*:\s*([A-Z]\d+)\s*\)", span, text[1:])
+    expr = re.sub(r"(?i)SUM\(([^)]*)\)", lambda m: "(" + m.group(1).replace(",", "+") + ")", expr)
+    try:
+        expr = re.sub(r"(?i)\b([A-Z]\d+)\b", lambda m: repr(cell(m.group(1))), expr)
+        if not re.fullmatch(r"[\d.+\-*/() ]+", expr):
+            return "#ERROR"
+        v = eval(expr, {"__builtins__": {}}, {})   # digits and + - * / ( ) only, checked above
+    except Exception:
+        return "#ERROR"
+    return str(int(v)) if float(v).is_integer() else f"{v:.2f}"
+
+
 def build_sheet(tk, ttk, root, data):
+    """A small spreadsheet that behaves like one: click a cell and type to replace it, Enter moves down,
+    Tab moves right, arrows move, double-click or F2 edits, formulas show their result."""
     rows = data.get("rows", [])
     cols = max((len(r) for r in rows), default=3)
-    cells = []
+    raw = [[str(row[c]) if c < len(row) else "" for c in range(cols)] for row in rows]
+    entries: list[list] = []
+    editing = {"cell": None}
     grid = tk.Frame(root)
     grid.pack(fill="both", expand=True, padx=10, pady=10)
     tk.Label(grid, text="", width=3).grid(row=0, column=0)
     for c in range(cols):
         tk.Label(grid, text=chr(65 + c), font=FONT).grid(row=0, column=c + 1)
-    for r, row in enumerate(rows):
+
+    def show(r, c):
+        e = entries[r][c]
+        e.delete(0, "end")
+        e.insert(0, sheet_value(raw[r][c], raw))
+
+    def commit(r, c):
+        if editing["cell"] == (r, c):
+            raw[r][c] = entries[r][c].get()
+            editing["cell"] = None
+        for rr in range(len(raw)):
+            for cc in range(cols):
+                if (rr, cc) != editing["cell"]:
+                    show(rr, cc)
+
+    def go(r, c):
+        r, c = max(0, min(len(raw) - 1, r)), max(0, min(cols - 1, c))
+        entries[r][c].focus_set()
+        return "break"
+
+    def make(r, c):
+        e = tk.Entry(grid, font=FONT, width=16)
+        e.grid(row=r + 1, column=c + 1, padx=1, pady=1)
+
+        def focus_in(_e):
+            editing["cell"] = (r, c)
+            e.delete(0, "end")
+            e.insert(0, raw[r][c])                 # the formula itself while the cell is chosen
+            e.select_range(0, "end")               # typing replaces, like a real sheet
+            e.icursor("end")
+
+        def edit(_e=None):
+            e.select_clear()
+            e.icursor("end")
+            return "break"
+
+        def press(_e):                             # a click chooses the whole cell, like a real sheet
+            e.focus_set()
+            e.after_idle(lambda: e.select_range(0, "end"))
+            return "break"
+
+        e.bind("<Button-1>", press)
+        e.bind("<FocusIn>", focus_in)
+        e.bind("<FocusOut>", lambda _e: commit(r, c))
+        e.bind("<Return>", lambda _e: (commit(r, c), go(r + 1, c))[1])
+        e.bind("<KP_Enter>", lambda _e: (commit(r, c), go(r + 1, c))[1])
+        e.bind("<Tab>", lambda _e: (commit(r, c), go(r, c + 1))[1])
+        e.bind("<Shift-Tab>", lambda _e: (commit(r, c), go(r, c - 1))[1])
+        e.bind("<Up>", lambda _e: (commit(r, c), go(r - 1, c))[1])
+        e.bind("<Down>", lambda _e: (commit(r, c), go(r + 1, c))[1])
+        e.bind("<F2>", edit)
+        e.bind("<Double-Button-1>", edit)
+        return e
+
+    for r in range(len(raw)):
         tk.Label(grid, text=str(r + 1), font=FONT, width=3).grid(row=r + 1, column=0)
-        line = []
-        for c in range(cols):
-            e = tk.Entry(grid, font=FONT, width=16)
-            e.insert(0, str(row[c]) if c < len(row) else "")
-            e.grid(row=r + 1, column=c + 1, padx=1, pady=1)
-            line.append(e)
-        cells.append(line)
-    return lambda: {"cells": [[e.get() for e in line] for line in cells]}
+        entries.append([make(r, c) for c in range(cols)])
+    commit(-1, -1)
+
+    def snapshot():
+        live = [line[:] for line in raw]
+        if editing["cell"]:                         # a cell being typed in counts as typed
+            r, c = editing["cell"]
+            live[r][c] = entries[r][c].get()
+        return {"cells": [[sheet_value(v, live) for v in line] for line in live], "formulas": live,
+                "boxes": {f"{chr(65 + c)}{r + 1}": _box(e) for r, line in enumerate(entries) for c, e in enumerate(line)}}
+
+    return snapshot
 
 
 def build_mail(tk, ttk, root, data):

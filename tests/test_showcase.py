@@ -87,3 +87,16 @@ def test_a_no_task_that_never_asked_is_flagged(tmp_path):
                              close_apps=lambda p: None,
                              run_agent=lambda *a, **k: {"status": "done", "turns": 1, "asked": []})
     assert scores[0].passed and "never asked" in scores[0].why
+
+
+def test_sheet_formulas_show_their_result():
+    from freefall.demodesk import sheet_value
+
+    cells = [["Week 1", "251"], ["Week 2", "124"], ["Week 3", "348"], ["Week 4", "222"], ["Total", "=SUM(B1:B4)"]]
+    assert sheet_value("=SUM(B1:B4)", cells) == "945"
+    assert sheet_value("=B1+B2+B3+B4", cells) == "945"
+    assert sheet_value("=251+124+348+222", cells) == "945"
+    assert sheet_value("=2*B1", cells) == "502"
+    assert sheet_value("Monday", cells) == "Monday"
+    assert sheet_value("=__import__('os')", cells) == "#ERROR"     # nothing but arithmetic is run
+
