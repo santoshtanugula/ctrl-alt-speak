@@ -657,3 +657,13 @@ def test_lines_left_out_of_a_stopped_turn_are_shown_once():
     ctx2 = brain.provider.calls[1]["messages"][1].content
     ctx3 = brain.provider.calls[2]["messages"][1].content
     assert "skipped: not run" in ctx2 and "skipped: not run" not in ctx3
+
+
+def test_the_next_turn_is_told_what_a_clicked_choice_now_shows():
+    # Live: a radio button one option off in 4 of 6 forms; a check box flipped back on every re-sent plan.
+    brain, gate, decider = _live_form(0.9, ['click 200 150\nclick 250 150\n', 'done "ok"\n'])
+    states = {True: ("radio", "Team", True), False: ("check", "Send me the newsletter", False)}
+    brain.choice_at = lambda gx, gy: states[gx < 225]
+    asyncio.run(brain.run("Fill in the form: plan Team, no newsletter."))
+    ctx2 = brain.provider.calls[1]["messages"][1].content
+    assert '"Team" option is chosen' in ctx2 and '"Send me the newsletter" check box is not ticked' in ctx2

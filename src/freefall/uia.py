@@ -97,3 +97,36 @@ def element_box(x: float, y: float, budget_s: float = BUDGET_S) -> tuple[list[in
         box = None
     ms = (time.perf_counter() - t0) * 1000
     return (box if plausible(box, x, y, screen_area()) else None), ms
+
+
+RADIO, CHECK = 50013, 50002            # UIA control type ids
+IS_SELECTED, TOGGLE_STATE = 30079, 30086
+
+
+def _choice(x: int, y: int) -> tuple[str, str, bool] | None:
+    if "uia" not in _state:
+        return None
+    el = _state["uia"].ElementFromPoint(_state["U"].tagPOINT(x, y))
+    kind = el.CurrentControlType
+    if kind == RADIO:
+        return "radio", str(el.CurrentName or ""), bool(el.GetCurrentPropertyValue(IS_SELECTED))
+    if kind == CHECK:
+        return "check", str(el.CurrentName or ""), int(el.GetCurrentPropertyValue(TOGGLE_STATE) or 0) == 1
+    return None
+
+
+def choice_state(x: float, y: float, budget_s: float = 0.15) -> tuple[str, str, bool] | None:
+    """For a radio button or check box under a point: (kind, its name, chosen/ticked), else None.
+    Live, the planner clicked a radio button one option off in 4 of 6 forms, and a check box
+    flipped back each time it re-sent its plan: the picture alone did not tell it what was set."""
+    if sys.platform != "win32":
+        return None
+    warm()
+    try:
+        got = _pool.submit(_choice, int(x), int(y)).result(timeout=budget_s)
+    except Exception:
+        return None
+    if not got:
+        return None
+    kind, name, on = got
+    return kind, " ".join(name.split())[:60], on

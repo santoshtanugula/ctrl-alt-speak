@@ -226,6 +226,9 @@ class Brain:
         self._open_list: tuple[float, float, float, float] | None = None
         self._zoom_at: tuple[float, float] | None = None
         self._dead_spots: list[list[float]] = []
+        # (kind, name, chosen) of a radio button or check box at a global point (Windows UIA).
+        self.choice_at: Callable[[float, float], tuple[str, str, bool] | None] | None = None
+        self._choice_clicks: list[tuple[float, float]] = []
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
@@ -642,6 +645,11 @@ class Brain:
             except Exception:
                 self._popups_before = None
         res = await self.executor.execute(cmd, frame)
+        if before is not None and self.choice_at is not None and frame is not None and "x" in cmd.args:
+            try:
+                self._choice_clicks.append(Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"]))
+            except Exception:
+                pass
         if self._popups_before is not None:
             self._popup_click_t = self.clock.now()
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
@@ -946,6 +954,7 @@ class Brain:
                 self.extra_images.append(got[0])
                 context += "\n" + got[1]
         self._zoom_at = None
+        context += self._choices_now()
         self.feedback = []
         if self.keep_frame is not None and frames:
             self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
@@ -1398,6 +1407,27 @@ class Brain:
             return False                       # more than a text cursor changed
         return not (isinstance(y, (int, float)) and top - 4 <= y <= bottom + 4)
 
+    def _choices_now(self) -> str:
+        """What the radio buttons and check boxes clicked last turn show now, read from the app."""
+        clicks, self._choice_clicks = self._choice_clicks, []
+        if self.choice_at is None or not clicks:
+            return ""
+        seen: dict[str, str] = {}
+        for gx, gy in clicks:
+            try:
+                got = self.choice_at(gx, gy)
+            except Exception:
+                got = None
+            if got:
+                kind, name, on = got
+                state = ("chosen" if on else "not chosen") if kind == "radio" else ("ticked" if on else "not ticked")
+                seen[name or kind] = f'"{name}" {kind == "radio" and "option" or "check box"} is {state}'
+        if not seen:
+            return ""
+        self._log("choices", seen=list(seen.values()))
+        return ("\nRead from the app after your clicks: " + "; ".join(seen.values()) +
+                ". Clicking a check box again flips it back.")
+
     async def _list_opened(self, cmd: Command) -> None:
         """After a click opened a drop-down list, the rest of the turn waits for the next picture.
 
@@ -1657,6 +1687,7 @@ class Brain:
         self._fields_held = {}
         self._dead_spots: list[list[float]] = []
         self._zoom_at: tuple[float, float] | None = None
+        self._choice_clicks = []
         self._repeat_held = set()
         self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):

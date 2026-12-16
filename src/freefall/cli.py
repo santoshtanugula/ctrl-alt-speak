@@ -464,6 +464,9 @@ async def _run_async(args, cfg: Config) -> int:
 
         brain.popups = front_popups
         brain.popup_rect = window_rect
+        from . import uia as _uia
+
+        brain.choice_at = _uia.choice_state
         brain.executor.front_id = foreground_hwnd
         brain.closeups = _closeups(capturer, brain.never_look)
         if live:
