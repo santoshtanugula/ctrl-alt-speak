@@ -555,6 +555,7 @@ class Brain:
                     self.on_say(cmd.args["text"])
         elif cmd.verb == "show":
             self._show(cmd, frame)
+            self._showed = True
         elif cmd.verb == "inspect":
             self._inspect(cmd, frame)
         elif cmd.verb == "done":
@@ -615,6 +616,8 @@ class Brain:
         before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
         res = await self.executor.execute(cmd, frame)
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
+        if cmd.verb in MUTATING:
+            self._acted = True
         if cmd.verb in MUTATING | {"inspect"}:
             self._turn_kinds.add(cmd.verb)
             for c in self._turn_clicks:
@@ -1509,6 +1512,7 @@ class Brain:
         self._click_probe = None
         self._committed = []
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
+        self._showed, self._acted = False, False
         self._repeat_held = set()
         self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):
@@ -1600,7 +1604,11 @@ class Brain:
                 break
             if self._done_summary is not None:
                 summary = self._done_summary
-                p = await self._verify_done(summary) if self.cfg.verify_done else None
+                # A "show me" answer pointed at something and changed nothing: there is no result on
+                # screen to check. Live, both show tasks were refused "not done" after the show and
+                # ran to 20 turns.
+                only_shown = getattr(self, "_showed", False) and not getattr(self, "_acted", False)
+                p = await self._verify_done(summary) if self.cfg.verify_done and not only_shown else None
                 result.verified_p = p
                 if p is not None and p < self.cfg.done_threshold:
                     if not self.cfg.dry_run and turn < self.cfg.max_turns:
