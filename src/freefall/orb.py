@@ -35,7 +35,7 @@ COLOURS = {ASLEEP: "#7b8494", LISTENING: "#2f6fed", HEARD: "#17a34a", WORKING: "
 SYMBOLS = {ASLEEP: "z", LISTENING: "●", HEARD: "✓", WORKING: "▶"}
 SIZE = 56
 MARK_WORDS = {"mark", "look here", "point", "circle", "let me show you", "show you"}  # opens the circle screen
-HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
+HEARD_SHOW_S = 0.5  # how long "heard you" shows before work starts ("On it." is said meanwhile)
 
 
 def say_caption(words) -> str:
@@ -71,6 +71,10 @@ class Controller:
         self.heard_show_s, self.poll_s, self.confirm_dir = heard_show_s, poll_s, confirm_dir
         self.marker, self.take_mark = marker, take_mark
         self.state = ASLEEP
+        self.wire_dir = None                  # taskwire's folder (tests set their own)
+        self._told_until = 0.0
+        self.say = None                       # the bar's own voice: say(line), set by run()
+        self.change_voice = None              # change_voice(name, sample=False), set by run()
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
         self._waiting: tuple[Hit, float] | None = None
@@ -88,6 +92,22 @@ class Controller:
     def double_tap(self) -> None:
         if self._loop is not None:
             self._loop.call_soon_threadsafe(self.start_mark)
+
+    def answer(self, yes: bool) -> None:
+        """Yes / No tapped on the bar while it asks."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(lambda: self._answer(yes) if self.state == ASKING else None)
+
+    def stop(self) -> None:
+        """Stop tapped on the bar."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(
+                lambda: self.stop_task("Stopped.") if self.state in (WORKING, ASKING) else self.sleep())
+
+    def typed(self, text: str) -> None:
+        """A task typed in the bar's box instead of spoken."""
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(lambda: self._loop.create_task(self.command(text)))
 
     def start_mark(self) -> None:
         """Let the user circle something; the next spoken task is about it."""
@@ -167,8 +187,11 @@ class Controller:
                 self._answer(reply)
             return
         if self.state == WORKING:
-            if says_stop(hit.command if hit else text):
+            words = hit.command if hit else text
+            if says_stop(words):
                 self.stop_task("Stopped.")
+            elif hit is not None and hit.command:
+                self.tell_task(hit.command)      # "chotu, no, the other window"
             return
         if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
@@ -185,27 +208,88 @@ class Controller:
         if self.marker is not None and hit.command.casefold().strip(" .!") in MARK_WORDS:
             self.start_mark()
             return
-        self._set(HEARD, f"“{hit.command}”")
+        await self.command(hit.command)
+
+    async def command(self, text: str) -> None:
+        """Start one task (heard after the wake word, or typed in the bar)."""
+        text = text.strip()
+        if not text:
+            return
+        if self.state in (WORKING, ASKING):
+            if says_stop(text):
+                self.stop_task("Stopped.")
+                self.acknowledge("Stopped.")
+            elif self.state == WORKING:
+                self.tell_task(text)
+                self.acknowledge("Got it.")
+            return
+        self._set(HEARD, f"“{text}”")
+        self.acknowledge("On it.")             # heard: say so at once (cached, ~0 ms); the task's words come later
         await asyncio.sleep(self.heard_show_s)
         if self.state != HEARD:               # tapped asleep meanwhile
             return
         mark = self.take_mark() if self.take_mark else None
-        self.task = self.runner(hit.command, mark) if mark else self.runner(hit.command)
+        self.task = self.runner(text, mark) if mark else self.runner(text)
         self._set(WORKING, 'Working… say "stop"')
         asyncio.get_running_loop().create_task(self._watch(self.task))
 
+    def settings_changed(self, changes: dict) -> None:
+        """The panel saved something: use it now, without a restart."""
+        if "wake_words" in changes:
+            from .audio.wake import WakeWords
+
+            fresh = WakeWords.load(getattr(self.wake, "path", None))
+            self.wake.words = fresh.words
+            if self.stt is not None and hasattr(self.stt, "hint"):
+                self.stt.hint = self.wake.hint()
+        if "voice" in changes and self.change_voice:
+            self.change_voice(changes["voice"])
+        if "hear" in changes and self.change_voice:
+            self.change_voice(changes["hear"], sample=True)
+
+    def acknowledge(self, line: str) -> None:
+        """Say a short line out loud (the bar's own voice; silent when there is none)."""
+        if self.say is None:
+            return
+        try:
+            self.say(line)
+        except Exception:
+            pass
+
+    def tell_task(self, text: str) -> None:
+        """Pass words to the running task; it takes them at its next step."""
+        from . import taskwire
+
+        tid = confirm_id(self.task)
+        if tid is not None and taskwire.send_words(str(tid), text, self.wire_dir):
+            self._told_until = time.monotonic() + 2.5
+            self._set(WORKING, f"Got it: {text[:80]}\nChanging course")
+
     async def _watch(self, task) -> None:
+        from . import taskwire
         from .safety.voiceconfirm import pending
 
+        shown = None
         while task.poll() is None:
             await asyncio.sleep(self.poll_s)
             if self.task is not task:
                 continue
-            question = pending(confirm_id(task), self.confirm_dir)
+            tid = confirm_id(task)
+            question = pending(tid, self.confirm_dir)
             if question and self.state == WORKING:
                 self._set(ASKING, f'{question}  Say "yes" or "no"')
             elif not question and self.state == ASKING:
                 self._set(WORKING, "No answer: skipped that step.")
+            elif self.state == WORKING and tid is not None and time.monotonic() > self._told_until:
+                status = taskwire.read_status(str(tid), self.wire_dir)
+                if status and status.get("title"):
+                    line = f'{status["title"]}\n{status.get("detail") or ""}'.rstrip("\n")
+                    if line != shown:
+                        shown = line
+                        self._set(WORKING, line)
+        tid = confirm_id(task)
+        if tid is not None:
+            taskwire.clear(str(tid), self.wire_dir)
         if self.task is task:                 # ended by itself, not stopped
             self.task = None
             self._set(LISTENING if self._listening else ASLEEP, self.outcome(task))
@@ -496,6 +580,47 @@ def only_one() -> bool:
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
+def start_voice():
+    """The icon runs for hours, so it owns the natural voice (loaded once) and lends
+    it to each task over a local socket. Returns the service, or None when the
+    natural voice is not downloaded (tasks then use Windows' voice)."""
+    try:
+        from .voice import NaturalVoice, VoiceService, pick_voice
+
+        own = pick_voice(own=True)
+        if isinstance(own, NaturalVoice):
+            start_voice.service = VoiceService(own)
+            return start_voice.service
+    except Exception:
+        pass
+    return None
+
+
+SAMPLE_LINE = "Hi! This is how I'll sound when I tell you what I did."
+
+
+def change_voice(name: str, sample: bool = False) -> None:
+    """The panel picked a voice. A natural one is loaded in the background and takes over
+    from the old one (the bar keeps working meanwhile). Windows or silent: the bar stops
+    lending its voice, so each task uses the saved choice itself."""
+    from .voice import CATALOGUE, NaturalVoice, VoiceService, have_model, Choice
+
+    service = getattr(start_voice, "service", None)
+    if name in CATALOGUE and have_model():
+        old = getattr(service, "voice", None) if service else None
+        voice = old if isinstance(old, NaturalVoice) and old.voice == name else \
+            NaturalVoice(voice=name, speed=Choice.load().speed)
+        if service is None:
+            start_voice.service = service = VoiceService(voice)
+        service.voice = voice
+        if sample:
+            voice.Speak(SAMPLE_LINE, 1)       # only when the user pressed "Hear it"
+        return
+    if service is not None and name in ("windows", "off"):
+        service.close()
+        start_voice.service = None
+
+
 def task_options(result, speak: bool = True) -> list[str]:
     """How the icon starts a task. Without `speak` answers are only shown next to the dot."""
     return ["--confirm-by", "voice", *(["--speak"] if speak else []), "--result-file", str(result)]
@@ -515,6 +640,26 @@ async def file_then_silence(path, quiet_s: float | None = None):
         await asyncio.sleep(CHUNK_MS / 1000)
         sent += CHUNK_MS / 1000
         yield quiet, rate
+
+
+async def metered(chunks, level: dict):
+    """Pass microphone audio through, keeping its loudness (0..1) for the bar's wave."""
+    import numpy as np
+
+    try:
+        async for pcm, rate in chunks:
+            try:
+                a = np.frombuffer(pcm, dtype="<i2").astype("float32")
+                rms = float(np.sqrt(np.mean(a * a))) / 32768 if a.size else 0.0
+                level["v"] = min(1.0, max(rms * 6.0, level["v"] * 0.7))
+            except (ValueError, TypeError):
+                pass
+            yield pcm, rate
+    finally:
+        level["v"] = 0.0
+        close = getattr(chunks, "aclose", None)
+        if close:
+            await close()
 
 
 def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None,
@@ -550,14 +695,32 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
         pyw = exe.with_name("pythonw.exe")
         return subprocess.Popen([str(pyw if pyw.exists() else exe), "-m", "freefall", "mark"])
 
-    icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
-                on_double=lambda: box["c"].double_tap())
-    mic = (lambda: file_then_silence(mic_file)) if mic_file else (lambda: mic_chunks(device=mic_device))
+    level = {"v": 0.0}
+    from . import bar as glass
+
+    if glass.available():
+        icon = glass.GlassBar(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
+                              on_double=lambda: box["c"].double_tap(), on_answer=lambda yes: box["c"].answer(yes),
+                              on_stop=lambda: box["c"].stop(), on_typed=lambda text: box["c"].typed(text),
+                              wake_word=(list(wake.words) or ["chotu"])[0], levels=lambda: level["v"],
+                              on_settings=lambda changes: box["c"].settings_changed(changes))
+    else:
+        icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
+                    on_double=lambda: box["c"].double_tap())
+    raw_mic = (lambda: file_then_silence(mic_file)) if mic_file else (lambda: mic_chunks(device=mic_device))
+
+    def mic():
+        return metered(raw_mic(), level)
     control = box["c"] = Controller(wake, stt, mic, runner, icon.views.put,
                                     marker=marker, take_mark=mark.take)
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))
+        if speak:
+            start_voice()
+            control.say = lambda line: (getattr(start_voice, "service", None) and
+                                        start_voice.service.voice.Speak(line, 1))
+            control.change_voice = change_voice
         problem = get_ready(wake, have_model, lambda size: download_model(size, say=lambda *_: None),
                             lambda line: icon.views.put(View(ASLEEP, line)))
         if problem:

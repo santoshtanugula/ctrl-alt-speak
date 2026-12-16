@@ -713,7 +713,9 @@ def cmd_orb(args) -> int:
     from . import orb
 
     if args.demo:
-        return orb.demo(args.seconds or 12.0)
+        from . import bar
+
+        return bar.demo(args.seconds or 14.0) if bar.available() else orb.demo(args.seconds or 12.0)
     device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
     return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep, mic_file=args.mic_file,
                    speak=not args.no_voice)
@@ -767,6 +769,12 @@ def cmd_neverlook(args) -> int:
 
 def cmd_wake(args) -> int:
     from .audio.wake_cli import cmd_wake as run
+
+    return run(args)
+
+
+def cmd_voice(args) -> int:
+    from .voice import cmd_voice as run
 
     return run(args)
 
@@ -1096,6 +1104,12 @@ def build_parser() -> argparse.ArgumentParser:
     wk.add_argument("--run", action="store_true", help="listen: plan each command in practice mode (clicks nothing)")
     wk.add_argument("--live", action="store_true", help="listen: really do each command (moves mouse and keyboard)")
     wk.set_defaults(func=cmd_wake)
+    vo = sub.add_parser("voice", help="the voice it talks back in: a natural one on this PC, or Windows'")
+    vo.add_argument("action", choices=["setup", "list", "use", "try"])
+    vo.add_argument("words", nargs="*", help="use: a voice name (af_heart, bm_george, hf_alpha, windows, off); try: text")
+    vo.add_argument("--speed", type=float, help="use: 0.6 to 1.6 (default 1.0)")
+    vo.add_argument("--out", help="try: where to write the WAV file")
+    vo.set_defaults(func=cmd_voice)
     k = sub.add_parser("key", help="save or remove an API key in Windows Credential Manager")
     k.add_argument("action", choices=["set", "remove", "status"])
     k.add_argument("vendor", choices=KEY_VENDORS)

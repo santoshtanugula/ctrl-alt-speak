@@ -348,7 +348,7 @@ def window_boxes() -> list[tuple[str, tuple[int, int, int, int], bool]]:
     return out
 
 
-OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark")
+OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark", "Ctrl+Alt+Speak bar", "Ctrl+Alt+Speak type box")
 
 
 def own_boxes() -> list[tuple[int, int, int, int]]:

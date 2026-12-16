@@ -137,8 +137,20 @@ def test_real_window_boxes_include_a_test_pad_and_capture_hides_it(tmp_path):
             wp.focus_window("Ctrl+Alt+Speak test pad")
         me = (wp.foreground_window() or ("", ""))[1]
         assert me.startswith("python"), wp.foreground_window()
-        boxes = [b for b in wp.window_boxes() if b[0] == me]
-        assert boxes and boxes[0][2] is True, wp.window_boxes()[:5]
+        # Other windows of the same program may be open (the user's own bar is a topmost
+        # pythonw window): take the box that is the test pad's, by its own window handle.
+        import ctypes
+        from ctypes import wintypes
+
+        r = wintypes.RECT()
+        ctypes.windll.user32.GetWindowRect(wp.find_window("Ctrl+Alt+Speak test pad"), ctypes.byref(r))
+
+        def overlap(box):
+            (l, t, rr, b) = box[1]
+            return max(0, min(rr, r.right) - max(l, r.left)) * max(0, min(b, r.bottom) - max(t, r.top))
+
+        boxes = sorted((b for b in wp.window_boxes() if b[0] == me), key=overlap, reverse=True)
+        assert boxes and overlap(boxes[0]) > 0 and boxes[0][2] is True, wp.window_boxes()[:5]
         left, top, right, bottom = boxes[0][1]
         assert right - left > 300 and bottom - top > 150
         display = pick_display(0)
