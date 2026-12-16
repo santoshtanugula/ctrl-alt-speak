@@ -7,6 +7,7 @@ are skipped, so nothing else on the screen can end up in the picture.
 """
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from pathlib import Path
@@ -82,9 +83,14 @@ def with_caption(frame, text: str):
 
 class WindowRecorder:
     def __init__(self, title: str, every: float = 0.2, box_of: Callable = window_box, grab: Callable = grab_box,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, spool: Path | None = None):
         self.title, self.every, self.box_of, self.grab, self.clock = title, every, box_of, grab, clock
-        self.frames: list[tuple[float, object]] = []  # (seconds since start, picture)
+        # (seconds since start, picture). With `spool`, each picture goes to a PNG there and this
+        # holds its path: a 2-minute full-screen demo at 12 fps is several GB of pictures in memory
+        # (a real recording ran out of memory).
+        self.frames: list[tuple[float, object]] = []
+        self.spool = spool
+        self._last: bytes | None = None
         self.skipped = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -102,9 +108,15 @@ class WindowRecorder:
             self.skipped += 1
             return False
         t = self.clock() - self._t0
-        if self.frames and self.frames[-1][1].size == picture.size and \
-                self.frames[-1][1].tobytes() == picture.tobytes():
+        digest = hashlib.blake2b(repr(picture.size).encode() + picture.tobytes(), digest_size=16).digest()
+        if self.frames and digest == self._last:
             return True  # nothing changed: the last frame simply stays on longer
+        self._last = digest
+        if self.spool is not None:
+            self.spool.mkdir(parents=True, exist_ok=True)
+            path = self.spool / f"{len(self.frames):05d}.png"
+            picture.save(path, compress_level=1)
+            picture = path
         self.frames.append((t, picture))
         return True
 

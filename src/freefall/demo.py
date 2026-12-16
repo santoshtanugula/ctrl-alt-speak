@@ -25,6 +25,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 STAGE_TITLE = "Ctrl+Alt+Speak stage"
+GIF_STEP_S = 0.25  # the GIF thumbnail keeps at most one picture per this many seconds
 
 
 @dataclass(frozen=True)
@@ -259,6 +260,8 @@ def concat_list(frames: list[tuple[float, Path]], end: float) -> str:
 def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio: Path | None = None) -> list[Path]:
     """MP4 at 1920x1080 (if ffmpeg is installed), with the speech track when given, and a GIF next to
     it. Returns what was written."""
+    from PIL import Image
+
     written = []
     out.parent.mkdir(parents=True, exist_ok=True)
     work = out.parent / (out.stem + "-frames")
@@ -266,6 +269,9 @@ def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio
     work.mkdir()
     paths = []
     for i, (t, pic) in enumerate(frames):
+        if isinstance(pic, Path):
+            paths.append((t, pic))           # already on disk
+            continue
         p = work / f"{i:05d}.png"
         pic.save(p)
         paths.append((t, p))
@@ -285,11 +291,19 @@ def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio
     if frames:
         gif = out.with_suffix(".gif")
         small, durations = [], []
-        for i, (t, pic) in enumerate(frames):
-            until = frames[i + 1][0] if i + 1 < len(frames) else end
-            im = pic.copy()
+        # The GIF is a thumbnail: at most about 4 pictures a second (a full-rate one ran to thousands)
+        last_t = None
+        picks = []
+        for i in range(len(frames)):
+            if last_t is None or frames[i][0] - last_t >= GIF_STEP_S or i == len(frames) - 1:
+                picks.append(i)
+                last_t = frames[i][0]
+        for n, i in enumerate(picks):
+            t, pic = frames[i]
+            until = frames[picks[n + 1]][0] if n + 1 < len(picks) else end
+            im = Image.open(pic) if isinstance(pic, Path) else pic.copy()
             im.thumbnail((800, 800))
-            small.append(im.convert("P", palette=1, colors=255))
+            small.append(im.convert("RGB").convert("P", palette=1, colors=255))
             durations.append(max(60, int((until - t) * 1000)))
         small[0].save(gif, save_all=True, append_images=small[1:], duration=durations, loop=0, optimize=True)
         written.append(gif)
@@ -381,6 +395,8 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                   score: str | None = None, voice: bool = True, only: list[str] | None = None) -> dict:
     """Run the scenes on the stage and record them. Without `live` (the stage check), opens
     the first scene's apps for 3 s and records, with no model."""
+    from PIL import Image
+
     folder.mkdir(parents=True, exist_ok=True)
     from . import showcase
     from .orb import ASKING, HEARD, LISTENING, WORKING
@@ -389,7 +405,9 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
 
     plan = scenes(only=only) if live else scenes(only=only)[:1]
     stage = start_stage(60.0 + sum(s.budget_s * 3 for s, _ in plan))
-    rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box)
+    raw = out.parent / (out.stem + "-raw")
+    shutil.rmtree(raw, ignore_errors=True)
+    rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box, spool=raw)
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions
     speech: list[tuple[float, str]] = []                # (time, words) the assistant says out loud
     results = []
@@ -452,16 +470,27 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
         except subprocess.TimeoutExpired:
             stage.kill()
     frames = []
-    for t, pic in rec.frames:
+    shown = out.parent / (out.stem + "-shown")
+    shutil.rmtree(shown, ignore_errors=True)
+    shown.mkdir(parents=True, exist_ok=True)
+    size = None
+    for n, (t, raw_path) in enumerate(rec.frames):
         idx = max((i for m, i in marks if m <= t), default=0)
         scene, task = plan[idx]
-        frames.append((t, caption(pic, [scene.shows, f"“{task.prompt}”"], idx + 1, len(plan))))
+        with Image.open(raw_path) as pic:
+            framed = caption(pic.convert("RGB"), [scene.shows, f"“{task.prompt}”"], idx + 1, len(plan))
+        size = framed.size
+        path = shown / f"{n:05d}.png"
+        framed.save(path, compress_level=1)       # one picture in memory at a time
+        frames.append((t, path))
     if frames:
-        card = end_card(frames[-1][1].size, score, ["Every task checked exactly, in practice apps with made-up data",
+        card = end_card(size, score, ["Every task checked exactly, in practice apps with made-up data",
                                                     "Run the same tasks yourself: python -m freefall opentest"])
         frames.append((end, card))
         end += 4.0
     audio = speech_track(speech, end, out.with_suffix(".wav")) if (voice and live and frames) else None
     written = write_video(frames, end, out, audio) if frames else []
+    shutil.rmtree(raw, ignore_errors=True)
+    shutil.rmtree(shown, ignore_errors=True)
     return {"frames": len(rec.frames), "dropped": rec.skipped, "seconds": round(end, 1), "results": results,
             "written": [str(p) for p in written]}
