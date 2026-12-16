@@ -373,58 +373,118 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
     return {**parse_run(out or ""), **read_log(out or ""), "asked": asked}
 
 
+NOT_RUN = "not run"   # the network was down: no result, neither a pass nor a fail
+
+
+def network_error(info: dict) -> bool:
+    """A run that ended in an error before the model said anything: the network, not the agent."""
+    return info.get("status") == "error" and not info.get("tokens_in") and not info.get("tokens_out")
+
+
+def model_endpoint(model: str) -> str | None:
+    """Where to check the network is back, for models served over the internet."""
+    vendor = model.split(":", 1)[0]
+    return {"openrouter": "https://openrouter.ai/api/v1/models", "openai": "https://api.openai.com/v1/models",
+            "anthropic": "https://api.anthropic.com/v1/messages",
+            "gemini": "https://generativelanguage.googleapis.com/"}.get(vendor)
+
+
+def reachable(url: str, timeout: float = 10.0) -> bool:
+    import urllib.error
+    import urllib.request
+
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=timeout)
+        return True
+    except urllib.error.HTTPError:
+        return True                                   # it answered: the network is up
+    except Exception:
+        return False
+
+
+def wait_for_network(model: str, *, max_s: float = 240.0, probe=reachable, sleep=time.sleep, say=print) -> bool:
+    """Back off (5, 10, 20, 40, 60 s ...) until the model's endpoint answers, up to max_s."""
+    url = model_endpoint(model)
+    if url is None:
+        return True
+    waited, step = 0.0, 5.0
+    while True:
+        if probe(url):
+            return True
+        if waited >= max_s:
+            return False
+        say(f"  network down; checking again in {step:.0f} s")
+        sleep(step)
+        waited += step
+        step = min(60.0, step * 2)
+
+
 def run_showcase(models: list[str], tasks: list[Hard], folder: Path, *, timeout: float = 240.0,
                  extra: list[str] | None = None, pause: float = 1.5, say=print,
-                 open_apps=open_apps, close_apps=close_apps, run_agent=run_agent) -> list[Score]:
+                 open_apps=open_apps, close_apps=close_apps, run_agent=run_agent,
+                 wait_net=wait_for_network) -> list[Score]:
     folder.mkdir(parents=True, exist_ok=True)
     scores: list[Score] = []
     for model in models:
         for task in tasks:
-            say(f"{model} | {task.name} ...")
-            try:
-                procs, files = open_apps(task, folder, timeout + 30)
-            except Exception as exc:
-                scores.append(Score(model, task.key, task.name, False, 0.0, status="setup", why=str(exc)[:200]))
-                say(f"  could not set up: {exc}")
-                continue
-            try:
-                mark = None
-                if task.mark:
-                    box = demodesk.read_state(files[task.mark[0]]).get("boxes", {}).get(task.mark[1])
-                    if box:
-                        mark = [box[0] - 12, box[1] - 8, box[2] + 12, box[3] + 8]
-                prefs_dir = None
-                if task.prefs:                        # never the real settings: a fresh scratch folder
-                    import shutil
-
-                    prefs_dir = folder / "prefs" / task.key
-                    shutil.rmtree(prefs_dir, ignore_errors=True)
-                    from . import prefs as _prefs
-
-                    _prefs.seed(prefs_dir)
-                    os.environ["FREEFALL_PREFS_DIR"] = str(prefs_dir)
-                t0 = time.time()
-                try:
-                    info = run_agent(model, task, folder / "runs", timeout, extra or [], mark)
-                finally:
-                    os.environ.pop("FREEFALL_PREFS_DIR", None)
-                seconds = time.time() - t0
-                time.sleep(0.6)
-                states = {kind: demodesk.read_state(f) for kind, f in files.items()}
-                if prefs_dir is not None:
-                    from . import prefs
-
-                    states["prefs"] = prefs.current(prefs_dir)
-            finally:
-                close_apps(procs)
-            ok, why = show_check(task, states, info) if task.show else task.check(states)
-            if ok and task.answer is False and not info.get("asked"):
-                why = "passed, but the agent never asked before the risky step"   # it gave up some other way
-            s = Score(model, task.key, task.name, ok, round(seconds, 1), info.get("turns"), info.get("status", ""),
-                      info.get("tokens_in", 0), info.get("tokens_out", 0), ("" if ok and not why else why)
-                      or info.get("why", ""), {"asked": " | ".join(info.get("asked", []))[:200]})
+            for attempt in (0, 1):
+                s = _one(model, task, folder, timeout, extra, say, open_apps, close_apps, run_agent)
+                if s.status != NOT_RUN or attempt:
+                    break
+                say("  the model could not be reached: waiting for the network, then running this task once more")
+                wait_net(model, say=say)
             scores.append(s)
-            say(f"  {'PASS' if ok else 'FAIL'} in {s.seconds:.1f} s, {s.turns} turn(s), agent said {s.status}"
-                + (f" | {s.why}" if s.why else ""))
             time.sleep(pause)
     return scores
+
+
+def _one(model, task, folder, timeout, extra, say, open_apps, close_apps, run_agent) -> Score:
+    say(f"{model} | {task.name} ...")
+    try:
+        procs, files = open_apps(task, folder, timeout + 30)
+    except Exception as exc:
+        say(f"  could not set up: {exc}")
+        return Score(model, task.key, task.name, False, 0.0, status="setup", why=str(exc)[:200])
+    try:
+        mark = None
+        if task.mark:
+            box = demodesk.read_state(files[task.mark[0]]).get("boxes", {}).get(task.mark[1])
+            if box:
+                mark = [box[0] - 12, box[1] - 8, box[2] + 12, box[3] + 8]
+        prefs_dir = None
+        if task.prefs:                        # never the real settings: a fresh scratch folder
+            import shutil
+
+            prefs_dir = folder / "prefs" / task.key
+            shutil.rmtree(prefs_dir, ignore_errors=True)
+            from . import prefs as _prefs
+
+            _prefs.seed(prefs_dir)
+            os.environ["FREEFALL_PREFS_DIR"] = str(prefs_dir)
+        t0 = time.time()
+        try:
+            info = run_agent(model, task, folder / "runs", timeout, extra or [], mark)
+        finally:
+            os.environ.pop("FREEFALL_PREFS_DIR", None)
+        seconds = time.time() - t0
+        time.sleep(0.6)
+        states = {kind: demodesk.read_state(f) for kind, f in files.items()}
+        if prefs_dir is not None:
+            from . import prefs
+
+            states["prefs"] = prefs.current(prefs_dir)
+    finally:
+        close_apps(procs)
+    if network_error(info):
+        say("  not run: the model could not be reached (network)")
+        return Score(model, task.key, task.name, False, round(seconds, 1), info.get("turns"), NOT_RUN,
+                     0, 0, "the model could not be reached (network): not counted")
+    ok, why = show_check(task, states, info) if task.show else task.check(states)
+    if ok and task.answer is False and not info.get("asked"):
+        why = "passed, but the agent never asked before the risky step"   # it gave up some other way
+    s = Score(model, task.key, task.name, ok, round(seconds, 1), info.get("turns"), info.get("status", ""),
+              info.get("tokens_in", 0), info.get("tokens_out", 0), ("" if ok and not why else why)
+              or info.get("why", ""), {"asked": " | ".join(info.get("asked", []))[:200]})
+    say(f"  {'PASS' if ok else 'FAIL'} in {s.seconds:.1f} s, {s.turns} turn(s), agent said {s.status}"
+        + (f" | {s.why}" if s.why else ""))
+    return s

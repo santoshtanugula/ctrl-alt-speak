@@ -55,7 +55,7 @@ def tiles(results: list[dict] | None = None) -> list[Tile]:
     secs: dict[str, list[float]] = {}
     for r in results or []:
         t = by_key.get(r.get("task"))
-        if not t:
+        if not t or r.get("status") == "not run":        # network down: no result, the tile stays grey
             continue
         t.runs += 1
         t.passes += bool(r.get("passed"))
