@@ -802,7 +802,8 @@ class Brain:
         self.feedback = []
         images = list(frames) + self.extra_images
         self.extra_images = []
-        messages = [Message("system", system_prompt(self.space, pointer=self.pointer is not None)),
+        messages = [Message("system", system_prompt(self.space, pointer=self.pointer is not None,
+                                                    practice=bool(getattr(self.gate, "window_titles", ())))),
                     Message("user", context)]
         self.print(
             f"turn {turn}: frame #{frame.seq} age {1000 * (request_t - obs_t):.0f} ms, "
