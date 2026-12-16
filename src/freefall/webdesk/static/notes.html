@@ -77,6 +77,7 @@
   function words() {
     const n = body.value.trim() ? body.value.trim().split(/\s+/).length : 0;
     $("words").textContent = state.chosen === null ? "" : `${n} ${n === 1 ? "word" : "words"}`;
+    $("edited").textContent = state.chosen === null ? "" : "Saved";   // nothing open: nothing was saved
   }
 
   function show(i) {
@@ -87,6 +88,12 @@
   }
 
   function edited() {
+    if ((state.chosen === null || state.chosen >= notes.length) && (title.value || body.value)) {
+      // With no note open the page still shows an empty "Title / Start writing" sheet. Writing on it
+      // makes a new note, as common notes apps do; before, the text went nowhere (a live film run
+      // clicked just beside New, typed the whole note, and the list still said "0 notes").
+      notes.push({ title: "", body: "" }); state.chosen = notes.length - 1;
+    }
     const i = state.chosen;
     if (i === null || i >= notes.length) return;
     if (notes[i].title === title.value && notes[i].body === body.value) return;   // nothing new: keep the list as it is
@@ -108,7 +115,7 @@
     list(); words();
   };
 
-  list();
+  list(); words();
   if (Number.isInteger(data.open) && data.open >= 0 && data.open < notes.length) show(data.open);
 
   desk.report(() => {
