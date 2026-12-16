@@ -178,6 +178,7 @@ class Brain:
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
+        self.own_at: Callable[[int, int], bool | None] | None = None  # is this point on our own window?
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
@@ -311,7 +312,12 @@ class Brain:
             m = Mapping.for_frame(frame)
             for sx, sy in spots:
                 gx, gy = m.to_global(sx, sy)
-                if any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                if not any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                    continue
+                # inside our window's rectangle: refuse only where the click would really land on it
+                # (the bar's rectangle includes a clear shadow margin that clicks pass through)
+                hit = self.own_at(gx, gy) if self.own_at else None
+                if hit is None or hit:
                     return True
         except Exception:
             return False

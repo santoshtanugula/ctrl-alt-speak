@@ -449,9 +449,10 @@ async def _run_async(args, cfg: Config) -> int:
 
     if sys.platform == "win32":
         brain.never_look = list(cfg.exclude_bundle_ids)
-        from .winplatform import foreground_hwnd, own_boxes
+        from .winplatform import foreground_hwnd, own_boxes, own_window_at
 
         brain.own_boxes = own_boxes
+        brain.own_at = own_window_at
         brain.front_id = foreground_hwnd
         brain.executor.front_id = foreground_hwnd
         if live:

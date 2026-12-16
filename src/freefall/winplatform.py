@@ -373,6 +373,29 @@ def own_boxes() -> list[tuple[int, int, int, int]]:
     return out
 
 
+def own_window_at(x: int, y: int) -> bool | None:
+    """Would a click at this screen point land on one of the assistant's own windows? Asks Windows
+    the way the click itself will be routed (WindowFromPoint), so the clear, see-through margin
+    round the bar does not count: a real run was refused a click on a sheet cell just under the
+    bar, because the bar's window rectangle (with its shadow margin) covered it. None: cannot tell."""
+    if not is_windows():
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    u.WindowFromPoint.restype = ctypes.c_void_p
+    u.WindowFromPoint.argtypes = (wintypes.POINT,)
+    u.GetAncestor.restype = ctypes.c_void_p
+    u.GetAncestor.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+    h = u.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+    if not h:
+        return None
+    top = u.GetAncestor(h, 2) or h                                   # GA_ROOT
+    return _title(u, top) in OWN_TITLES
+
+
 def window_titles(limit: int = 50) -> list[str]:
     """Full titles, front to back. For tests and local checks only: never sent to a model."""
     return [t for _h, t in _top_windows()[:limit]] if is_windows() else []
