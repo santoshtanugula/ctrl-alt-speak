@@ -157,3 +157,17 @@ def test_closeups_wait_until_the_window_stops_changing():
     brain.closeups = lambda ids: [Frame(next(shots), 600, 400, 0.0, label="close-up")]
     got = asyncio.run(brain._steady_closeups(gap_s=0))
     assert got[0].jpeg == b"B1B2B3B4"
+
+
+def test_text_the_user_dictated_gets_the_value_check():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain._worked_ids = {"Notes": 1}
+    brain.task = "Make a new note titled Shopping with milk, eggs and bread."
+    brain._wrote = ["Shopping"]
+    assert brain._writes_values()                     # typed as the user asked: check it landed
+    brain._wrote = ["ok"]
+    assert not brain._writes_values()                 # too short to tell
+    brain.task = "Rename the note Old plan to Final plan."
+    brain._wrote = ["Final plan"]
+    assert not brain._writes_values()                 # a rename in one window keeps the plain check

@@ -1380,6 +1380,12 @@ class Brain:
             return False
         if any(t == "<paste>" or any(ch.isdigit() for ch in t) for t in self._wrote):
             return True
+        # Words the user dictated, typed as they were asked ("a note titled Shopping"): a live film
+        # run clicked beside the title box, typed there, and the early check passed it on one
+        # shrunk picture.
+        task = (getattr(self, "task", None) or "").casefold()
+        if any(len(t.strip()) >= 3 and t.strip().casefold() in task for t in self._wrote if t != "<paste>"):
+            return True
         return bool(self._wrote) and len(self._worked_ids) > 1
 
     def _closeup_pictures(self) -> list[Frame]:
