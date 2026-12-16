@@ -53,7 +53,7 @@ def test_run_takes_the_instant_path_without_a_model(tmp_path, monkeypatch, capsy
         code = cli.main(["run", "--text", "scroll down twice", "--provider", "fake:x", "--result-file", str(result)])
     assert code == 0
     data = json.loads(result.read_text(encoding="utf-8"))
-    assert data["status"] == "done" and data["said"] == ["Scrolled down."] and data["turns"] == 0
+    assert data["status"] == "done" and data["said"] == ["Scrolled down 2 times."] and data["turns"] == 0
     text = capsys.readouterr().out
     assert "no model call" in text and "dry-run" in text
 
@@ -62,3 +62,12 @@ def _has(cli, flag):
     import inspect
 
     return flag in inspect.getsource(cli)
+
+
+def test_count_is_in_the_reply():
+    assert instant.match("scroll down 3 times")[1] == "Scrolled down 3 times."
+
+
+def test_press_now_dry_run():
+    assert instant.press_now("next tab", live=False) == "Next tab."
+    assert instant.press_now("send the mail", live=False) is None
