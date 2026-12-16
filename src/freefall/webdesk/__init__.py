@@ -95,6 +95,20 @@ class Desk:
             return self.apps.get(host)
 
 
+class _Exclusive(ThreadingHTTPServer):
+    """A server that owns its port: on Windows, address reuse lets a second process bind the same
+    port without an error (the second practice app then served nothing); exclusive use refuses it."""
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        import socket
+
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
     from ..demodesk import sheet_value, write_state
 
@@ -153,7 +167,7 @@ def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
                     write_state(Path(app["state"]), {"kind": app["kind"], **body})
             self._send(b"{}", TYPES[".json"])
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return _Exclusive(("127.0.0.1", port), Handler)
 
 
 def _post(port: int, path: str, payload: dict) -> bool:

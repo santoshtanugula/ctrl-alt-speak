@@ -152,15 +152,20 @@ def windows_top_down():
     return out
 
 
-def film_track() -> dict:
-    """Where our things are in this frame, in stage pixels: the practice windows, the bar and our
-    pointer (the camera follows the work; the bar is laid on top of the film)."""
+def film_probe() -> dict | None:
+    """One look at the windows for a film frame: None when anything not ours is on the stage, else
+    where our things are, in stage pixels: the practice windows, the bar and our pointer (the camera
+    follows the work; the bar is laid on top of the film)."""
     from . import bar, demodesk, pointer
 
-    l, t, _, _ = work_area()
+    stage = work_area()
+    l, t = stage[0], stage[1]
+    wins = windows_top_down()
+    if foreign(wins, stage, ours()):
+        return None
     wanted = set(demodesk.TITLES.values())
     out: dict = {"windows": {}}
-    for title, (a, b, c, d), shown in windows_top_down():
+    for title, (a, b, c, d), shown in wins:
         if not shown:
             continue
         rect = [a - l, b - t, c - l, d - t]
@@ -570,7 +575,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     if film:
         from . import film as filming
 
-        rec = filming.Film(out.with_name(out.stem + "-raw.mkv"), work_area(), check=stage_box, track=film_track)
+        rec = filming.Film(out.with_name(out.stem + "-raw.mkv"), work_area(), probe=film_probe)
     else:
         rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box, spool=raw)
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions

@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-FPS = 30
+FPS = 24           # a stage-sized screen grab takes about 37 ms here: 24 steady beats 30 uneven
 OUT_FPS = 60
 OUT_SIZE = (1920, 1080)
 MAX_ZOOM = 1.42          # closer softens the picture (a 1080p screen is recorded)
@@ -63,12 +63,12 @@ def wallpaper_file(size: tuple[int, int]) -> Path:
 # ------------------------------------------------------------------ recording
 @dataclass
 class Film:
-    """Record the stage at a steady frame rate. `check()` returns the stage box while only our
-    windows are on it, else None; `track()` returns what to remember about this frame."""
+    """Record the stage at a steady frame rate. `probe()` looks at the windows once per frame: it
+    returns what to remember about the frame (where our windows, bar and pointer are) while only
+    our windows are on the stage, else None, and then the frame is written as plain wallpaper."""
     out: Path
     box: tuple[int, int, int, int]
-    check: object = None
-    track: object = None
+    probe: object = None
     fps: int = FPS
     frames: int = 0
     dropped: int = 0
@@ -109,11 +109,10 @@ class Film:
                 if now - due > 1.0 / self.fps:      # behind: repeat the last frame, keep the clock
                     self._write(last, self.tracks[-1] if self.tracks else {})
                     continue
-                ok = self.check() if self.check else self.box
-                if ok:
+                info = self.probe() if self.probe else {}
+                if info is not None:
                     shot = grab.grab({"left": l, "top": t, "width": r - l, "height": b - t})
                     last = bytes(shot.bgra)
-                    info = self.track() if self.track else {}
                 else:
                     last, info = blank, {"foreign": True}
                     self.dropped += 1
@@ -158,7 +157,8 @@ def focus_rects(track: list[dict], stage: tuple[int, int], look: float = 1.2) ->
     is in, when it stays in one window for the whole time around this frame; else the stage."""
     full = (0.0, 0.0, float(stage[0]), float(stage[1]))
     n = len(track)
-    fps = 1.0 / (track[1]["t"] - track[0]["t"]) if n > 1 else FPS
+    span = track[-1]["t"] - track[0]["t"] if n > 1 else 0
+    fps = (n - 1) / span if span > 0 else FPS        # two frames can share a time stamp
     span = int(look * fps)
     where = []
     for f in track:

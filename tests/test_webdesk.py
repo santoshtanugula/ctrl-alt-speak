@@ -3,6 +3,8 @@ import json
 import threading
 import urllib.request
 
+import pytest
+
 from freefall import webdesk
 
 
@@ -116,3 +118,12 @@ def test_a_practice_run_finds_only_its_own_windows(monkeypatch):
     assert wp.find_window("mail") == 2
     monkeypatch.setenv("FREEFALL_ONLY_WINDOWS", "")
     assert wp.find_window("mail") == 1                    # outside practice runs: as before
+
+
+def test_a_second_server_cannot_take_the_same_port(tmp_path):
+    desk, server, port = _server(tmp_path)
+    try:
+        with pytest.raises(OSError):
+            webdesk.make_server(webdesk.Desk(), port)
+    finally:
+        server.shutdown()
