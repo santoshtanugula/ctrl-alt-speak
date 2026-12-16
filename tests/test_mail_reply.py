@@ -101,3 +101,11 @@ def test_the_reading_pane_shows_name_address_and_cc(mail):
 def test_the_buttons_have_boxes(mail):
     state, _, _ = mail
     assert {"reply", "replyall", "forward", "new"} <= set(state()["boxes"])
+
+
+def test_the_message_follows_the_header_with_no_blank_line(mail):
+    _, w, open_ = mail
+    open_(0)
+    lines = w["reading"].get("1.0", "end-1c").split("\n")
+    assert lines == ["From: Kavya <kavya@example.com>", "Cc: rohan@example.com, meera@example.com",
+                     "Lunch is on Friday, who is in?"]

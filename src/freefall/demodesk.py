@@ -208,6 +208,7 @@ def build_mail(tk, ttk, root, data):
         lst.insert("end", f"{m['from']}: {m['subject']}")
     lst.pack(side="left", fill="y")
     reading = tk.Text(top, font=FONT, wrap="word", height=4, state="disabled", bg="#f4f5f8")
+    reading.tag_configure("head", font=("Segoe UI", 9), foreground="#5b6170", spacing3=2)
     reading.pack(side="left", fill="both", expand=True, padx=(8, 0))
     # Reply, Reply all, Forward and New, as in every mail program; in the header bar when the
     # app has one, so the list and reading pane keep their height.
@@ -224,8 +225,11 @@ def build_mail(tk, ttk, root, data):
         m = inbox[i]
         reading.configure(state="normal")
         reading.delete("1.0", "end")
+        # Header in small type and no blank line, so the message itself is in view even with a Cc
+        # line in the short pane (it was cut off); the subject is on the selected row of the list.
         cc = f"\nCc: {', '.join(m['cc'])}" if m.get("cc") else ""
-        reading.insert("1.0", f"From: {m['from']} <{m['address']}>{cc}\nSubject: {m['subject']}\n\n{m['body']}")
+        reading.insert("1.0", f"From: {m['from']} <{m['address']}>{cc}\n", "head")
+        reading.insert("end", m["body"])
         reading.configure(state="disabled")
 
     lst.bind("<<ListboxSelect>>", show)
