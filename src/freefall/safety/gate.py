@@ -362,6 +362,10 @@ class SafetyGate:
                             question=ask, label=f"the button at ({int(at[0])},{int(at[1])})", at=at)
             elif score is not None and score >= self.threshold:
                 v = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, ms, backend)
+                if cmd.verb in ("click", "double"):
+                    # Remembered too, so a later press here read as Send says "again": live, a
+                    # mail went twice when its first Send was asked about on the risk score alone.
+                    v.at = (float(cmd.args["x"]), float(cmd.args["y"]))
             else:
                 v = Verdict("allow", "", score, ms, backend)
             v.reading = reading

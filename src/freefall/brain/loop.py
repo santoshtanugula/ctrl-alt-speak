@@ -1179,13 +1179,21 @@ class Brain:
 
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""
+        if not self._committed and NEEDS_COMMIT.search(self.task):
+            # Live, 5 of 6 mails that were filled in but never sent ended right here: this
+            # check saw a complete-looking form (p 0.9-0.95) and ended the task with "Done."
+            # A task whose words need a Send/Submit/Delete ends only by the planner's own
+            # done, judged with what was really pressed.
+            self._log("early_done_skipped", reason="nothing pressed yet")
+            return None
         frame = self.ring.newest()
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
         answers = await self._decide(
             [dq.step_done()],
-            text=f"Task: {self.task}\nExpected effect: everything the task asks for is complete.{note}",
+            text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete.{note}"
+                  f"{self._committed_note()}"),
             images=pictures,
         )
         if not answers or answers[0].probability is None:
