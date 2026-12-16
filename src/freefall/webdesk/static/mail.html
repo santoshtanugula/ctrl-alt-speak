@@ -108,10 +108,8 @@
     .from .cc { display: none; }
   }
   .compose { min-height: 0; max-height: 68%; overflow: auto; scrollbar-width: thin; }
-  @media (max-height: 560px) {
-    .compose-head { padding: 6px 12px 3px; } .field input, .field textarea { padding: 4px 12px 4px 0; }
-    .field textarea { min-height: 30px; } .compose-foot { padding: 5px 10px; } .compose-foot .btn { height: 28px; }
-  }
+  /* Composer rows stay full height in short windows: live, with 31 px rows the agent's clicks for
+     Subject landed on Message (the subject was typed into the body, the To row stayed empty). */
   .compose-head { position: sticky; top: 0; z-index: 1; background: var(--paper); }
   .compose-foot { position: sticky; bottom: 0; z-index: 1; background: var(--paper); }
 </style>
