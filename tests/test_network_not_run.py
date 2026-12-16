@@ -63,3 +63,22 @@ def test_reading_app_state_tries_again_when_the_file_is_busy(tmp_path, monkeypat
     monkeypatch.setattr(Path, "read_text", flaky)
     assert demodesk.read_state(f, wait=0) == {"boxes": {"send": [1, 2, 3, 4]}}
     assert demodesk.read_state(tmp_path / "missing.json") == {}
+
+
+def test_the_bar_is_on_screen_for_the_runs_unless_switched_off(monkeypatch):
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
+    monkeypatch.setattr(showcase.time, "sleep", lambda s: None)
+    started = []
+
+    class Proc:
+        def terminate(self):
+            started.append("stopped")
+
+    with showcase.bar_on_screen(True, 100, start=lambda s: started.append(s) or Proc()):
+        assert started == [100]
+    assert started == [100, "stopped"]
+    with showcase.bar_on_screen(False, 100, start=lambda s: started.append("no")):
+        pass
+    assert "no" not in started

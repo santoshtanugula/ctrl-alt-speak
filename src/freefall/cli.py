@@ -921,6 +921,21 @@ def cmd_demoapp(args) -> int:
     return demodesk.run(args.kind, data, state, args.seconds, args.focus)
 
 
+def cmd_showbar(args) -> int:
+    """The bar on screen, idle, where the user keeps it; no microphone, no sound."""
+    from PySide6 import QtCore
+
+    from . import bar
+    from .orb import View
+
+    g = bar.GlassBar(on_tap=lambda: print("tap", flush=True), wake_word="chotu",
+                     on_stop=lambda: print("stop", flush=True))
+    g.views.put(View("working", "Working on a practice task"))
+    QtCore.QTimer.singleShot(int(args.seconds * 1000), g.close)
+    g.loop()
+    return 0
+
+
 def cmd_showcase(args) -> int:
     from . import scorecard as sc
     from . import showcase as sh
@@ -959,7 +974,8 @@ def cmd_showcase(args) -> int:
             return 2
     extra = ["--max-turns", str(args.max_turns or 20)] + (["--decider", args.decider] if args.decider else [])
     folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "showcase"
-    scores = sh.run_showcase(models, tasks, folder, timeout=args.timeout, extra=extra)
+    with sh.bar_on_screen(not args.no_bar, len(tasks) * len(models) * (args.timeout + 60)):
+        scores = sh.run_showcase(models, tasks, folder, timeout=args.timeout, extra=extra)
     print("\n" + sc.table(scores))
     saved = sc.save(scores, folder)
     print(f"\nresults: {saved}")
@@ -1015,7 +1031,11 @@ def cmd_opentest(args) -> int:
         print("aborted")
         return 2
     folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "opentest"
-    scores = bench.run(args.agent, tasks, folder, runner, timeout=args.timeout)
+    from . import showcase as sh
+
+    ours = bool(args.agent_cmd) and "freefall" in args.agent_cmd     # our own agent runs with its bar, as users have it
+    with sh.bar_on_screen(ours and not args.no_bar, len(tasks) * (args.timeout + 60)):
+        scores = bench.run(args.agent, tasks, folder, runner, timeout=args.timeout)
     print("\n" + sc.table(scores))
     saved = sc.save(scores, folder)
     card = bench.summary(args.agent, scores, left)
@@ -1296,6 +1316,7 @@ def build_parser() -> argparse.ArgumentParser:
     be.add_argument("--timeout", type=float, default=240.0, help="seconds allowed per task")
     be.add_argument("--yes", action="store_true", help="skip the start question")
     be.add_argument("--out-dir")
+    be.add_argument("--no-bar", action="store_true", help="our own agent without its bar on screen (debugging only)")
     be.set_defaults(func=cmd_opentest)
     sw = sub.add_parser("showcase", help="hard many-step tasks across practice apps (exact checks)")
     sw.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
@@ -1306,7 +1327,13 @@ def build_parser() -> argparse.ArgumentParser:
     sw.add_argument("--max-turns", type=int)
     sw.add_argument("--decider")
     sw.add_argument("--out-dir")
+    sw.add_argument("--no-bar", action="store_true",
+                    help="run without the bar on screen (for debugging only: users always have it, so every "
+                         "published number is measured with it)")
     sw.set_defaults(func=cmd_showcase)
+    sb = sub.add_parser("showbar", help=argparse.SUPPRESS)       # the bar alone, idle, for --with-bar
+    sb.add_argument("--seconds", type=float, default=3600.0)
+    sb.set_defaults(func=cmd_showbar)
     sc = sub.add_parser("scorecard", help="score a model on five fixed tasks in our own test windows (exact checks)")
     sc.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
     sc.add_argument("--tasks", help="comma list of: type, switch, replace, append, read (default all)")

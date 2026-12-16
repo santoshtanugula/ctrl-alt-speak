@@ -15,6 +15,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -371,6 +372,27 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
         out, _ = proc.communicate()
         return {"status": "timeout", "turns": None, "asked": asked, **read_tokens(out or "")}
     return {**parse_run(out or ""), **read_log(out or ""), "asked": asked}
+
+
+class bar_on_screen:
+    """The real bar on screen for the runs, where the user keeps it and hidden from screenshots, as
+    users have it: every published number is measured with it. Off (no-op) when `on` is False."""
+
+    def __init__(self, on: bool, seconds: float, start=None):
+        self.on, self.seconds, self.proc = on and sys.platform == "win32", seconds, None
+        self.start = start or (lambda secs: subprocess.Popen([_python(True), "-m", "freefall", "showbar",
+                                                              "--seconds", str(secs)]))
+
+    def __enter__(self):
+        if self.on:
+            self.proc = self.start(self.seconds)
+            time.sleep(3)                               # it is drawn and its pointer service is up
+        return self
+
+    def __exit__(self, *exc):
+        if self.proc is not None:
+            self.proc.terminate()
+        return False
 
 
 NOT_RUN = "not run"   # the network was down: no result, neither a pass nor a fail

@@ -15,8 +15,9 @@ class FakePointer:
     def __init__(self):
         self.points = []
 
-    async def point(self, x, y, wait=True):
+    async def point(self, x, y, wait=True, hold=None):
         self.points.append((round(x), round(y), wait))
+        self.holds = getattr(self, "holds", []) + [hold]
         if wait:
             await asyncio.sleep(0.01)
             return 0.01
@@ -163,3 +164,30 @@ def test_ui_automation_boxes_are_only_taken_when_they_fit_the_point():
     assert not uia.plausible([0, 0, 1920, 1040], 50, 20, area)          # a whole window
     assert not uia.plausible([10, 10, 12, 40], 11, 20, area)            # a sliver
     assert not uia.plausible(None, 1, 1, area)
+
+
+def test_scrolls_point_too_and_a_drag_asks_the_pill_to_stay_aside_longer():
+    # the bar's pill steps aside when the agent acts under it: every pointed action tells it first
+    ex = Executor(DryRunBackend(), SessionClock(), live=True)
+    ex.pointer = FakePointer()
+    run(ex, "scroll 300 200 0 -3")
+    run(ex, "drag 10 10 400 300")
+    assert [p[:2] for p in ex.pointer.points] == [(300, 200), (10, 10)]
+    assert ex.pointer.holds == [None, 2.0]
+
+
+def test_the_hold_reaches_the_bar_cleaned(tmp_path):
+    got = []
+    svc = pointer.PointerService(got.append, tmp_path / "svc.json")
+    try:
+        c = pointer.connect(tmp_path / "svc.json")
+        c.window_at = lambda x, y: None
+        asyncio.run(c.point(5, 6, wait=False, hold=2.0))
+        asyncio.run(c.point(7, 8, wait=False, hold=99))
+        for _ in range(100):
+            if len(got) >= 2:
+                break
+            time.sleep(0.01)
+        assert got[0]["hold"] == 2.0 and "hold" not in got[1]          # silly holds are dropped
+    finally:
+        svc.close()

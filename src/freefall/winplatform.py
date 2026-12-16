@@ -348,7 +348,9 @@ def window_boxes() -> list[tuple[str, tuple[int, int, int, int], bool]]:
     return out
 
 
-OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark", "Ctrl+Alt+Speak bar", "Ctrl+Alt+Speak type box")
+OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark", "Ctrl+Alt+Speak bar", "Ctrl+Alt+Speak type box",
+              "Ctrl+Alt+Speak bar pill")
+PILL_TITLE = "Ctrl+Alt+Speak bar pill"   # bar.HIT_TITLE: it steps aside when the agent acts under it
 
 
 def own_boxes() -> list[tuple[int, int, int, int]]:
@@ -373,11 +375,12 @@ def own_boxes() -> list[tuple[int, int, int, int]]:
     return out
 
 
-def own_window_at(x: int, y: int) -> bool | None:
+def own_window_at(x: int, y: int) -> str | bool | None:
     """Would a click at this screen point land on one of the assistant's own windows? Asks Windows
     the way the click itself will be routed (WindowFromPoint), so the clear, see-through margin
     round the bar does not count: a real run was refused a click on a sheet cell just under the
-    bar, because the bar's window rectangle (with its shadow margin) covered it. None: cannot tell."""
+    bar, because the bar's window rectangle (with its shadow margin) covered it. Returns the title
+    of our window there, False when it is not ours, None when it cannot tell."""
     if not is_windows():
         return None
     import ctypes
@@ -393,7 +396,8 @@ def own_window_at(x: int, y: int) -> bool | None:
     if not h:
         return None
     top = u.GetAncestor(h, 2) or h                                   # GA_ROOT
-    return _title(u, top) in OWN_TITLES
+    title = _title(u, top)
+    return title if title in OWN_TITLES else False
 
 
 def window_titles(limit: int = 50) -> list[str]:
