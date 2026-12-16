@@ -40,12 +40,21 @@ def write_state(path: Path, state: dict) -> None:
         pass
 
 
-def read_state(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+def read_state(path: Path, tries: int = 8, wait: float = 0.05) -> dict:
+    """The app's saved state. On Windows a read that meets the app's own os.replace fails for a
+    moment (live, a show-me task failed as "did not report where Send is"): try again briefly."""
+    import time
+
+    for i in range(tries):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            if i + 1 < tries:
+                time.sleep(wait)
+    return {}
 
 
 def _box(widget) -> list[int]:
@@ -456,6 +465,13 @@ def build_notes(tk, ttk, root, data):
 
     lst.bind("<<ListboxSelect>>", chosen)
     title.bind("<KeyRelease>", edited)
+
+    def title_enter(_e=None):                 # as in common notes apps: Enter after the title goes to the body
+        body.focus_set()
+        body.mark_set("insert", "1.0")
+        return "break"
+
+    title.bind("<Return>", title_enter)
     body.bind("<KeyRelease>", edited)
     body.bind("<<Paste>>", lambda e: root.after(10, edited))
     new_b = tk.Button(buttons, text="New", font=FONT, width=6, command=new)

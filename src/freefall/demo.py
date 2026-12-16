@@ -46,7 +46,7 @@ SCENES = [
 def ours() -> set[str]:
     from . import bar, demodesk, orb, panel, pointer
 
-    return ({STAGE_TITLE, orb.Icon.TITLE if hasattr(orb, "Icon") else "Ctrl+Alt+Speak icon", bar.TITLE, bar.TYPE_TITLE, pointer.POINTER_TITLE, pointer.GLOW_TITLE,
+    return ({STAGE_TITLE, orb.Icon.TITLE if hasattr(orb, "Icon") else "Ctrl+Alt+Speak icon", bar.TITLE, bar.TYPE_TITLE, bar.HIT_TITLE, pointer.POINTER_TITLE, pointer.GLOW_TITLE,
              pointer.SHOW_TITLE, panel.TITLE} | set(demodesk.TITLES.values()))
 
 

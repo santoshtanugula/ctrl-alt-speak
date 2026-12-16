@@ -257,6 +257,61 @@ def test_the_agent_never_clicks_the_assistants_own_icon():
     assert any("own floating icon" in f for f in brain.feedback)
 
 
+def test_a_click_in_the_clear_margin_round_the_bar_goes_through():
+    # Real run: a sheet cell just under the bar was refused 12 turns in a row, because the bar's
+    # window rectangle includes a clear shadow margin. Windows routes that click to the cell.
+    brain, backend = live(["click 60 60\n", 'done "ok"\n'], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.own_boxes = lambda: [(0, 0, 200, 200)]
+    brain.own_at = lambda x, y: False                  # what is really under the point: the user's app
+    asyncio.run(brain.run("t"))
+    assert len([e for e in backend.posted if e.kind == "mouse_down"]) == 1
+    assert not any("own floating icon" in f for f in brain.feedback)
+
+
+def test_a_click_that_would_land_on_the_bar_itself_is_still_refused():
+    brain, backend = live(["click 60 60\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.own_boxes = lambda: [(0, 0, 200, 200)]
+    brain.own_at = lambda x, y: True
+    asyncio.run(brain.run("t"))
+    assert not [e for e in backend.posted if e.kind == "mouse_down"]
+    assert any("own floating icon" in f for f in brain.feedback)
+
+
+def test_the_pill_steps_aside_for_the_agent_only_when_the_bar_is_told():
+    from freefall.winplatform import PILL_TITLE
+
+    class P:                                            # the bar's pointer: it makes the pill step aside
+        async def point(self, *a, **k):
+            return 0.0
+
+    brain, backend = live(["click 60 60\n", 'done "ok"\n'], max_turns=2)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.own_boxes = lambda: [(0, 0, 200, 200)]
+    brain.own_at = lambda x, y: PILL_TITLE
+    brain.executor.pointer = P()
+    asyncio.run(brain.run("t"))
+    assert len([e for e in backend.posted if e.kind == "mouse_down"]) == 1
+
+    brain, backend = live(["click 60 60\n"], max_turns=1)   # no pointer: nothing would move the pill
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.own_boxes = lambda: [(0, 0, 200, 200)]
+    brain.own_at = lambda x, y: PILL_TITLE
+    asyncio.run(brain.run("t"))
+    assert not [e for e in backend.posted if e.kind == "mouse_down"]
+
+
+def test_the_type_box_never_steps_aside():
+    brain, backend = live(["click 60 60\n"], max_turns=1)
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.own_boxes = lambda: [(0, 0, 200, 200)]
+    brain.own_at = lambda x, y: "Ctrl+Alt+Speak type box"
+    brain.executor.pointer = object()
+    asyncio.run(brain.run("t"))
+    assert not [e for e in backend.posted if e.kind == "mouse_down"]
+
+
 def test_a_no_from_the_user_ends_the_task():
     # Real run: after a spoken "no" the model asked the same thing again, and after a second
     # refusal typed "yes" itself. A no (or no answer) must end the task.
@@ -368,3 +423,52 @@ def test_a_window_appearing_from_nothing_in_front_also_stops_long_text():
     brain.executor.front_id = lambda: None if len(typed(backend)) < 1 else 7
     asyncio.run(brain.run("t"))
     assert "".join(typed(backend)) == "a" * 20
+
+
+def clicks(backend):
+    return [e for e in backend.posted if e.kind in ("mouse_down", "left_down", "click") or "down" in e.kind and "key" not in e.kind]
+
+
+def _switching(brain, start=("Demo Sheet", "pythonw")):
+    front = [start]
+    brain.foreground = lambda: front[0]
+
+    def focus(want):
+        front[0] = (want, "pythonw")
+        return True
+
+    brain.focus_window = focus
+    return front
+
+
+def test_a_click_after_a_window_switch_waits_for_a_fresh_look():
+    """Live, clicks written in the same turn as the focus that fronted another window missed their
+    field 5 times in 39: they were read off a picture from before the switch."""
+    brain, backend = live(['focus "Demo Mail"\nclick 300 300\ntype "a@example.com"\ndone "ok"\n', 'say "x"\n'],
+                          max_turns=1)
+    _switching(brain)
+    result = asyncio.run(brain.run("t"))
+    assert clicks(backend) == [] and typed(backend) == [] and result.status != "done"
+    assert any("have not seen it yet" in f for f in brain.feedback)
+
+
+def test_typing_after_a_window_switch_is_not_held_back():
+    brain, backend = live(['focus "Demo Mail"\ntype "hello"\ndone "ok"\n'])
+    _switching(brain)
+    asyncio.run(brain.run("t"))
+    assert typed(backend) == ["hello"]
+
+
+def test_a_click_after_focus_on_the_window_already_in_front_goes_out():
+    brain, backend = live(['focus "Demo Mail"\nclick 300 300\ndone "ok"\n'])
+    _switching(brain, start=("Demo Mail", "pythonw"))
+    asyncio.run(brain.run("t"))
+    assert clicks(backend) != []
+    assert not any("have not seen it yet" in f for f in brain.feedback)
+
+
+def test_the_next_turn_may_click_again():
+    brain, backend = live(['focus "Demo Mail"\nclick 300 300\n', 'click 300 300\ndone "ok"\n'], max_turns=2)
+    _switching(brain)
+    asyncio.run(brain.run("t"))
+    assert clicks(backend) != []

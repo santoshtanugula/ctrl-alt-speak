@@ -348,7 +348,9 @@ def window_boxes() -> list[tuple[str, tuple[int, int, int, int], bool]]:
     return out
 
 
-OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark", "Ctrl+Alt+Speak bar", "Ctrl+Alt+Speak type box")
+OWN_TITLES = ("Ctrl+Alt+Speak icon", "Ctrl+Alt+Speak mark", "Ctrl+Alt+Speak bar", "Ctrl+Alt+Speak type box",
+              "Ctrl+Alt+Speak bar pill")
+PILL_TITLE = "Ctrl+Alt+Speak bar pill"   # bar.HIT_TITLE: it steps aside when the agent acts under it
 
 
 def own_boxes() -> list[tuple[int, int, int, int]]:
@@ -371,6 +373,31 @@ def own_boxes() -> list[tuple[int, int, int, int]]:
         if hwnd and u.IsWindowVisible(wintypes.HWND(hwnd)) and u.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r)):
             out.append((r.left, r.top, r.right, r.bottom))
     return out
+
+
+def own_window_at(x: int, y: int) -> str | bool | None:
+    """Would a click at this screen point land on one of the assistant's own windows? Asks Windows
+    the way the click itself will be routed (WindowFromPoint), so the clear, see-through margin
+    round the bar does not count: a real run was refused a click on a sheet cell just under the
+    bar, because the bar's window rectangle (with its shadow margin) covered it. Returns the title
+    of our window there, False when it is not ours, None when it cannot tell."""
+    if not is_windows():
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    ensure_dpi_aware()
+    u = _win()
+    u.WindowFromPoint.restype = ctypes.c_void_p
+    u.WindowFromPoint.argtypes = (wintypes.POINT,)
+    u.GetAncestor.restype = ctypes.c_void_p
+    u.GetAncestor.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+    h = u.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+    if not h:
+        return None
+    top = u.GetAncestor(h, 2) or h                                   # GA_ROOT
+    title = _title(u, top)
+    return title if title in OWN_TITLES else False
 
 
 def window_titles(limit: int = 50) -> list[str]:

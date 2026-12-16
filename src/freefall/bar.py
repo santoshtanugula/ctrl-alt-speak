@@ -28,6 +28,11 @@ from .orb import ASKING, ASLEEP, HEARD, LISTENING, WORKING, View, load_place, sa
 
 TITLE = "Ctrl+Alt+Speak bar"
 TYPE_TITLE = "Ctrl+Alt+Speak type box"
+HIT_TITLE = "Ctrl+Alt+Speak bar pill"   # the invisible window over the pill that takes taps
+DUCK_S = 0.6             # after the agent points under the pill: let its click through for this long
+DUCK_MAX_S = 3.0
+DUCK_OPACITY = 0.3
+ACTED_GRACE_S = 0.05     # after the agent's action went out, the OS still delivers it: a short margin
 FPS = 20                 # how often the window checks for a new picture
 PHASES = 16              # an animation loop is this many pictures, drawn once and then reused
 LEVELS = 4               # mic loudness steps for the listening wave
@@ -73,8 +78,9 @@ def bar_view(view: View, wake_word: str, was_working: bool,
     return skin.BarView(skin.IDLE, cap), False
 
 
-def _win_style(hwnd: int, show_in_capture: bool) -> None:
-    """Never the active window; no taskbar button; out of screenshots."""
+def _win_style(hwnd: int, show_in_capture: bool, click_through: bool = False) -> None:
+    """Never the active window; no taskbar button; out of screenshots. The painted bar is
+    click-through: its clear glow margin must never catch a click meant for the app under it."""
     if sys.platform != "win32":
         return
     import ctypes
@@ -83,7 +89,10 @@ def _win_style(hwnd: int, show_in_capture: bool) -> None:
     u.GetWindowLongW.argtypes = (ctypes.c_void_p, ctypes.c_int)
     u.SetWindowLongW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_long)
     style = u.GetWindowLongW(hwnd, -20)
-    u.SetWindowLongW(hwnd, -20, style | 0x08000000 | 0x80 | 0x8)  # NOACTIVATE | TOOLWINDOW | TOPMOST
+    style |= 0x08000000 | 0x80 | 0x8                               # NOACTIVATE | TOOLWINDOW | TOPMOST
+    if click_through:
+        style |= 0x80000 | 0x20                                     # LAYERED | TRANSPARENT
+    u.SetWindowLongW(hwnd, -20, style)
     if not show_in_capture:
         u.SetWindowDisplayAffinity.argtypes = (ctypes.c_void_p, ctypes.c_uint)
         u.SetWindowDisplayAffinity(hwnd, 0x11)  # WDA_EXCLUDEFROMCAPTURE
@@ -141,13 +150,16 @@ class GlassBar:
         geo = self.app.primaryScreen().availableGeometry()
         self.anchor = place if place else (geo.center().x(), geo.top() + skin.PAD)
         self.typebox = _TypeBox(self)
+        self.hit = _HitWindow(self)
+        self._duck_until = 0.0          # monotonic time the pill takes taps again
+        self._ducked = False
         self.overlay, self.pointer_service = None, None
         try:   # our own pointer and the glow round the window a task acts in (pointer.py)
             from . import pointer
 
             self.overlay = pointer.make_overlay(lambda: (self.wake_word or "Speak").capitalize(),
                                                 self.show_in_capture)
-            self.pointer_service = pointer.PointerService(self.overlay.deliver)
+            self.pointer_service = pointer.PointerService(self._deliver)
         except Exception:
             self.overlay = self.pointer_service = None
 
@@ -183,6 +195,40 @@ class GlassBar:
             with self._lock:
                 self._frame = (qimg, want)
                 self._drawn_for = want
+
+    # ---------------------------------------------------------------- ducking
+    def _deliver(self, msg: dict) -> None:
+        """A message from the task (any thread). When the agent is about to act under the pill,
+        the pill lets that action through at once, from this thread, before the click is sent."""
+        if msg.get("acted"):
+            if self._duck_until:                      # the action is out: end the duck almost at once
+                self._duck_until = min(self._duck_until, time.monotonic() + ACTED_GRACE_S)
+                threading.Timer(ACTED_GRACE_S, self._end_duck_now).start()
+            return
+        if self.overlay is not None:
+            self.overlay.deliver(msg)
+        if "point" in msg:
+            hold = min(DUCK_MAX_S, max(DUCK_S, float(msg.get("hold") or 0.0)))
+            if self.hit.covers(*msg["point"]):
+                self.duck(hold)
+
+    def duck(self, seconds: float) -> None:
+        """Let input through the pill for `seconds` (thread-safe: a window style, set directly)."""
+        self._duck_until = max(self._duck_until, time.monotonic() + seconds)
+        self.hit.set_through(True)
+
+    def _end_duck_now(self) -> None:
+        """From a timer thread: give the pill its taps back without waiting for the UI tick."""
+        if time.monotonic() >= self._duck_until and self.hit.through:
+            self.hit.set_through(False)
+
+    def _unduck_if_due(self) -> None:
+        ducking = time.monotonic() < self._duck_until
+        if ducking != self._ducked:
+            self._ducked = ducking
+            self.w.setWindowOpacity(DUCK_OPACITY if ducking else 1.0)
+        if not ducking and self.hit.through:
+            self.hit.set_through(False)
 
     def _moving(self) -> bool:
         return self.view.state in (skin.LISTENING, skin.WORKING, skin.ASKING)
@@ -226,7 +272,9 @@ class GlassBar:
             self.w.show_image(frame[0], frame[1])
         elif changed:
             self._wake.set()
+        self._unduck_if_due()
         self.w.keep_on_top()
+        self.hit.keep_on_top()
 
     # ----------------------------------------------------------------- input
     def click(self, x: float, y: float) -> None:
@@ -296,11 +344,13 @@ class GlassBar:
         if self.overlay is not None:
             self.overlay.close()
         self.typebox.close()
+        self.hit.close()
         self.w.close()
         self.app.quit()
 
     def loop(self) -> None:
         self.w.place_and_show()
+        self.hit.follow()
         _give_back(self.had_keyboard if window_in_front() in self.w.handles() else None)
         self.app.exec()
 
@@ -319,7 +369,7 @@ def _make_window_class():
     class Window(QtWidgets.QWidget):
         def __init__(self, host: GlassBar):
             super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-                             | Qt.WindowDoesNotAcceptFocus)
+                             | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
             self.host = host
             self.setWindowTitle(TITLE)
             self.setAttribute(Qt.WA_TranslucentBackground)
@@ -342,10 +392,18 @@ def _make_window_class():
 
         def place_and_show(self):
             self.create()  # make the native window first: style it before it is ever shown
-            _win_style(int(self.winId()), self.host.show_in_capture)
+            _win_style(int(self.winId()), self.host.show_in_capture, click_through=True)
             self._place()
             self.show()
-            _win_style(int(self.winId()), self.host.show_in_capture)
+            _win_style(int(self.winId()), self.host.show_in_capture, click_through=True)
+
+        def moveEvent(self, e):
+            super().moveEvent(e)
+            self.host.hit.follow()
+
+        def resizeEvent(self, e):
+            super().resizeEvent(e)
+            self.host.hit.follow()
 
         def keep_on_top(self):
             if sys.platform == "win32" and self.isVisible():
@@ -494,7 +552,95 @@ def _make_window_class():
             self.hide()
             _give_back(self.back_to)
 
-    return Window, TypeBox
+    class _Fwd:
+        """A mouse event from the pill, in the painted window's own coordinates."""
+
+        def __init__(self, e, dx, dy):
+            self.e, self.dx, self.dy = e, dx, dy
+
+        def button(self):
+            return self.e.button()
+
+        def position(self):
+            return self.e.position() + QtCore.QPointF(self.dx, self.dy)
+
+        def globalPosition(self):            # noqa: N802
+            return self.e.globalPosition()
+
+    class HitWindow(QtWidgets.QWidget):
+        """Invisible, exactly over the pill: the only part of the bar that takes a tap, a drag or a
+        right click. The painted window round it (glow, shadow) lets every click through."""
+
+        def __init__(self, host: GlassBar):
+            super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                             | Qt.WindowDoesNotAcceptFocus)
+            self.host = host
+            self.through = False
+            self.setWindowTitle(HIT_TITLE)
+            self.setAttribute(Qt.WA_ShowWithoutActivating)
+            self.setFocusPolicy(Qt.NoFocus)
+            self.setMouseTracking(True)
+            self.setWindowOpacity(0.01)           # hit-testable, never seen
+            self._shown = False
+
+        def _fwd(self, e):
+            return _Fwd(e, skin.PAD, skin.PAD)
+
+        def follow(self):
+            bar = self.host.w
+            if not bar.isVisible():
+                return
+            w, h = bar.width() - 2 * skin.PAD, bar.height() - 2 * skin.PAD
+            if w <= 0 or h <= 0:
+                return
+            self.setGeometry(bar.x() + skin.PAD, bar.y() + skin.PAD, w, h)
+            if not self._shown:
+                self.create()
+                _win_style(int(self.winId()), self.host.show_in_capture)
+                self.show()
+                _win_style(int(self.winId()), self.host.show_in_capture)
+                self._shown = True
+                self.set_through(self.through)
+
+        def keep_on_top(self):
+            if sys.platform == "win32" and self.isVisible():
+                import ctypes
+
+                u = ctypes.windll.user32
+                u.SetWindowPos.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                                           ctypes.c_int, ctypes.c_int, ctypes.c_uint)
+                u.SetWindowPos(int(self.winId()), ctypes.c_void_p(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+
+        def covers(self, x: float, y: float) -> bool:
+            """Is this screen point (physical pixels) on the pill? Any thread."""
+            r = native_rect(int(self.winId())) if self._shown else None
+            return bool(r and r[0] <= x < r[2] and r[1] <= y < r[3])
+
+        def set_through(self, on: bool) -> None:
+            """Let input pass the pill (while the agent acts under it). Any thread: a style bit."""
+            self.through = on
+            if sys.platform != "win32" or not self._shown:
+                return
+            import ctypes
+
+            u = ctypes.windll.user32
+            hwnd = int(self.winId())
+            style = u.GetWindowLongW(hwnd, -20)
+            u.SetWindowLongW(hwnd, -20, (style | 0x20) if on else (style & ~0x20))   # WS_EX_TRANSPARENT
+
+        def mousePressEvent(self, e):
+            self.host.w.mousePressEvent(self._fwd(e))
+
+        def mouseMoveEvent(self, e):
+            self.host.w.mouseMoveEvent(self._fwd(e))
+
+        def mouseReleaseEvent(self, e):
+            self.host.w.mouseReleaseEvent(self._fwd(e))
+
+        def leaveEvent(self, e):
+            self.host.w.leaveEvent(e)
+
+    return Window, TypeBox, HitWindow
 
 
 _CLASSES = None
@@ -510,6 +656,25 @@ def _TypeBox(host):  # noqa: N802
     global _CLASSES
     _CLASSES = _CLASSES or _make_window_class()
     return _CLASSES[1](host)
+
+
+def _HitWindow(host):  # noqa: N802
+    global _CLASSES
+    _CLASSES = _CLASSES or _make_window_class()
+    return _CLASSES[2](host)
+
+
+def native_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+    """A window's rectangle in physical screen pixels (as the agent's clicks are)."""
+    if sys.platform != "win32" or not hwnd:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    r = wintypes.RECT()
+    u = ctypes.WinDLL("user32")
+    u.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+    return (r.left, r.top, r.right, r.bottom) if u.GetWindowRect(hwnd, ctypes.byref(r)) else None
 
 
 def _load_font(name: str) -> str:

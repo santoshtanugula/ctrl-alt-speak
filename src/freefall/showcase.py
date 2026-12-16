@@ -15,6 +15,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -371,6 +372,64 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
         out, _ = proc.communicate()
         return {"status": "timeout", "turns": None, "asked": asked, **read_tokens(out or "")}
     return {**parse_run(out or ""), **read_log(out or ""), "asked": asked}
+
+
+class BarMissing(RuntimeError):
+    pass
+
+
+def _bar_window_up() -> bool:
+    """Is a bar window on screen? (By its exact title: the open-window list leaves tool windows out,
+    and the bar is one, so a check on that list never sees it.)"""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    from . import bar
+
+    u = ctypes.windll.user32
+    u.FindWindowW.restype = ctypes.c_void_p
+    u.FindWindowW.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p)
+    h = u.FindWindowW(None, bar.TITLE)
+    return bool(h) and bool(u.IsWindowVisible(ctypes.c_void_p(h)))
+
+
+class bar_on_screen:
+    """The real bar on screen for the runs, where the user keeps it and hidden from screenshots, as
+    users have it: every published number is measured with it. Off (no-op) when `on` is False.
+    When the user's own bar already runs it is used as it is (one copy only); when no bar comes up,
+    BarMissing is raised: a run never quietly goes ahead without the bar."""
+
+    def __init__(self, on: bool, seconds: float, start=None, up=None, wait_s: float = 10.0, sleep=time.sleep):
+        self.on, self.seconds, self.proc = on and sys.platform == "win32", seconds, None
+        self.start = start or (lambda secs: subprocess.Popen([_python(True), "-m", "freefall", "showbar",
+                                                              "--seconds", str(secs)]))
+        self.up, self.wait_s, self.sleep = up or _bar_window_up, wait_s, sleep
+        self.reused = False
+
+    def __enter__(self):
+        if not self.on:
+            return self
+        if self.up():
+            self.reused = True                          # the user's own bar: used as it is, left running
+            return self
+        self.proc = self.start(self.seconds)
+        waited = 0.0
+        while not self.up():
+            if waited >= self.wait_s:
+                self.__exit__(None, None, None)
+                raise BarMissing("the bar did not come up, so nothing was run (users always have it); "
+                                 "use --no-bar only to debug without it")
+            self.sleep(0.25)
+            waited += 0.25
+        self.sleep(0.5)                                 # its pointer service is listening
+        return self
+
+    def __exit__(self, *exc):
+        if self.proc is not None:
+            self.proc.terminate()
+            self.proc = None
+        return False
 
 
 NOT_RUN = "not run"   # the network was down: no result, neither a pass nor a fail

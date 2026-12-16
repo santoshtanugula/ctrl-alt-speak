@@ -53,11 +53,15 @@ class Executor:
         except Exception as exc:
             res.error = str(exc)
             return res
-        if self.live and self.pointer is not None and cmd.verb in ("click", "double", "drag", "move"):
+        pointed = False
+        if self.live and self.pointer is not None and cmd.verb in ("click", "double", "drag", "move", "scroll"):
             target = next(((e.x, e.y) for e in res.events if e.x is not None and e.y is not None), None)
             if target is not None:
                 try:   # a move only shows the arrow; a click waits for it to arrive (GLIDE_S)
-                    waited = await self.pointer.point(*target, wait=cmd.verb != "move")
+                    # the bar's pill steps aside when this point is under it; a drag needs it longer
+                    hold = 2.0 if cmd.verb == "drag" else None
+                    waited = await self.pointer.point(*target, wait=cmd.verb != "move", hold=hold)
+                    pointed = cmd.verb != "move"
                     if waited:
                         self.pointer_waits.append(waited)
                 except Exception:
@@ -67,6 +71,12 @@ class Executor:
         except BaseException:
             self.release_all()
             raise
+        finally:
+            if pointed and self.pointer is not None:
+                try:                                   # the bar's pill takes taps again at once
+                    self.pointer.acted()
+                except Exception:
+                    pass
         if res.error:
             self.release_all()
         res.posted_t = self.clock.now()

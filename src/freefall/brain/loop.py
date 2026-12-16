@@ -18,6 +18,7 @@ from typing import Callable, TextIO, Protocol
 from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult
 from ..act.mapping import Mapping
+from ..winplatform import PILL_TITLE
 from ..clock import ActionTiming, SessionClock
 from ..commands import MUTATING, NORM1000, Command, LineParser, Rejected, coordinate_space, parse_line, wants_square
 from ..decide import base as dq
@@ -178,6 +179,7 @@ class Brain:
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
+        self.own_at: Callable[[int, int], bool | None] | None = None  # is this point on our own window?
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
@@ -189,6 +191,7 @@ class Brain:
         self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
+        self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
         self._look_first = False  # an Enter went out: the screen may be changing a lot
         self._expect_change_until = 0.0  # a wait we were told to do: screen changes until then are ours
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
@@ -309,9 +312,16 @@ class Brain:
         try:
             boxes = self.own_boxes()
             m = Mapping.for_frame(frame)
-            for sx, sy in spots:
+            for i, (sx, sy) in enumerate(spots):
                 gx, gy = m.to_global(sx, sy)
-                if any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                if not any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                    continue
+                # inside our window's rectangle: refuse only where the click would really land on it
+                # (the bar's rectangle includes a clear shadow margin that clicks pass through)
+                hit = self.own_at(gx, gy) if self.own_at else None
+                if i == 0 and hit == PILL_TITLE and getattr(self.executor, "pointer", None) is not None:
+                    continue          # the bar's pill steps aside for this action (the pointer tells it)
+                if hit is None or hit:
                     return True
         except Exception:
             return False
@@ -414,6 +424,15 @@ class Brain:
                 )
             else:
                 self._typed[text] = self._typed.get(text, 0) + 1
+        if (not self.cfg.dry_run and self._skip_rest is None and self._front_is_new
+                and cmd.verb in ("click", "double", "drag", "scroll")):
+            # Live: clicks written in the same turn as the focus that brought another window forward
+            # missed their field 5 times in 39 (1 in 167 otherwise): the positions were read off a
+            # picture taken before that window was in front. Keys and typing are not held back.
+            self._skip_rest = "another window came to the front this turn and you have not seen it yet"
+            self.feedback.append(f"Stopped before {cmd.as_written}: {self._skip_rest}. The window you asked "
+                                 "for is in front now: read positions off the new screenshot and continue "
+                                 "from there. Do not repeat the focus or waitfor line.")
         if self._skip_rest is not None and cmd.verb in MUTATING | {"wait", "waitfor", "focus", "done", "point"}:
             self.confirmed.append(f"{cmd.as_written} (skipped: not run)")
             self.print(f"  skipped {cmd.raw}")
@@ -430,6 +449,7 @@ class Brain:
         if cmd.verb in ("waitfor", "focus"):
             if assessment is not None:
                 assessment.cancel()
+            front_before = None if self.cfg.dry_run else self._front_key()
             if cmd.verb == "focus" and not self.cfg.dry_run:
                 try:
                     found = self.focus_window(cmd.args["text"])
@@ -446,6 +466,8 @@ class Brain:
                     self._finish_timing(timing)
                     return
             await self._waitfor(cmd, timing)
+            if not self.cfg.dry_run and self._skip_rest is None and self._front_key() != front_before:
+                self._front_is_new = True
             if cmd.verb == "focus" and not self.cfg.dry_run:
                 # Another window is in front now. Real runs judged the next turn on a
                 # picture from before the switch (focus was not counted as an input).
@@ -784,6 +806,7 @@ class Brain:
                          "see and clear them in Settings; follow them in every task unless the task itself "
                          f"says otherwise): {self.standing}")
         self._skip_rest = None
+        self._front_is_new = False
         self._look_first = False
         a = self.tasks.active()
         context = build_context(
