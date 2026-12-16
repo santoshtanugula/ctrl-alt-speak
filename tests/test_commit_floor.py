@@ -125,3 +125,37 @@ def test_planner_and_done_check_are_told_what_was_really_pressed():
     assert brain._committed == ["Send"] and '"Send"' in brain._committed_note()
     done_calls = [c for c in decider.calls if "really pressed" in c["text"]]
     assert done_calls, [c["questions"] for c in decider.calls]
+
+
+def test_a_button_with_no_name_that_reads_as_committing_is_counted_by_where_it_is():
+    import asyncio
+
+    from freefall.commands import parse_line
+    from freefall.safety.gate import READS_AS_COMMIT, SafetyGate
+
+    gate = SafetyGate(None, live=True)
+
+    async def risk(cmd, frame, context):
+        return 1.0, 5.0, "test" + READS_AS_COMMIT
+
+    async def yes(cmd, verdict):
+        return True
+
+    gate.risk, gate.confirm = risk, yes
+    first = asyncio.run(gate.check(parse_line("click 698 630", width=1280, height=720)))
+    assert first.action == "allow" and first.label == "the button at (698,630)" and first.question == ""
+    again = asyncio.run(gate.assess(parse_line("click 703 628", width=1280, height=720)))
+    assert again.action == "confirm" and again.question == "Press that button again? It was already pressed 1x in this task."
+    other = asyncio.run(gate.assess(parse_line("click 300 200", width=1280, height=720)))
+    assert other.question == ""                                   # a different button is a first press
+
+
+def test_the_scripted_user_says_no_to_pressing_send_again_past_what_the_task_wants():
+    from freefall.showcase import Hard, wants
+
+    one = Hard("x", "x", "x", [], lambda s: (True, ""), answer=True)
+    two = Hard("y", "y", "y", [], lambda s: (True, ""), answer=True, presses=2)
+    q1 = "Press that button again? It was already pressed 1x in this task."
+    assert wants(one, "Send this mail?") and not wants(one, q1)
+    assert wants(two, q1) and not wants(two, q1.replace("1x", "2x"))
+    assert not wants(Hard("z", "z", "z", [], lambda s: (True, ""), answer=False), "Send this mail?")

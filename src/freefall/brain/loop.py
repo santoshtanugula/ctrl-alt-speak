@@ -1193,6 +1193,7 @@ class Brain:
         self._committed = []
         if hasattr(self.gate, "pressed"):
             self.gate.pressed = {}
+            self.gate.pressed_at = []
         self._seen_fronts = {}
         self._noted_fronts = set()
         self._nudged = set()

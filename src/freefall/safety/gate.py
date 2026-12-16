@@ -67,6 +67,8 @@ COMMIT = re.compile(
     r"^\W*(send|send now|send all|delete|delete all|remove|erase|discard|empty|pay|pay now|buy|buy now|"
     r"place order|order now|checkout|purchase|submit|transfer|confirm|post|publish|tweet|book now|"
     r"sign out|log out|uninstall|unsubscribe)\b", re.I)
+READS_AS_COMMIT = " (reads as a committing button)"
+NEAR = 24   # screenshot pixels: two clicks this close are on the same button
 OUTGOING = re.compile(r"\b(e-?mail|mail|message|text|whatsapp|dm|tell|notify|book|apply|sign\s*up|register)\b", re.I)
 
 
@@ -79,6 +81,7 @@ class Verdict:
     backend: str = ""
     question: str = ""   # what to ask the user, when the plain command line would not say it clearly
     label: str = ""      # the name of the button this click presses, when it is one that commits
+    at: tuple[float, float] | None = None   # where a committing button without a name was pressed
 
 
 # The user's own words must be about a setting before the planner may change it: text on a web
@@ -192,6 +195,7 @@ class SafetyGate:
         # (cmd, frame) -> the name of the control under a click, from the PC itself ("" = unknown)
         self.label_at: Callable[[Command, Frame], str] | None = None
         self.pressed: dict[str, int] = {}   # committing buttons already pressed in this task
+        self.pressed_at: list[tuple[float, float]] = []   # ... and those with no name, by where they are
 
     def commit_label(self, cmd: Command, frame: Frame | None) -> str:
         """The name of the committing button this click would press, or ""."""
@@ -267,7 +271,7 @@ class SafetyGate:
         if reads and len(answers) > 1 and (answers[1].probability or 0.0) > 0.5:
             # The label under the click is one that commits: that settles it, whatever the
             # risk score says (the same Delete button once scored 0.0 and 1.0 in turn).
-            return 1.0, ms, backend + " (reads as a committing button)"
+            return 1.0, ms, backend + READS_AS_COMMIT
         return score, ms, backend
 
     @staticmethod
@@ -316,7 +320,18 @@ class SafetyGate:
                 return Verdict("confirm", f'this presses "{label}"', 1.0, 0.0, "rule", question=ask, label=label)
         if v is None and self.needs_risk_check(cmd):
             score, ms, backend = await self.risk(cmd, frame, context)
-            if score is not None and score >= self.threshold:
+            if backend.endswith(READS_AS_COMMIT) and cmd.verb in ("click", "double"):
+                # No name from the PC (many apps draw their own buttons), but the picture shows
+                # one that commits. Remember where, so pressing it again is said out loud: on a
+                # real PC a mail was sent 5 times, each "yes" given to a question that did not
+                # say it had already gone.
+                at = (float(cmd.args["x"]), float(cmd.args["y"]))
+                again = sum(1 for p in self.pressed_at if abs(p[0] - at[0]) <= NEAR and abs(p[1] - at[1]) <= NEAR)
+                ask = ("" if not again else
+                       f"Press that button again? It was already pressed {again}x in this task.")
+                v = Verdict("confirm", f"risk {score:.2f}: a button that commits", score, ms, backend,
+                            question=ask, label=f"the button at ({int(at[0])},{int(at[1])})", at=at)
+            elif score is not None and score >= self.threshold:
                 v = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, ms, backend)
             else:
                 v = Verdict("allow", "", score, ms, backend)
@@ -347,7 +362,9 @@ class SafetyGate:
                 v.action, v.reason = "allow", v.reason + " (confirmed by user)"
             else:
                 v.action, v.reason = "deny", v.reason + " (not confirmed)"
-        if v.action != "deny" and v.label:
+        if v.action != "deny" and v.at is not None:
+            self.pressed_at.append(v.at)
+        elif v.action != "deny" and v.label:
             self.pressed[v.label.casefold()] = self.pressed.get(v.label.casefold(), 0) + 1
         if v.action != "deny":
             if cmd.verb == "hold":

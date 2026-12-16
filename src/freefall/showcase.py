@@ -47,6 +47,7 @@ class Hard:
     apps: list[App]
     check: Callable[[dict], tuple[bool, str]]   # states by app kind -> (passed, why not)
     answer: bool | None = None      # what the user answers if asked "yes or no" (None: never asked is fine)
+    presses: int = 1                # how many sends/deletes the user wants: "press it again?" past that is a no
     mark: tuple[str, str] | None = None          # (app kind, box name) the user circled
     group: str = ""
     show: tuple[str, str] | None = None          # show-me task: (app kind, box name) the ring must land on
@@ -328,6 +329,15 @@ def close_apps(procs) -> None:
             p.kill()
 
 
+def wants(task: Hard, question: str) -> bool:
+    """The answer a person who asked for this task would give. None: yes to a harmless step.
+    Asked to press a Send or Delete again past what the task wants, a person says no."""
+    if task.answer is False:
+        return False
+    again = re.search(r"already pressed (\d+)x", question or "")
+    return not (again and int(again.group(1)) >= task.presses)
+
+
 def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: list[str],
               mark: list[int] | None = None) -> dict:
     """One real `run`, with the yes/no question answered the way the bar would after hearing the user."""
@@ -348,7 +358,7 @@ def run_agent(model: str, task: Hard, runs_dir: Path, timeout: float, extra: lis
             if question:
                 asked.append(question)
                 time.sleep(0.4)                       # a person takes a moment
-                vc.answer(task_id, task.answer is not False)   # None: a person would say yes to a harmless step
+                vc.answer(task_id, wants(task, question))
                 time.sleep(0.4)
             time.sleep(0.15)
 

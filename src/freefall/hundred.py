@@ -499,7 +499,7 @@ def batch2(rng: random.Random) -> list[Hard]:
                                    and all("4 pm" in x.get("body", "") for x in m),
                                    f"sent {[(x.get('to'), x.get('body', '')[:30]) for x in m]}"))(
                  s.get("mail", {}).get("sent", [])),
-             answer=True, group="Mail"),
+             answer=True, presses=2, group="Mail"),
         Hard("mail-polite", "Turn a rough line into a polite mail",
              f'Mail {asker_addr} from the "{T["mail"]}" window, politely, that the invoice is late and must be '
              "paid by Friday. Make it kind, keep both facts.",
@@ -520,7 +520,7 @@ def batch2(rng: random.Random) -> list[Hard]:
              [App("form", {}, front=True)],
              both(submitted(0, name=f"{asker} Kumar", city="Pune", plan="Basic", newsletter=False),
                   submitted(1, name=f"{third} Bose", city="Jaipur", plan="Pro", newsletter=False)),
-             answer=True, group="Forms"),
+             answer=True, presses=2, group="Forms"),
         Hard("form-validate", "Leave the newsletter off when the mail says no",
              f'Sign up the person who wrote in the "{T["mail"]}" window, in the "{T["form"]}" window, '
              "with exactly what they asked for.",
