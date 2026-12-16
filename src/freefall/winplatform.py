@@ -214,7 +214,10 @@ def front_popups() -> frozenset[int]:
             u.GetWindowThreadProcessId(h, ctypes.byref(other))
             if other.value == pid.value:
                 style = get_style(h, -16) & 0xFFFFFFFF                  # GWL_STYLE
-                if style & 0x80000000 and not (style & 0x00C00000) == 0x00C00000:   # WS_POPUP, no WS_CAPTION
+                ex = get_style(h, -20) & 0xFFFFFFFF                     # GWL_EXSTYLE
+                # No title bar, and a pop-up, a tool window or (Tk's top-level list, probed on the
+                # PC: style 0x56000008, ex 0x88) a top-level window marked WS_CHILD.
+                if (style & 0x00C00000) != 0x00C00000 and (style & 0xC0000000 or ex & 0x80):
                     found.add(int(h))
         return True
 
