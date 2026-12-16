@@ -60,6 +60,7 @@ SAFE_COMBOS += [
     {"control", "="}, {"control", "-"},
 ]
 CHECK_VERBS = {"click", "double", "drag", "type", "press"}
+OUTGOING = re.compile(r"\b(e-?mail|mail|message|text|whatsapp|dm|tell|notify|book|apply|sign\s*up|register)\b", re.I)
 
 
 @dataclass
@@ -208,10 +209,11 @@ class SafetyGate:
         user was asked 4-6 times per mail (seen on a real PC), while a plain `press delete`
         in a text box stopped a task. Editing is not the risky part; the step that commits is.
         """
-        from ..decide.local import RISKY
+        from ..decide.local import MILD, RISKY
 
         task = next((ln[5:] for ln in context.splitlines() if ln.startswith("Task:")), "")
-        task_risky = bool(RISKY.search(task))
+        # "mail Ravi the total" has none of the classic words, yet ends in a Send.
+        task_risky = bool(RISKY.search(task) or MILD.search(task) or OUTGOING.search(task))
         if cmd.verb == "type":
             return 0.0                                   # a draft; dangerous shell text is refused by rule
         if cmd.verb == "press":
