@@ -88,3 +88,40 @@ def test_standing_instructions_go_with_every_turn_and_steps_are_reported():
     asyncio.run(brain.run("t"))
     assert all("Standing instructions from the user" in c and "British English" in c for c in seen)
     assert steps[0] == ("type", 1)
+
+
+def test_a_click_that_changes_nothing_is_reported_once():
+    from types import SimpleNamespace
+
+    from freefall.commands import parse_line
+
+    brain, backend = live(['done "ok"\n'])
+    cmd = parse_line("click 10 10")
+    before = SimpleNamespace(jpeg=b"same", t=1.0)
+    for after, told in ((SimpleNamespace(jpeg=b"same", t=2.0), True),      # exactly the same picture
+                        (SimpleNamespace(jpeg=b"caret", t=2.0), False),    # anything changed: stay quiet
+                        (before, False)):                                  # no newer picture: stay quiet
+        brain.feedback.clear()
+        brain._click_probe, brain._last_dispatch_t = (cmd, before), 1.5
+        brain.ring = SimpleNamespace(newest=lambda a=after: a)
+        brain._note_dead_click()
+        assert any("changed nothing on screen" in f for f in brain.feedback) is told
+        assert brain._click_probe is None
+
+
+def test_saying_done_again_and_again_gets_a_firmer_answer():
+    from test_brain import make
+
+    brain, provider, backend, _ = make(['done "a"\n', 'done "b"\n', 'done "c"\n'], dry_run=False,
+                                       early_done_threshold=None, replan_check=False,
+                                       app_response_timeout_s=0.01)
+    brain.foreground = lambda: ("pad", "pythonw")
+
+    async def never(questions, **kw):
+        from freefall.decide.base import Answer
+        return [Answer(name="step_done", kind="predicate", probability=0.0)]
+
+    brain._decide = never
+    seen = _spy(brain)
+    asyncio.run(brain.run("t"))
+    assert any("Saying done again will not help" in c for c in seen)
