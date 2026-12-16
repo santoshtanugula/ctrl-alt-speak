@@ -325,6 +325,12 @@ def build_mail(tk, ttk, root, data):
         (to if mode in ("forward", "new") else body).focus_set()   # where a real program puts the cursor
         state["mode"] = mode
 
+    if isinstance(data.get("open"), int) and 0 <= data["open"] < len(inbox):   # a start with a mail open
+        lst.selection_set(data["open"])
+        show()
+    if data.get("sent_count"):                                                  # ... or mail already sent
+        status.configure(text=f"Sent ({int(data['sent_count'])})")
+
     buttons = {}
     for key, label in (("reply", "Reply"), ("replyall", "Reply all"), ("forward", "Forward"), ("new", "New")):
         b = tk.Button(bar, text=label, font=("Segoe UI", 9), padx=4, pady=0,
@@ -501,7 +507,7 @@ def build_notes(tk, ttk, root, data):
     new_b.pack(side="left")
     del_b = tk.Button(buttons, text="Delete", font=FONT, width=6, command=delete)
     del_b.pack(side="left", padx=(4, 0))
-    fill()
+    fill(data.get("open"))                    # a start with a note already open (rebuilt end screens)
 
     def snapshot():
         edited()
