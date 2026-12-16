@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 Rect = tuple[float, float, float, float]   # left, top, right, bottom in screen pixels
+EDGE = 3   # screen px
 
 
 def mask(width: int, height: int, display: Rect, windows: list[tuple[Rect, bool]]):
@@ -25,6 +26,12 @@ def mask(width: int, height: int, display: Rect, windows: list[tuple[Rect, bool]
     dx, dy, dr, db = display
     sx, sy = width / (dr - dx), height / (db - dy)
     for (l, t, r, b), ours in windows:
+        # Ours shrinks by EDGE screen px and any other window grows by it, so borders and
+        # shadows of a neighbour never show at the edge of what is kept.
+        e = -EDGE if ours else EDGE
+        l, t, r, b = l - e, t - e, r + e, b + e
+        if r <= l or b <= t:
+            continue
         box = ((l - dx) * sx, (t - dy) * sy, (r - dx) * sx - 1, (b - dy) * sy - 1)
         if box[2] < 0 or box[3] < 0 or box[0] >= width or box[1] >= height:
             continue
@@ -32,7 +39,7 @@ def mask(width: int, height: int, display: Rect, windows: list[tuple[Rect, bool]
     return m
 
 
-def masked_jpeg(jpeg: bytes, m) -> bytes:
+def masked_picture(jpeg: bytes, m) -> bytes:
     import io
 
     from PIL import Image
@@ -43,7 +50,7 @@ def masked_jpeg(jpeg: bytes, m) -> bytes:
     out = Image.new("RGB", img.size, (0, 0, 0))
     out.paste(img, (0, 0), m)
     buf = io.BytesIO()
-    out.save(buf, "JPEG", quality=80)
+    out.save(buf, "PNG", optimize=True)   # lossless: black stays exactly black at our window's edge
     return buf.getvalue()
 
 
@@ -79,22 +86,29 @@ def visible_windows(own_titles: set[str]) -> list[tuple[Rect, bool]]:
 
 
 class FrameKeeper:
-    """Writes the planner's frame of each turn, masked to our own windows, into the run folder."""
+    """Writes the planner's frame of each turn, masked to our own windows, into the run folder.
+    `windows()` is given to the capturer, which calls it at every grab."""
 
-    def __init__(self, folder: Path, own_titles: set[str],
-                 windows: Callable[[set[str]], list[tuple[Rect, bool]]] = visible_windows):
-        self.folder, self.own, self.windows = Path(folder), set(own_titles), windows
+    def __init__(self, folder: Path, own_titles: set[str]):
+        self.folder, self.own = Path(folder), set(own_titles)
+
+    def windows(self) -> list[tuple[Rect, bool]]:
+        return visible_windows(self.own)
         self.folder.mkdir(parents=True, exist_ok=True)
 
     def keep(self, frame, turn: int) -> Path | None:
+        """Only with the window list taken at this frame's own grab (frame.meta["grab_windows"]):
+        a list taken later could miss a window that was on screen then, or show what was
+        behind one of ours that has moved since."""
         d = frame.display
-        if d is None:
-            return None                      # no idea where the frame sits: keep nothing
+        seen = frame.meta.get("grab_windows")
+        if d is None or not seen:
+            return None                      # no trusted picture of what was where: keep nothing
         try:
-            m = mask(frame.width, frame.height, (d.x, d.y, d.x + d.width_pt, d.y + d.height_pt),
-                     self.windows(self.own))
-            path = self.folder / f"turn-{turn:02d}-seq{frame.seq}.jpg"
-            path.write_bytes(masked_jpeg(frame.jpeg, m))
+            m = mask(frame.width, frame.height, (d.x, d.y, d.x + d.width_pt, d.y + d.height_pt), seen)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            path = self.folder / f"turn-{turn:02d}-seq{frame.seq}.png"
+            path.write_bytes(masked_picture(frame.jpeg, m))
             return path
         except Exception:
             return None

@@ -477,6 +477,7 @@ async def _run_async(args, cfg: Config) -> int:
                     from .practice_frames import FrameKeeper
 
                     keeper = FrameKeeper(tele.path.with_suffix(""), set(only))   # <log>/turn-NN.jpg
+                    capturer.windows_at_grab = keeper.windows     # taken at each grab, kept with it
                     brain.keep_frame = keeper.keep
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
