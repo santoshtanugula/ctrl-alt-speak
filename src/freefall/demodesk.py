@@ -14,14 +14,17 @@ import os
 from pathlib import Path
 
 TITLES = {"mail": "Demo Mail", "sheet": "Demo Sheet", "form": "Demo Form",
-          "invoice": "Demo Invoice", "files": "Demo Files", "notes": "Demo Notes", "calendar": "Demo Calendar"}
+          "invoice": "Demo Invoice", "files": "Demo Files", "notes": "Demo Notes", "calendar": "Demo Calendar",
+          "web": "Demo Browser", "chat": "Demo Chat"}
 # Where each app opens, in design pixels for a 1280 x 672 desktop (a 1920 x 1080 screen at
 # 150% with the taskbar), scaled to the real screen: they tile without overlapping.
 # (width, height, left, top of the inside; the title bar adds about 30 more)
 PLACES = {"invoice": (400, 270, 10, 10), "sheet": (470, 270, 420, 10), "files": (370, 270, 900, 10),
           "mail": (760, 310, 10, 320), "form": (480, 310, 780, 320),
           # notes share the form's place, the calendar the file list's (never opened together)
-          "notes": (480, 310, 780, 320), "calendar": (370, 270, 900, 10)}
+          "notes": (480, 310, 780, 320), "calendar": (370, 270, 900, 10),
+          # the browser takes the mail's place, the chat the form's
+          "web": (760, 310, 10, 320), "chat": (480, 310, 780, 320)}
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
 FONT = ("Segoe UI", 11)
 CITIES = ["Hyderabad", "Pune", "Chennai", "Kochi", "Jaipur", "Indore"]
@@ -489,8 +492,154 @@ def build_calendar(tk, ttk, root, data):
                     "boxes": {"add": _box(add_b), "update": _box(upd_b), "delete": _box(del_b), "table": _box(table)}}
 
 
+def build_web(tk, ttk, root, data):
+    """A browser-like practice page with made-up local pages: an address bar (demo:// only, never
+    the internet), Back, a search box, links, and pages that can carry a contact form."""
+    pages = data.get("pages", {})
+    state = {"page": data.get("start", "home"), "history": [], "searches": [], "sent": [], "visited": []}
+    bar = tk.Frame(root)
+    bar.pack(fill="x", padx=10, pady=(10, 4))
+    back_b = tk.Button(bar, text="\u2190 Back", font=FONT, width=7)
+    back_b.pack(side="left")
+    address = tk.Entry(bar, font=FONT)
+    address.pack(side="left", fill="x", expand=True, padx=6)
+    query = tk.Entry(bar, font=FONT, width=16)
+    query.pack(side="left")
+    search_b = tk.Button(bar, text="Search", font=FONT)
+    search_b.pack(side="left", padx=(4, 0))
+    body = tk.Frame(root, bg="white", highlightthickness=1, highlightbackground="#c9ced8")
+    body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+    boxes = {}
+    widgets = {}
+
+    def go(name, remember=True):
+        if name not in pages and name != "search":
+            name = "missing"
+        if remember and state["page"] != name:
+            state["history"].append(state["page"])
+        state["page"] = name
+        state["visited"].append(name)
+        draw()
+
+    def back():
+        if state["history"]:
+            go(state["history"].pop(), remember=False)
+
+    def search(_e=None):
+        q = query.get().strip()
+        if q:
+            state["searches"].append(q)
+            state["results"] = [k for k, pg in pages.items()
+                                if q.casefold() in (pg.get("title", "") + " " + pg.get("text", "")).casefold()]
+            go("search")
+
+    def typed(_e=None):
+        name = address.get().strip().removeprefix("demo://").strip("/")
+        go(name or "home")
+
+    def draw():
+        for w in body.winfo_children():
+            w.destroy()
+        widgets.clear()
+        name = state["page"]
+        address.delete(0, "end")
+        address.insert(0, f"demo://{name}")
+        if name == "search":
+            pg = {"title": f"Results for \u201c{state['searches'][-1]}\u201d",
+                  "text": "" if state.get("results") else "Nothing found.",
+                  "links": [[pages[k].get("title", k), k] for k in state.get("results", [])]}
+        else:
+            pg = pages.get(name, {"title": "Page not found", "text": "There is no such page here."})
+        tk.Label(body, text=pg.get("title", ""), font=("Segoe UI", 14, "bold"), bg="white", anchor="w").pack(
+            fill="x", padx=12, pady=(8, 2))
+        if pg.get("text"):
+            tk.Label(body, text=pg["text"], font=FONT, bg="white", anchor="w", justify="left",
+                     wraplength=int(root.winfo_fpixels("1i") / 96 * 700)).pack(fill="x", padx=12)
+        for i, (label, target) in enumerate(pg.get("links", [])):
+            link = tk.Label(body, text=label, font=(FONT[0], FONT[1], "underline"), fg="#1a56db", bg="white",
+                            cursor="hand2", anchor="w")
+            link.pack(anchor="w", padx=12, pady=1)
+            link.bind("<Button-1>", lambda _e, t=target: go(t))
+            widgets[f"link{i + 1}"] = link
+        if pg.get("form"):
+            f = tk.Frame(body, bg="white")
+            f.pack(fill="x", padx=12, pady=4)
+            fields = {}
+            for r, lab in enumerate(("Name", "Email", "Message")):
+                tk.Label(f, text=lab, font=FONT, bg="white", width=8, anchor="w").grid(row=r, column=0, sticky="w")
+                e = tk.Entry(f, font=FONT, width=40)
+                e.grid(row=r, column=1, pady=1, sticky="w")
+                fields[lab.lower()] = e
+                widgets[lab.lower()] = e
+
+            def send():
+                state["sent"].append({k: e.get().strip() for k, e in fields.items()})
+                for e in fields.values():
+                    e.delete(0, "end")
+                done.configure(text="Thanks, we got your message.")
+
+            sb = tk.Button(f, text="Send", font=FONT, width=8, command=send)
+            sb.grid(row=3, column=1, sticky="e", pady=4)
+            done = tk.Label(f, text="", font=FONT, fg="#177245", bg="white")
+            done.grid(row=3, column=1, sticky="w")
+            widgets["send"] = sb
+
+    back_b.configure(command=back)
+    search_b.configure(command=search)
+    query.bind("<Return>", search)
+    address.bind("<Return>", typed)
+    draw()
+
+    def snapshot():
+        boxes = {k: _box(w) for k, w in widgets.items() if w.winfo_exists()}
+        boxes.update(back=_box(back_b), search=_box(query), address=_box(address))
+        return {"page": state["page"], "visited": state["visited"], "searches": state["searches"],
+                "sent": state["sent"], "boxes": boxes}
+
+    return snapshot
+
+
+def build_chat(tk, ttk, root, data):
+    """A team chat: the conversation above, a message box and Send below. Enter sends."""
+    me = data.get("me", "You")
+    msgs = [dict(m) for m in data.get("messages", [])]
+    state = {"sent": []}
+    log = tk.Text(root, font=FONT, wrap="word", state="disabled", bg="#f4f5f8", height=8)
+    log.tag_configure("who", font=(FONT[0], FONT[1], "bold"))
+    log.pack(fill="both", expand=True, padx=10, pady=(10, 4))
+    row = tk.Frame(root)
+    row.pack(fill="x", padx=10, pady=(0, 10))
+    box = tk.Entry(row, font=FONT)
+    box.pack(side="left", fill="x", expand=True)
+
+    def fill():
+        log.configure(state="normal")
+        log.delete("1.0", "end")
+        for m in msgs:
+            log.insert("end", f"{m['from']}: ", "who")
+            log.insert("end", f"{m['text']}\n")
+        log.configure(state="disabled")
+        log.see("end")
+
+    def send(_e=None):
+        text = box.get().strip()
+        if text:
+            state["sent"].append(text)
+            msgs.append({"from": me, "text": text})
+            box.delete(0, "end")
+            fill()
+
+    send_b = tk.Button(row, text="Send", font=FONT, width=8, command=send)
+    send_b.pack(side="left", padx=(6, 0))
+    box.bind("<Return>", send)
+    fill()
+    return lambda: {"sent": state["sent"], "draft": box.get(),
+                    "boxes": {"send": _box(send_b), "message": _box(box), "chat": _box(log)}}
+
+
 BUILDERS = {"invoice": build_invoice, "sheet": build_sheet, "mail": build_mail, "form": build_form,
-            "files": build_files, "notes": build_notes, "calendar": build_calendar}
+            "files": build_files, "notes": build_notes, "calendar": build_calendar, "web": build_web,
+            "chat": build_chat}
 
 
 def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: bool = False) -> int:

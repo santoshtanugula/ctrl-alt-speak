@@ -1040,9 +1040,11 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--title", help="window title (a second pad with another title makes a decoy)")
     tp.add_argument("--text", help="text the pad holds when it opens")
     tp.set_defaults(func=cmd_testpad)
-    da = sub.add_parser("demoapp", help="open one practice app (mail, sheet, form, invoice, files, notes, calendar) "
+    da = sub.add_parser("demoapp", help="open one practice app (mail, sheet, form, invoice, files, notes, calendar, "
+                                        "browser page, chat) "
                                         "with made-up content")
-    da.add_argument("--kind", required=True, choices=["mail", "sheet", "form", "invoice", "files", "notes", "calendar"])
+    da.add_argument("--kind", required=True, choices=["mail", "sheet", "form", "invoice", "files", "notes", "calendar", "web",
+                                                         "chat"])
     da.add_argument("--data", help="JSON file with what the app shows")
     da.add_argument("--state", help="JSON file the app mirrors its state to")
     da.add_argument("--seconds", type=float, default=180.0, help="close by itself after this long")
