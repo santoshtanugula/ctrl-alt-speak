@@ -240,12 +240,21 @@ def request_line(scene: "Scene", prompt: str) -> str:
 
 
 def shorten(times: list[float], keys: list, keep: list[tuple[float, float]], end: float,
-            most: float = MAX_HOLD_S, drop: list[tuple[float, float]] = ()) -> tuple[list[float], float]:
+            most: float = MAX_HOLD_S, drop: list[tuple[float, float]] = (),
+            hold: list[tuple[float, float]] = ()) -> tuple[list[float], float]:
     """New start times for frames at `times`: a stretch where `keys` (what is on screen, the bar
     left out) does not change is held at most `most` seconds, except inside `keep` intervals (a
     question being asked, a result being shown). A frame whose new duration is 0 is dropped by
     the caller (new time equals the next one). Frames inside `drop` intervals are cut out
-    entirely. Returns (new times, new end)."""
+    entirely. `hold` (time, seconds): the first frame at or after that time stays on that much
+    longer (a question the practice user answers at once is still shown while it is spoken).
+    Returns (new times, new end)."""
+    held = set()
+    for at, _ in hold:
+        i = next((n for n, t in enumerate(times) if t >= at), None)
+        if i is not None:
+            held.add(i)
+    extra = {i: sum(s for at, s in hold if next((n for n, t in enumerate(times) if t >= at), None) == i) for i in held}
     new, now, run_key, used = [], 0.0, object(), 0.0
     for i, t in enumerate(times):
         until = times[i + 1] if i + 1 < len(times) else end
@@ -253,6 +262,7 @@ def shorten(times: list[float], keys: list, keep: list[tuple[float, float]], end
         new.append(now)
         if any(a <= t < b for a, b in drop):
             continue                          # cut out: apps opening or closing between scenes
+        now += extra.get(i, 0.0)
         if any(a <= t < b for a, b in keep):
             run_key, used = object(), 0.0     # a kept moment: shown in full, and a fresh run after it
             now += d
@@ -527,6 +537,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     keep: list[tuple[float, float]] = []                # moments shown in full: a question, a result
     drop: list[tuple[float, float]] = []                # cut out: empty stage, windows opening or closing
     cut_from = 0.0                                      # start of the stretch to cut before the next scene
+    hold: list[tuple[float, float]] = []                # (time, seconds) a question stays on screen
     now = lambda: time.monotonic() - rec._t0
     results = []
     rec.start()
@@ -569,7 +580,9 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                     if q and not asking:
                         tell(ASKING, f'{spoken(q)}  Say "yes" or "no"')
                         speech.append((now(), spoken(q)))
-                        keep.append((now(), now() + 0.5 + 0.42 * len(spoken(q).split())))   # while it is said
+                        said_s = 0.5 + 0.42 * len(spoken(q).split())
+                        keep.append((now(), now() + said_s))          # while it is said
+                        hold.append((now() + 0.2, said_s))            # ... even if answered at once
                         asking = True
                     elif not q and asking:
                         tell(HEARD, "Answer: yes" if task.answer else "Answer: no")
@@ -604,7 +617,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
             cut = int(pic.height * BAND / 672)
             keys.append(hash(pic.crop((0, cut, pic.width, pic.height)).tobytes()))
     drop.append((cut_from, end + 1.0))                  # after the last "Done."
-    new, new_end = shorten(times, keys, keep, end, drop=drop)
+    new, new_end = shorten(times, keys, keep, end, drop=drop, hold=hold)
     frames = []
     shown = out.parent / (out.stem + "-shown")
     shutil.rmtree(shown, ignore_errors=True)

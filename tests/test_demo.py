@@ -100,3 +100,9 @@ def test_frames_between_scenes_are_cut_out():
     new, end = demo.shorten(times, keys, keep=[], end=5.0, most=1.0, drop=[(0.0, 1.0), (2.0, 3.0)])
     kept = [t for i, t in enumerate(times) if (new[i + 1] if i + 1 < len(new) else end) > new[i]]
     assert kept == [1.0, 3.0, 4.0] and end == 3.0
+
+
+def test_a_question_answered_at_once_is_still_held_while_it_is_spoken():
+    times = [0.0, 1.0, 1.2, 2.0]
+    new, end = demo.shorten(times, ["a", "ask", "yes", "b"], keep=[], end=3.0, most=1.0, hold=[(1.0, 2.0)])
+    assert new[2] - new[1] >= 2.0                      # the question frame stays 2 s longer
