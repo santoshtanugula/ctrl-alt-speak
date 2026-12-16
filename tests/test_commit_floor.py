@@ -521,3 +521,50 @@ def test_no_window_handle_is_read_again():
 def test_a_failed_name_lookup_is_read_again():
     got, asked, timing = _skip_case(label="ERROR")
     assert got.action == "confirm" and len(asked) == 1
+
+
+def _form_brain(step_done, script):
+    from freefall.act.quartz import DryRunBackend
+    from freefall.act.executor import Executor
+    from freefall.brain.loop import Brain, BrainConfig
+    from freefall.capture.ring import FrameRing
+    from freefall.clock import SessionClock
+    from freefall.providers.fake import FakeProvider
+    from freefall.safety.killswitch import KillSwitch
+
+    clock, ring, ks = SessionClock(), FrameRing(), KillSwitch()
+    fr = frame()
+    ring.push(Frame(fr.jpeg, fr.width, fr.height, clock.now()))
+    decider = FakeDecider({"label": "other button", "risk": 0, "commits": 0, "step_done": step_done})
+    gate = SafetyGate(decider, live=True, confirm=yes)
+    gate.label_at = lambda cmd, f: "Submit" if cmd.args.get("x") == 300 else ""
+    brain = Brain(
+        provider=FakeProvider(script=script, chunk=5), decider=decider, ring=ring,
+        executor=Executor(DryRunBackend(), clock, ks), gate=gate, clock=clock, killswitch=ks,
+        config=BrainConfig(max_turns=len(script), verify_done=False), printer=lambda m: None,
+    )
+    return brain, gate, decider
+
+
+def test_submit_waits_while_the_form_misses_a_field():
+    # Live: 3 of 4 form runs pressed Submit with City empty; only the check after it saw that.
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', "click 300 200\n", "click 300 200\n", 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.1, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao, city Pune. Then submit it."))
+    asked = [c for c in decider.calls if "has NOT been pressed" in c["text"]]
+    assert len(asked) == 2                         # held back twice, then the user decides
+    assert gate.pressed == {"submit": 1} and brain._fields_held == {"submit": 2}
+
+
+def test_a_complete_form_is_put_to_the_user_at_once():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.9, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    assert gate.pressed == {"submit": 1} and brain._fields_held == {}
+
+
+def test_a_plain_send_with_nothing_filled_is_not_checked():
+    brain, gate, decider = _form_brain(0.1, ["click 300 200\n", 'done "ok"\n'])
+    asyncio.run(brain.run("press submit"))
+    assert gate.pressed == {"submit": 1}
+    assert not [c for c in decider.calls if "has NOT been pressed" in c["text"]]

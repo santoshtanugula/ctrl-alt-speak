@@ -1268,14 +1268,23 @@ def _window_guard(allowed: list[str]):
     def allowed_title(t: str) -> bool:
         return bool(t) and (t in ok or t in ours)
 
+    def allowed_window(h) -> bool:
+        # A drop-down list is its own popup window, owned by the window it opened from: live, a
+        # form's City list counted as "outside this task's windows", so the row under it could
+        # not be clicked and no city was ever picked (4 of 4 form runs failed there).
+        if not h:
+            return False
+        root = u.GetAncestor(h, 2)                                       # GA_ROOT
+        return allowed_title(title(root)) or allowed_title(title(u.GetAncestor(h, 3)))   # GA_ROOTOWNER
+
     def check(cmd, frame) -> bool:
         if cmd.verb in ("click", "double", "drag", "scroll") or (cmd.verb == "hold" and cmd.args.get("key") == "mouse"):
             if frame is None or "x" not in cmd.args:
                 return allowed_title(title(u.GetForegroundWindow()))
             gx, gy = Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"])
             h = u.WindowFromPoint(wintypes.POINT(int(gx), int(gy)))
-            return bool(h) and allowed_title(title(u.GetAncestor(h, 2)))      # GA_ROOT
-        return allowed_title(title(u.GetForegroundWindow()))
+            return bool(h) and allowed_window(h)
+        return allowed_window(u.GetForegroundWindow())
 
     return check
 

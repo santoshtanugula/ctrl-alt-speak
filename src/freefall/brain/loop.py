@@ -576,6 +576,8 @@ class Brain:
             timing.extra["first"] = _reading_log(first)
             if first.action == "allow":
                 first = await self._recheck_stale(cmd, frame, first, timing)
+        if first.action == "confirm" and getattr(first, "label", "") and getattr(self.gate, "live", False):
+            first = await self._fields_before_commit(cmd, first)
         verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
@@ -1443,6 +1445,47 @@ class Brain:
                                 "in front (it shows what was there to read). The last is the screen now: "
                                 "judge whether the task is complete by the screen now.")
 
+    async def _fields_before_commit(self, cmd: Command, v: Verdict) -> Verdict:
+        """Before Send/Submit/Save is put to the user: is what the task asked to fill in there?
+
+        Live, 3 of 4 form runs pressed Submit with a field still empty (a drop-down never picked,
+        a name typed into the wrong box). The user was asked "Press Submit?" and said yes; only
+        the done check afterwards saw the empty field, when the form had already gone.
+        Asked at most twice per button, so a wrong "not yet" cannot hold the task forever:
+        after that the user decides, as before."""
+        if not self._wrote and not FILLS.search(self.task or ""):
+            return v                                    # nothing was filled in: nothing to check
+        key = v.label.casefold()
+        held = self._fields_held.get(key, 0)
+        if held >= 2:
+            return v
+        await self._settle()
+        frame = self.ring.newest()
+        if frame is None:
+            return v
+        close = await self._steady_closeups()
+        note = ("\nAfter it, full-resolution close-ups of the windows the agent worked in, for reading exact values."
+                if close else "")
+        answers = await self._decide(
+            [dq.step_done()],
+            text=(f"Task: {self.task}\nThe agent is about to press \"{v.label}\". It has NOT been pressed yet: do "
+                  f"not judge whether it was pressed.\nExpected effect: every field or value the task gives that "
+                  f"must be filled in before pressing \"{v.label}\" is filled in, in the right box, exactly as "
+                  f"asked (names, amounts and choices letter for letter; a drop-down shows the asked option)."
+                  f"{note}"),
+            images=[frame] + close,
+        )
+        p = answers[0].probability if answers else None
+        self._log("fields_check", label=v.label, p=p, closeups=len(close), held=held)
+        if p is None or p >= 0.5:
+            return v
+        self._fields_held[key] = held + 1
+        self.print(f"fields check p={p:.2f}: \"{v.label}\" held back")
+        return Verdict("deny", (f'"{v.label}" was not pressed: the form does not show everything the task asks for '
+                                f"yet. Compare each field with the task, fill the empty or wrong one (a drop-down: "
+                                f"click it, then click the option), then press \"{v.label}\" again"),
+                       v.risk, v.decision_ms, "fields")
+
     async def _early_done(self) -> float | None:
         """step_done about the whole task on the settled frame."""
         if not self._committed and NEEDS_COMMIT.search(self.task):
@@ -1513,6 +1556,7 @@ class Brain:
         self._committed = []
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
         self._showed, self._acted = False, False
+        self._fields_held = {}
         self._repeat_held = set()
         self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):
@@ -1750,6 +1794,7 @@ SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go 
 ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|send|post|confirm|done|"
                   r"reply|forward|pay|buy|order|publish|share|invite|upload|import|delete|remove)\b", re.I)
 # Words in the user's own request that mean a button has to be pressed for the task to count.
+FILLS = re.compile(r"\b(fill|form|field|enter|choose|select|pick)\b", re.I)
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 
 def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
