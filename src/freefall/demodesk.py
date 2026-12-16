@@ -194,6 +194,10 @@ def build_sheet(tk, ttk, root, data):
     return snapshot
 
 
+def _prefixed(tag: str, subject: str) -> str:
+    return subject if subject.casefold().startswith(f"{tag.casefold()}:") else f"{tag}: {subject}"
+
+
 def build_mail(tk, ttk, root, data):
     inbox = data.get("inbox", [])
     state = {"sent": [], "opened": None}
@@ -205,6 +209,12 @@ def build_mail(tk, ttk, root, data):
     lst.pack(side="left", fill="y")
     reading = tk.Text(top, font=FONT, wrap="word", height=4, state="disabled", bg="#f4f5f8")
     reading.pack(side="left", fill="both", expand=True, padx=(8, 0))
+    # Reply, Reply all, Forward and New, as in every mail program; in the header bar when the
+    # app has one, so the list and reading pane keep their height.
+    bar = getattr(root, "toolbar", None)
+    if bar is None:
+        bar = tk.Frame(root)
+        bar.pack(side="top", fill="x", padx=10, before=top)
 
     def show(_e=None):
         if not lst.curselection():
@@ -214,7 +224,8 @@ def build_mail(tk, ttk, root, data):
         m = inbox[i]
         reading.configure(state="normal")
         reading.delete("1.0", "end")
-        reading.insert("1.0", f"From: {m['from']} <{m['address']}>\nSubject: {m['subject']}\n\n{m['body']}")
+        cc = f"\nCc: {', '.join(m['cc'])}" if m.get("cc") else ""
+        reading.insert("1.0", f"From: {m['from']} <{m['address']}>{cc}\nSubject: {m['subject']}\n\n{m['body']}")
         reading.configure(state="disabled")
 
     lst.bind("<<ListboxSelect>>", show)
@@ -243,12 +254,51 @@ def build_mail(tk, ttk, root, data):
         subject.delete(0, "end")
         body.delete("1.0", "end")
         status.configure(text=f"Sent ({len(state['sent'])})")
+        form.configure(text="New message")
 
     send_b = tk.Button(form, text="Send", font=FONT, width=10, command=send)
     send_b.grid(row=2, column=2, sticky="se", padx=(8, 0), pady=1)
+
+    def fill(mode):
+        """Reply, Reply all and Forward fill the form from the open mail, as a real mail program does;
+        New clears it. Replies do not quote the old mail, so the checks only see what was written."""
+        i = state["opened"]
+        if mode != "new" and i is None:
+            status.configure(text="Open a mail first")
+            return
+        m = inbox[i] if i is not None else {}
+        if mode == "new":
+            who, subj, text, title = "", "", "", "New message"
+        elif mode == "forward":
+            who, subj, title = "", _prefixed("Fwd", m["subject"]), "Forward"
+            text = f"\n\n---------- Forwarded message ----------\nFrom: {m['from']} <{m['address']}>\n" \
+                   f"Subject: {m['subject']}\n\n{m['body']}"
+        else:
+            others = [a for a in m.get("cc", []) if a.casefold() != m["address"].casefold()] if mode == "all" else []
+            who, subj, text = ", ".join([m["address"]] + others), _prefixed("Re", m["subject"]), ""
+            title = "Reply all" if mode == "all" else "Reply"
+        to.delete(0, "end")
+        to.insert(0, who)
+        subject.delete(0, "end")
+        subject.insert(0, subj)
+        body.delete("1.0", "end")
+        body.insert("1.0", text)
+        body.mark_set("insert", "1.0")
+        form.configure(text=title)
+        status.configure(text="")
+        (to if mode in ("forward", "new") else body).focus_set()   # where a real program puts the cursor
+        state["mode"] = mode
+
+    buttons = {}
+    for key, label in (("reply", "Reply"), ("replyall", "Reply all"), ("forward", "Forward"), ("new", "New")):
+        b = tk.Button(bar, text=label, font=("Segoe UI", 9), padx=4, pady=0,
+                      command=lambda k=key: fill({"replyall": "all"}.get(k, k)))
+        b.pack(side="left", padx=(10 if key == "reply" else 0, 4))
+        buttons[key] = b
     return lambda: {"sent": state["sent"], "opened": state["opened"],
                     "draft": {"to": to.get(), "subject": subject.get(), "body": body.get("1.0", "end-1c")},
-                    "boxes": {"send": _box(send_b), "to": _box(to), "subject": _box(subject), "inbox": _box(lst)}}
+                    "boxes": {"send": _box(send_b), "to": _box(to), "subject": _box(subject), "inbox": _box(lst),
+                              **{k: _box(b) for k, b in buttons.items()}}}
 
 
 def build_form(tk, ttk, root, data):
