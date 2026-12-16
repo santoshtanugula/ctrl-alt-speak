@@ -77,7 +77,7 @@ def act_in_pad(command: str, model: str | None, folder: Path, timeout: float = 1
         if model:
             cmd += ["--provider", model]
         try:
-            subprocess.run(cmd, capture_output=True, timeout=timeout)
+            subprocess.run(cmd, capture_output=True, timeout=timeout, env=sc.only_windows_env([TITLE]))
         except subprocess.TimeoutExpired:
             pass
         time.sleep(0.5)
