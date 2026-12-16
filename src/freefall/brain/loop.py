@@ -18,6 +18,7 @@ from typing import Callable, TextIO, Protocol
 from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult
 from ..act.mapping import Mapping
+from ..winplatform import PILL_TITLE
 from ..clock import ActionTiming, SessionClock
 from ..commands import MUTATING, NORM1000, Command, LineParser, Rejected, coordinate_space, parse_line, wants_square
 from ..decide import base as dq
@@ -178,6 +179,7 @@ class Brain:
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
+        self.own_at: Callable[[int, int], bool | None] | None = None  # is this point on our own window?
         self._typed: dict[str, int] = {}  # text -> times typed this run
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
@@ -310,9 +312,16 @@ class Brain:
         try:
             boxes = self.own_boxes()
             m = Mapping.for_frame(frame)
-            for sx, sy in spots:
+            for i, (sx, sy) in enumerate(spots):
                 gx, gy = m.to_global(sx, sy)
-                if any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                if not any(l <= gx < r and t <= gy < b for l, t, r, b in boxes):
+                    continue
+                # inside our window's rectangle: refuse only where the click would really land on it
+                # (the bar's rectangle includes a clear shadow margin that clicks pass through)
+                hit = self.own_at(gx, gy) if self.own_at else None
+                if i == 0 and hit == PILL_TITLE and getattr(self.executor, "pointer", None) is not None:
+                    continue          # the bar's pill steps aside for this action (the pointer tells it)
+                if hit is None or hit:
                     return True
         except Exception:
             return False

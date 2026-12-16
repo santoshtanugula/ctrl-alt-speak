@@ -63,3 +63,55 @@ def test_reading_app_state_tries_again_when_the_file_is_busy(tmp_path, monkeypat
     monkeypatch.setattr(Path, "read_text", flaky)
     assert demodesk.read_state(f, wait=0) == {"boxes": {"send": [1, 2, 3, 4]}}
     assert demodesk.read_state(tmp_path / "missing.json") == {}
+
+
+def test_the_bar_is_on_screen_for_the_runs_unless_switched_off(monkeypatch):
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
+    started, up = [], [False]
+
+    class Proc:
+        def terminate(self):
+            started.append("stopped")
+
+    def start(secs):
+        started.append(secs)
+        up[0] = True
+        return Proc()
+
+    with showcase.bar_on_screen(True, 100, start=start, up=lambda: up[0], sleep=lambda s: None) as b:
+        assert started == [100] and not b.reused
+    assert started == [100, "stopped"]
+    with showcase.bar_on_screen(False, 100, start=lambda s: started.append("no"), up=lambda: False):
+        pass
+    assert "no" not in started
+
+
+def test_the_users_own_bar_is_used_as_it_is(monkeypatch):
+    import sys as _sys
+
+    monkeypatch.setattr(_sys, "platform", "win32")
+    started = []
+    with showcase.bar_on_screen(True, 100, start=lambda s: started.append(s), up=lambda: True) as b:
+        assert b.reused
+    assert started == []                                        # never a second copy, never stopped
+
+
+def test_no_bar_coming_up_stops_the_run_with_a_plain_message(monkeypatch):
+    import sys as _sys
+
+    import pytest
+
+    monkeypatch.setattr(_sys, "platform", "win32")
+    stopped = []
+
+    class Proc:
+        def terminate(self):
+            stopped.append(1)
+
+    with pytest.raises(showcase.BarMissing, match="did not come up"):
+        with showcase.bar_on_screen(True, 100, start=lambda s: Proc(), up=lambda: False, wait_s=1,
+                                    sleep=lambda s: None):
+            raise AssertionError("the run must not start")
+    assert stopped == [1]
