@@ -10,6 +10,7 @@
   --faint: #8D958F;
   --line: #E1E4DE;
   --accent: #1E6B57;
+  --accent-deep: #185A49;
   --accent-ink: #FFFFFF;
   --accent-soft: #E3EFE9;
   --hover: #EDEFEA;
@@ -44,7 +45,7 @@ button { cursor: pointer; }
 .btn:active { transform: translateY(1px); }
 .btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn.primary:hover { background: #185A49; }
+.btn.primary:hover { background: var(--accent-deep); }
 
 .avatar {
   flex: none; display: grid; place-items: center;
@@ -53,3 +54,19 @@ button { cursor: pointer; }
 }
 
 .demo-mark { font-size: 11.5px; color: var(--faint); }
+
+/* One suite, one accent each: same type, spacing and neutrals. */
+body.sheet    { --accent: #4C7A23; --accent-deep: #3E6619; --accent-soft: #EAF2E0; --focus: #5E9230; }
+body.invoice  { --accent: #3B4FA0; --accent-deep: #2F4089; --accent-soft: #E7EAF6; --focus: #4C61B8; }
+body.notes    { --accent: #A8670F; --accent-deep: #8C560B; --accent-soft: #F6EDDD; --focus: #B9782A; }
+body.calendar { --accent: #B4443A; --accent-deep: #983A31; --accent-soft: #F7E6E3; --focus: #C2574D; }
+
+/* The suite's mark: the app's tile, its name, and the studio it belongs to. */
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand .tile { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px;
+               background: var(--accent); color: #fff; }
+.brand .tile svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7;
+                   stroke-linecap: round; stroke-linejoin: round; }
+.brand .names { display: flex; flex-direction: column; line-height: 1.2; }
+.brand .names b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.brand .names span { font-size: 11.5px; color: var(--faint); }

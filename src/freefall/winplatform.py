@@ -11,6 +11,8 @@ physical pixels even with 125% / 150% scaling.
 """
 from __future__ import annotations
 
+import os
+
 import re
 import sys
 
@@ -423,6 +425,11 @@ def find_window(want: str) -> int | None:
     if not w or not is_windows():
         return None
     windows = _top_windows()
+    allowed = {t for t in os.environ.get("FREEFALL_ONLY_WINDOWS", "").split("|") if t}
+    if allowed:
+        # A practice run looks only among its own windows: "Mail" must find the practice Mail, never
+        # a window of the person's whose title happens to contain the word.
+        windows = [(h, t) for h, t in windows if t in allowed]
     for hwnd, title in windows:
         if title.strip().lower() == w:
             return hwnd

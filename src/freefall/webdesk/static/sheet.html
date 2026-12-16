@@ -5,18 +5,21 @@
 <title>{{TITLE}}</title>
 <link rel="stylesheet" href="/base.css">
 <style>
-  :root { --cell-w: 150px; --cell-h: 32px; --head: #F7F8F5; --grid: #E6E9E3; --pick: #1E6B57; }
+  :root { --cell-w: 150px; --cell-h: 32px; --head: #F7F8F5; --grid: #E6E9E3; } body.sheet { --pick: var(--accent); }
   .app { display: flex; flex-direction: column; height: 100vh; background: var(--paper); }
 
-  .top { display: flex; align-items: center; gap: 12px; padding: 12px 18px 10px; }
-  .top svg { width: 26px; height: 26px; flex: none; }
-  .doc { display: flex; flex-direction: column; line-height: 1.25; }
-  .doc b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
-  .doc span { font-size: 12px; color: var(--faint); }
+  .top { display: flex; align-items: center; gap: 14px; padding: 10px 16px 8px; }
+  .doc { display: flex; flex-direction: column; line-height: 1.25; padding-left: 14px; border-left: 1px solid var(--line); }
+  .doc b { font-size: 15px; font-weight: 500; }
+  .doc span { font-size: 11.5px; color: var(--faint); }
   .top .demo-mark { margin-left: auto; }
-  .menu { display: flex; gap: 2px; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
-  .menu span { padding: 3px 9px; border-radius: 5px; font-size: 13px; color: var(--muted); }
-
+  .share { height: 30px; }
+  .tools { display: flex; align-items: center; gap: 2px; padding: 4px 10px; margin: 0 10px 8px; border-radius: 10px; background: var(--canvas); }
+  .tools .t { display: grid; place-items: center; min-width: 30px; height: 28px; padding: 0 6px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+  .tools .t svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .tools .t.wide { min-width: 92px; justify-content: space-between; display: flex; align-items: center; gap: 8px; background: var(--paper); box-shadow: 0 0 0 1px var(--line) inset; }
+  .tools .sep { width: 1px; height: 18px; margin: 0 6px; background: var(--line); }
+  .tools b.t { color: var(--ink); font-weight: 700; } .tools i.t { color: var(--ink); font-family: Georgia, serif; }
   .fx { display: flex; align-items: center; gap: 0; height: 38px; border-bottom: 1px solid var(--line); background: var(--paper); }
   .ref { width: 86px; height: 100%; display: grid; place-items: center; border-right: 1px solid var(--line);
          font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -47,17 +50,38 @@
   .sum { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>
 </head>
-<body>
+<body class="sheet">
 <div class="app">
   <header class="top">
-    <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="2" y="2" width="22" height="22" rx="5" fill="#1E6B57"/><path d="M7 9.5h12M7 13.5h12M7 17.5h12M11.5 7v13" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+    <div class="brand">
+      <span class="tile"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M4 14.5h16M10 9.5V20"/></svg></span>
+      <span class="names"><b>{{NAME}}</b><span>{{STUDIO}}</span></span>
+    </div>
     <div class="doc"><b id="docname"></b><span id="saved">All changes saved</span></div>
     <span class="demo-mark">Practice app · made-up data</span>
   </header>
-  <nav class="menu" aria-hidden="true"><span>File</span><span>Edit</span><span>View</span><span>Insert</span><span>Format</span><span>Data</span></nav>
+  <nav class="menu" aria-hidden="true"><span>File</span><span>Edit</span><span>View</span><span>Insert</span><span>Format</span><span>Data</span><span>Help</span></nav>
+  <div class="tools" aria-hidden="true">
+    <span class="t"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6"/></svg></span>
+    <span class="t"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5"/><path d="M20 12H10a6 6 0 0 0-6 6"/></svg></span>
+    <span class="sep"></span>
+    <span class="t wide">100% <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></span>
+    <span class="sep"></span>
+    <span class="t">₹</span><span class="t">%</span><span class="t">.0</span><span class="t">.00</span>
+    <span class="sep"></span>
+    <span class="t wide">Instrument <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></span>
+    <span class="t wide" style="min-width:54px">11 <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></span>
+    <span class="sep"></span>
+    <b class="t">B</b><i class="t">I</i><span class="t" style="text-decoration:line-through">S</span>
+    <span class="t"><svg viewBox="0 0 24 24"><path d="M6 18 12 5l6 13M8.5 13h7"/><path d="M5 21h14" stroke="#4C7A23" stroke-width="2.4"/></svg></span>
+    <span class="sep"></span>
+    <span class="t"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h16M12 4v16"/></svg></span>
+    <span class="t"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h9M5 17h14"/></svg></span>
+    <span class="t"><svg viewBox="0 0 24 24"><path d="M6 6h12l-7 6 7 6H6"/></svg></span>
+  </div>
   <div class="fx"><div class="ref" id="ref" aria-label="Cell">A1</div><i>fx</i><div class="raw" id="raw" aria-label="Formula"></div></div>
   <div class="scroll"><table id="grid" role="grid" aria-label="{{TITLE}}"></table></div>
-  <footer class="tabs"><span class="tab on" id="tabname">Sheet1</span><span class="tab">+</span><span class="sum" id="sum"></span></footer>
+  <footer class="tabs"><span class="tab" aria-hidden="true">+</span><span class="tab" aria-hidden="true">Summary</span><span class="tab on" id="tabname">Invoices</span><span class="tab" aria-hidden="true">Payroll</span><span class="tab" aria-hidden="true">Clients</span><span class="sum" id="sum"></span></footer>
 </div>
 <script src="/common.js"></script>
 <script>
@@ -101,7 +125,7 @@ function sheetValue(text, cells, depth = 0) {
   let editing = null, chosen = [0, 0];
   const $ = (id) => document.getElementById(id);
   const name = (r, c) => String.fromCharCode(65 + c) + (r + 1);
-  $("docname").textContent = data.name || "Invoices 2026";
+  $("docname").textContent = data.name || "Studio accounts 2026";
   if (data.tab) $("tabname").textContent = data.tab;
 
   const grid = $("grid");

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/base.css">
+<style>
+  .app { display: grid; grid-template-columns: 290px 1fr; height: 100vh; }
+  .side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .side .brand { padding: 14px 16px 12px; }
+  .acts { display: flex; gap: 8px; padding: 0 14px 12px; }
+  .acts .btn.primary { flex: 1; justify-content: center; }
+  .count { padding: 0 18px 6px; font-size: 12px; color: var(--faint); }
+  .list { flex: 1; overflow: auto; padding: 0 8px 8px; scrollbar-width: thin; }
+  .note { display: block; width: 100%; padding: 10px 12px; margin-bottom: 2px; border: 0; border-radius: var(--radius-m); background: none; text-align: left; }
+  .note:hover { background: var(--hover); }
+  .note.on { background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 2px 8px -4px rgba(27,36,32,.14); }
+  .note.on b { color: var(--accent); }
+  .note b { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note b.untitled { color: var(--faint); font-weight: 500; }
+  .note span { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side .demo-mark { padding: 10px 18px 12px; }
+
+  .editor { display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 12px 22px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 12.5px; }
+  .bar .spacer { flex: 1; }
+  .page { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 22px 34px 24px; }
+  #title { border: 0; padding: 4px 0; font-size: 26px; font-weight: 600; letter-spacing: -.02em; background: none; }
+  #title::placeholder, #body::placeholder { color: #B5BBB6; }
+  #body { flex: 1; border: 0; resize: none; padding: 10px 0; font-size: 15px; line-height: 1.7; background: none; max-width: 70ch; scrollbar-width: thin; }
+  #title:focus, #body:focus { outline: none; }
+  .empty { margin: auto; color: var(--faint); }
+</style>
+</head>
+<body class="notes">
+<div class="app">
+  <aside class="side" aria-label="All notes">
+    <div class="brand">
+      <span class="tile"><svg viewBox="0 0 24 24"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 10h6M9 13.5h6M9 17h4"/></svg></span>
+      <span class="names"><b>{{NAME}}</b><span>{{STUDIO}}</span></span>
+    </div>
+    <div class="acts">
+      <button class="btn primary" id="new" aria-label="New"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button>
+      <button class="btn" id="delete" aria-label="Delete"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>Delete</button>
+    </div>
+    <div class="count" id="count"></div>
+    <div class="list" id="list" role="listbox" aria-label="Notes"></div>
+    <div class="demo-mark">Practice app · made-up data</div>
+  </aside>
+  <main class="editor">
+    <div class="bar"><span id="edited">Saved</span><span class="spacer"></span><span id="words"></span></div>
+    <div class="page">
+      <input id="title" aria-label="Title" placeholder="Title" autocomplete="off">
+      <textarea id="body" aria-label="Note" placeholder="Start writing"></textarea>
+    </div>
+  </main>
+</div>
+<script src="/common.js"></script>
+<script>
+(async () => {
+  const { el } = desk;
+  const data = await desk.data();
+  const notes = (data.notes || []).map((n) => ({ title: String(n.title ?? ""), body: String(n.body ?? "") }));
+  const state = { deleted: [], chosen: null };
+  const $ = (id) => document.getElementById(id);
+  const title = $("title"), body = $("body");
+  const first = (t) => (t.split("\n").find((l) => l.trim()) || "No more text");
+
+  function list() {
+    $("list").replaceChildren(...notes.map((n, i) => el("button", {
+      class: "note" + (state.chosen === i ? " on" : ""), role: "option", "aria-selected": state.chosen === i ? "true" : "false",
+      "aria-label": n.title || "Untitled", onclick: () => show(i) },
+      el("b", { class: n.title ? "" : "untitled" }, n.title || "Untitled"), el("span", {}, first(n.body)))));
+    $("count").textContent = notes.length === 1 ? "1 note" : `${notes.length} notes`;
+  }
+
+  function words() {
+    const n = body.value.trim() ? body.value.trim().split(/\s+/).length : 0;
+    $("words").textContent = state.chosen === null ? "" : `${n} ${n === 1 ? "word" : "words"}`;
+  }
+
+  function show(i) {
+    state.chosen = i;
+    title.value = notes[i].title; body.value = notes[i].body;
+    title.disabled = body.disabled = false;
+    list(); words();
+  }
+
+  function edited() {
+    const i = state.chosen;
+    if (i === null || i >= notes.length) return;
+    if (notes[i].title === title.value && notes[i].body === body.value) return;   // nothing new: keep the list as it is
+    notes[i].title = title.value; notes[i].body = body.value;
+    list(); words();
+  }
+
+  title.addEventListener("input", edited);
+  body.addEventListener("input", edited);
+  title.addEventListener("keydown", (e) => {      // as in common notes apps: Enter after the title goes to the body
+    if (e.key === "Enter") { e.preventDefault(); body.focus(); body.setSelectionRange(0, 0); }
+  });
+  $("new").onclick = () => { notes.push({ title: "", body: "" }); show(notes.length - 1); title.focus(); };
+  $("delete").onclick = () => {
+    const i = state.chosen;
+    if (i === null || i >= notes.length) return;
+    state.deleted.push(notes.splice(i, 1)[0].title);
+    state.chosen = null; title.value = body.value = "";
+    list(); words();
+  };
+
+  list();
+  if (Number.isInteger(data.open) && data.open >= 0 && data.open < notes.length) show(data.open);
+
+  desk.report(() => {
+    edited();
+    return { notes: notes.map((n) => ({ ...n })), deleted: state.deleted,
+             boxes: desk.boxes({ new: $("new"), delete: $("delete"), title, body }) };
+  });
+})();
+</script>
+</body>
+</html>

@@ -54,6 +54,9 @@ class Hard:
     show: tuple[str, str] | None = None          # show-me task: (app kind, box name) the ring must land on
     prefs: bool = False                          # changes the assistant's own settings (in a scratch folder)
 
+    def __post_init__(self):
+        self.prompt = demodesk.plain_names(self.prompt)       # "In Mail, ..." with the web apps
+
 
 ACTING = {"click", "double", "drag", "type", "press", "scroll", "hold", "point"}
 

@@ -31,8 +31,25 @@ BROWSERS = {"edge": [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.
                      r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"],
             "chrome": [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"]}
+# What the viewer sees: plain app names in one made-up studio's workspace. The page title is the
+# tab's title; the browser adds its own name to make the window title the guard checks.
+NAMES = {"mail": "Mail", "sheet": "Sheets", "invoice": "Billing", "notes": "Notes", "calendar": "Calendar"}
+STUDIO = "Tinbird Studio"
 PORT = 80          # the browser shows "mail.localhost", no port; any *.localhost is this PC, always
 HELLO = b"freefall-desk"
+
+
+SUFFIX = {"chrome": " - Google Chrome", "edge": " - Profile 1 - Microsoft\u200b Edge"}
+
+
+def page_title(kind: str) -> str:
+    """The tab's title: the app's plain name and the studio's short name."""
+    return f"{NAMES[kind]} · {STUDIO.split()[0]}"
+
+
+def window_title(kind: str) -> str:
+    """The browser window's exact title (the guard and the recorder match it exactly)."""
+    return page_title(kind) + SUFFIX[browser()[0]]
 
 
 def has(kind: str) -> bool:
@@ -104,7 +121,8 @@ def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
             if path in ("/", "/index.html"):
                 if not app:
                     return self._send(b"This practice app is closed.", "text/plain", 404)
-                page = (STATIC / f"{app['kind']}.html").read_text(encoding="utf-8").replace("{{TITLE}}", app["title"])
+                page = (STATIC / f"{app['kind']}.html").read_text(encoding="utf-8").replace("{{TITLE}}", app["title"]).replace(
+                    "{{NAME}}", NAMES.get(app["kind"], app["title"])).replace("{{STUDIO}}", STUDIO)
                 return self._send(page.encode("utf-8"), TYPES[".html"])
             if path == "/data.json":
                 return self._send(json.dumps(app["data"] if app else {}, ensure_ascii=False).encode("utf-8"), TYPES[".json"])

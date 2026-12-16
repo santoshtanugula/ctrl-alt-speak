@@ -84,3 +84,35 @@ def test_browser_window_never_uses_the_persons_profile(tmp_path):
     assert f"--user-data-dir={tmp_path / 'p'}" in cmd and "--no-first-run" in cmd
     assert not any(a.startswith("--host-resolver-rules") for a in cmd)     # Chrome warns about that flag
     assert webdesk.has("mail") and webdesk.has("sheet") and not webdesk.has("nothing")
+
+
+def test_tasks_name_the_web_apps_plainly(monkeypatch):
+    from freefall import demodesk
+
+    monkeypatch.setattr(demodesk, "WEB", True)
+    monkeypatch.setattr(demodesk, "_web", webdesk, raising=False)
+    titles = {k: webdesk.page_title(k) + " - Google Chrome" for k in webdesk.NAMES}
+    monkeypatch.setattr(demodesk, "TITLES", {**demodesk.TITLES, **titles})
+    text = (f'Copy the amounts from the "{titles["invoice"]}" window into the "{titles["sheet"]}" window. '
+            f'In the "{titles["mail"]}" window, reply.')
+    assert demodesk.plain_names(text) == "Copy the amounts from Billing into Sheets. In Mail, reply."
+
+
+def test_tk_tasks_keep_their_window_names(monkeypatch):
+    from freefall import demodesk
+
+    monkeypatch.setattr(demodesk, "WEB", False)
+    assert demodesk.plain_names('In the "Demo Mail" window, reply.') == 'In the "Demo Mail" window, reply.'
+
+
+def test_a_practice_run_finds_only_its_own_windows(monkeypatch):
+    from freefall import winplatform as wp
+
+    monkeypatch.setattr(wp, "is_windows", lambda: True)
+    monkeypatch.setattr(wp, "_top_windows", lambda: [(1, "Inbox - mail of someone - Google Chrome"),
+                                                     (2, "Mail · Tinbird - Google Chrome")])
+    monkeypatch.setattr(wp, "_app_of", lambda h: "chrome", raising=False)
+    monkeypatch.setenv("FREEFALL_ONLY_WINDOWS", "Mail · Tinbird - Google Chrome")
+    assert wp.find_window("mail") == 2
+    monkeypatch.setenv("FREEFALL_ONLY_WINDOWS", "")
+    assert wp.find_window("mail") == 1                    # outside practice runs: as before
