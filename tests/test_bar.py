@@ -92,3 +92,17 @@ def test_the_bar_is_one_of_our_own_windows():
     from freefall import winplatform
 
     assert bar.TITLE in winplatform.OWN_TITLES and bar.TYPE_TITLE in winplatform.OWN_TITLES
+
+
+def test_heard_command_is_acknowledged_out_loud_at_once():
+    import asyncio
+
+    from tests.test_orb import setup
+
+    c, views, tasks, started = setup()
+    said = []
+    c.say = said.append
+    c.heard_show_s = 0
+    asyncio.run(c.command("type hello"))
+    assert said == ["On it."]
+    c.stop()

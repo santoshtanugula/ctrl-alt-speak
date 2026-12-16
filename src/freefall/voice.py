@@ -189,6 +189,9 @@ def write_wav(path: Path, chunks: list[tuple]) -> Path:
     return path
 
 
+QUICK = ("On it.", "Okay.", "Stopped.", "Got it.", "Done.")   # ready before they are needed
+
+
 class NaturalVoice:
     """Drop-in for the Windows voice object the Speaker uses: Speak(text, flags)
     and WaitUntilDone(ms). The model loads in the background as soon as this is
@@ -207,6 +210,7 @@ class NaturalVoice:
         self._busy = 0
         self._lock = threading.Lock()
         self._play = play or sounddevice_player
+        self._cache: dict[str, tuple] = {}        # short lines made once, played at once
         load = load or (lambda: kokoro_synth(voice, speed))
 
         def loader():
@@ -215,6 +219,12 @@ class NaturalVoice:
             except Exception as exc:               # model missing or blocked: say so, stay silent
                 self.failed = f"{type(exc).__name__}: {exc}"[:200]
             self._ready.set()
+            for line in QUICK:                     # "On it." can then start in a few ms, not ~0.6 s
+                try:
+                    if self._make is not None:
+                        self._cache[line] = self._make(line)
+                except Exception:
+                    break
 
         threading.Thread(target=loader, daemon=True, name="voice-load").start()
         threading.Thread(target=self._maker, daemon=True, name="voice-make").start()
@@ -261,7 +271,7 @@ class NaturalVoice:
                 continue
             for i, p in enumerate(pieces):
                 try:
-                    audio = self._make(p)
+                    audio = self._cache.get(p) or self._make(p)
                 except Exception:
                     audio = None
                 self._audio.put((audio, i == len(pieces) - 1))

@@ -35,7 +35,7 @@ COLOURS = {ASLEEP: "#7b8494", LISTENING: "#2f6fed", HEARD: "#17a34a", WORKING: "
 SYMBOLS = {ASLEEP: "z", LISTENING: "●", HEARD: "✓", WORKING: "▶"}
 SIZE = 56
 MARK_WORDS = {"mark", "look here", "point", "circle", "let me show you", "show you"}  # opens the circle screen
-HEARD_SHOW_S = 1.2  # how long the green "heard you" shows before work starts
+HEARD_SHOW_S = 0.5  # how long "heard you" shows before work starts ("On it." is said meanwhile)
 
 
 def say_caption(words) -> str:
@@ -73,6 +73,7 @@ class Controller:
         self.state = ASLEEP
         self.wire_dir = None                  # taskwire's folder (tests set their own)
         self._told_until = 0.0
+        self.say = None                       # the bar's own voice: say(line), set by run()
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
         self._waiting: tuple[Hit, float] | None = None
@@ -216,10 +217,13 @@ class Controller:
         if self.state in (WORKING, ASKING):
             if says_stop(text):
                 self.stop_task("Stopped.")
+                self.acknowledge("Stopped.")
             elif self.state == WORKING:
                 self.tell_task(text)
+                self.acknowledge("Got it.")
             return
         self._set(HEARD, f"“{text}”")
+        self.acknowledge("On it.")             # heard: say so at once (cached, ~0 ms); the task's words come later
         await asyncio.sleep(self.heard_show_s)
         if self.state != HEARD:               # tapped asleep meanwhile
             return
@@ -227,6 +231,15 @@ class Controller:
         self.task = self.runner(text, mark) if mark else self.runner(text)
         self._set(WORKING, 'Working… say "stop"')
         asyncio.get_running_loop().create_task(self._watch(self.task))
+
+    def acknowledge(self, line: str) -> None:
+        """Say a short line out loud (the bar's own voice; silent when there is none)."""
+        if self.say is None:
+            return
+        try:
+            self.say(line)
+        except Exception:
+            pass
 
     def tell_task(self, text: str) -> None:
         """Pass words to the running task; it takes them at its next step."""
@@ -663,7 +676,9 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))
         if speak:
-            start_voice()
+            service = start_voice()
+            if service is not None:
+                control.say = lambda line: service.voice.Speak(line, 1)
         problem = get_ready(wake, have_model, lambda size: download_model(size, say=lambda *_: None),
                             lambda line: icon.views.put(View(ASLEEP, line)))
         if problem:

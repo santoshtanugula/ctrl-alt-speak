@@ -181,3 +181,20 @@ def test_speaker_uses_the_picked_voice(monkeypatch):
     s = Speaker()
     s.say("Done.")
     assert spoken == ["Done."]
+
+
+def test_quick_lines_are_made_once_ahead():
+    made, played = [], []
+
+    def load():
+        return lambda text: (made.append(text) or [0.0], 24000)
+
+    v = V.NaturalVoice(load=load, play=lambda a, r: played.append(a))
+    for _ in range(200):
+        if len(made) >= len(V.QUICK):
+            break
+        time.sleep(0.01)
+    before = len(made)
+    v.Speak("On it.")
+    assert v.WaitUntilDone(2000)
+    assert played and len(made) == before          # played from the cache, nothing made again
