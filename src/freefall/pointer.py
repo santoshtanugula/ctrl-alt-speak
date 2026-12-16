@@ -88,7 +88,7 @@ class PointerClient:
         except OSError:
             return False
 
-    async def point(self, x: float, y: float, wait: bool = True) -> float:
+    async def point(self, x: float, y: float, wait: bool = True, hold: float | None = None) -> float:
         """Show the arrow gliding to (x, y). Returns the seconds spent waiting."""
         import asyncio
 
@@ -96,7 +96,10 @@ class PointerClient:
             box = self.window_at(x, y)
         except Exception:
             box = None
-        if not self._send({"point": [x, y], "glow": box}):
+        msg = {"point": [x, y], "glow": box}
+        if hold:
+            msg["hold"] = float(hold)          # a drag: the bar's pill stays out of the way this long
+        if not self._send(msg):
             return 0.0
         self.sent += 1
         if not wait:
@@ -104,6 +107,10 @@ class PointerClient:
         t0 = time.perf_counter()
         await asyncio.sleep(self.glide_s)
         return time.perf_counter() - t0
+
+    def acted(self) -> bool:
+        """The action went out: the bar's pill may take taps again at once."""
+        return self._send({"acted": True})
 
     def show(self, x: float, y: float, r: float, label: str = "", box=None) -> bool:
         """Ring (x, y) with radius r and a short label: the user asked where something is.
@@ -218,6 +225,11 @@ class PointerService:
                     if (isinstance(bx, list) and len(bx) == 4 and all(isinstance(v, (int, float)) for v in bx)
                             and 4 <= bx[2] - bx[0] <= 4000 and 4 <= bx[3] - bx[1] <= 3000):
                         clean["box"] = tuple(float(v) for v in bx)
+                h = msg.get("hold")
+                if "point" in clean and isinstance(h, (int, float)) and 0 < h <= 10:
+                    clean["hold"] = float(h)
+                if msg.get("acted") is True:
+                    clean["acted"] = True
                 if msg.get("hide"):
                     clean["hide"] = True
                 if clean:
