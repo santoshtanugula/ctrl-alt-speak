@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/base.css">
+<style>
+  .app { display: grid; grid-template-columns: 208px 340px 1fr; height: 100vh; }
+
+  /* folders */
+  .side { padding: 14px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 14px; font-weight: 600; font-size: 15px; }
+  .brand svg { width: 22px; height: 22px; }
+  .side .btn.primary { justify-content: center; height: 36px; margin-bottom: 10px; }
+  .folder {
+    display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px;
+    border: 0; border-radius: var(--radius-s); background: none; text-align: left; color: var(--muted); font-weight: 500;
+  }
+  .folder svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .folder .n { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .folder:hover { background: var(--hover); }
+  .folder.on { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+  .folder.on .n { color: var(--accent); font-weight: 600; }
+  .labels { margin-top: 18px; padding: 0 10px; font-size: 12px; color: var(--faint); }
+  .label { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 10px; color: var(--muted); font-size: 13px; }
+  .label i { width: 8px; height: 8px; border-radius: 50%; }
+  .side .demo-mark { margin-top: auto; padding: 0 10px; }
+
+  /* list */
+  .list { background: var(--paper); border-left: 1px solid var(--line); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .list-head { padding: 16px 16px 10px; }
+  .list-head h2 { margin: 0 0 10px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+  .search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: var(--radius-s); background: var(--canvas); color: var(--faint); font-size: 13px; }
+  .search svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+  .rows { overflow: auto; padding: 4px 8px; }
+  .row {
+    position: relative; display: grid; grid-template-columns: 32px 1fr auto; column-gap: 11px; row-gap: 1px;
+    width: 100%; padding: 11px 10px; border: 0; border-radius: var(--radius-m); background: none; text-align: left;
+  }
+  .row:hover { background: var(--hover); }
+  .row.on { background: var(--accent-soft); }
+  .row .avatar { grid-row: span 3; }
+  .row .who { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.unread .who { font-weight: 600; }
+  .row.unread::before { content: ""; position: absolute; left: 3px; top: 24px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .row .when { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .row .subj { grid-column: 2 / span 2; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.unread .subj { font-weight: 500; }
+  .row .pre { grid-column: 2 / span 2; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* reading pane */
+  .read { display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
+  .tools { display: flex; gap: 6px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  .tools .spacer { flex: 1; }
+  .msg { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 12px; scrollbar-width: thin; }
+  .read { min-height: 0; } .compose { flex: none; }
+  .msg h1 { margin: 0 0 16px; font-size: 21px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
+  .from { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
+  .from .avatar { width: 38px; height: 38px; font-size: 13.5px; }
+  .from b { font-weight: 600; }
+  .from .addr { color: var(--muted); font-size: 13px; }
+  .from .cc { color: var(--faint); font-size: 12.5px; }
+  .from .when { margin-left: auto; color: var(--faint); font-size: 12.5px; }
+  .body { max-width: 62ch; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; }
+  .empty { height: 100%; display: grid; place-items: center; color: var(--faint); text-align: center; }
+
+  /* composer */
+  .compose { margin: 0 20px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
+             box-shadow: 0 1px 2px rgba(27, 36, 32, .04), 0 6px 20px -8px rgba(27, 36, 32, .12); }
+  .compose-head { display: flex; align-items: center; padding: 10px 14px 6px; font-weight: 600; font-size: 13px; }
+  .compose-head .status { margin-left: auto; font-weight: 500; color: var(--accent); }
+  .field { display: grid; grid-template-columns: 78px 1fr; align-items: start; border-top: 1px solid var(--line); }
+  .field label { padding: 10px 0 0 14px; color: var(--muted); font-size: 13px; line-height: 20px; }
+  .field input, .field textarea { border: 0; padding: 9px 14px 9px 0; background: none; width: 100%; line-height: 22px; }
+  .field textarea { resize: none; min-height: 64px; max-height: 190px; overflow-y: auto; scrollbar-width: thin; }
+  .field input:focus, .field textarea:focus { outline: none; }
+  .field:focus-within { background: #FAFBF9; }
+  .field:focus-within label { color: var(--accent); }
+  .compose-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .compose-foot .hint { color: var(--faint); font-size: 12px; }
+  .compose-foot .btn.primary { margin-left: auto; padding: 0 18px; }
+
+  @media (max-width: 1100px) {
+    .app { grid-template-columns: 60px 300px 1fr; }
+    .side .word, .folder .t, .folder .n, .labels, .label, .side .demo-mark, .side .btn.primary .t { display: none; }
+    .side .btn.primary { padding: 0; }
+    .folder { justify-content: center; padding: 0; }
+    .brand { justify-content: center; padding: 4px 0 14px; }
+  }
+  @media (max-width: 860px) { .app { grid-template-columns: 0 290px 1fr; } .side { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" aria-label="Folders">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3.5" fill="#1E6B57"/><path d="M3.5 7.5 12 13l8.5-5.5" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="word">{{TITLE}}</span>
+    </div>
+    <button class="btn primary" id="new" aria-label="New">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="t">New message</span>
+    </button>
+    <button class="folder on" aria-label="Inbox"><svg viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/></svg><span class="t">Inbox</span><span class="n" id="unread"></span></button>
+    <button class="folder" aria-label="Starred"><svg viewBox="0 0 24 24"><path d="m12 4 2.5 5.2 5.5.6-4.1 3.8 1.2 5.4L12 16.3 6.9 19l1.2-5.4L4 9.8l5.5-.6z"/></svg><span class="t">Starred</span></button>
+    <button class="folder" aria-label="Sent"><svg viewBox="0 0 24 24"><path d="M4 12 20 4l-5 16-3.5-6.5z"/><path d="m11.5 13.5 3-3"/></svg><span class="t">Sent</span><span class="n" id="sentn"></span></button>
+    <button class="folder" aria-label="Drafts"><svg viewBox="0 0 24 24"><path d="M5 19h4L19.5 8.5a2.1 2.1 0 0 0-3-3L6 16z"/></svg><span class="t">Drafts</span></button>
+    <button class="folder" aria-label="Archive"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5V19h14V8.5M10 12h4"/></svg><span class="t">Archive</span></button>
+    <div class="labels">Labels</div>
+    <div class="label"><i style="background:#2E6F95"></i>Clients</div>
+    <div class="label"><i style="background:#B0603A"></i>Invoices</div>
+    <div class="label"><i style="background:#6B5BA8"></i>Team</div>
+    <div class="demo-mark">Practice app · made-up data</div>
+  </nav>
+
+  <section class="list" aria-label="Inbox">
+    <div class="list-head">
+      <h2>Inbox</h2>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Search mail</div>
+    </div>
+    <div class="rows" id="rows" role="listbox" aria-label="Messages"></div>
+  </section>
+
+  <main class="read">
+    <div class="tools" role="toolbar" aria-label="Message actions">
+      <button class="btn" id="reply" aria-label="Reply"><svg viewBox="0 0 24 24"><path d="M10 7 5 12l5 5"/><path d="M5 12h9a5 5 0 0 1 5 5v1"/></svg>Reply</button>
+      <button class="btn" id="replyall" aria-label="Reply all"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5"/><path d="M12 7l-5 5 5 5"/><path d="M7 12h8a5 5 0 0 1 5 5v1"/></svg>Reply all</button>
+      <button class="btn" id="forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="m14 7 5 5-5 5"/><path d="M19 12h-9a5 5 0 0 0-5 5v1"/></svg>Forward</button>
+      <span class="spacer"></span>
+    </div>
+    <div class="msg" id="msg"><div class="empty">Choose a message to read it.</div></div>
+    <form class="compose" id="compose" autocomplete="off" onsubmit="return false">
+      <div class="compose-head"><span id="mode">New message</span><span class="status" id="status" role="status"></span></div>
+      <div class="field"><label for="to">To</label><input id="to" aria-label="To" spellcheck="false"></div>
+      <div class="field"><label for="subject">Subject</label><input id="subject" aria-label="Subject"></div>
+      <div class="field"><label for="body">Message</label><textarea id="body" aria-label="Message"></textarea></div>
+      <div class="compose-foot"><span class="hint">Nothing leaves this PC</span>
+        <button class="btn primary" id="send" type="button" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M4 12 20 4l-5 16-3.5-6.5z"/></svg>Send</button></div>
+    </form>
+  </main>
+</div>
+<script src="/common.js"></script>
+<script>
+(async () => {
+  const { el, initials, tone, boxes, report } = desk;
+  const data = await desk.data();
+  const inbox = data.inbox || [];
+  const times = ["10:42", "09:15", "08:03", "Yesterday", "Mon", "Mon", "12 Jan", "9 Jan"];
+  const state = { sent: [], opened: null, mode: null };
+  const read = new Set();
+  const $ = (id) => document.getElementById(id);
+  const to = $("to"), subject = $("subject"), body = $("body"), status = $("status"), mode = $("mode");
+  const firstLine = (t) => String(t || "").split(/\n/).find((l) => l.trim()) || "";
+  const prefixed = (tag, s) => s.toLowerCase().startsWith(tag.toLowerCase() + ":") ? s : `${tag}: ${s}`;
+
+  function rows() {
+    const box = $("rows");
+    box.replaceChildren(...inbox.map((m, i) => el("button", {
+      class: "row" + (state.opened === i ? " on" : "") + (read.has(i) ? "" : " unread"),
+      role: "option", "aria-selected": state.opened === i ? "true" : "false",
+      "aria-label": `${m.from}: ${m.subject}`, onclick: () => show(i) },
+      el("span", { class: "avatar", style: `background:${tone(m.from)}` }, initials(m.from)),
+      el("span", { class: "who" }, m.from), el("span", { class: "when" }, times[i] || ""),
+      el("span", { class: "subj" }, m.subject), el("span", { class: "pre" }, firstLine(m.body)))));
+    const n = inbox.length - read.size;
+    $("unread").textContent = n > 0 ? n : "";
+  }
+
+  function show(i) {
+    state.opened = i; read.add(i);
+    const m = inbox[i];
+    $("msg").replaceChildren(
+      el("h1", {}, m.subject),
+      el("div", { class: "from" },
+        el("span", { class: "avatar", style: `background:${tone(m.from)}` }, initials(m.from)),
+        el("div", {}, el("div", {}, el("b", {}, m.from), " ", el("span", { class: "addr" }, `<${m.address}>`)),
+          el("div", { class: "cc" }, m.cc && m.cc.length ? `to me, cc ${m.cc.join(", ")}` : "to me")),
+        el("span", { class: "when" }, times[i] || "")),
+      el("div", { class: "body" }, m.body));
+    rows();
+  }
+
+  function fill(kind) {
+    const i = state.opened;
+    if (kind !== "new" && i === null) { status.textContent = "Open a mail first"; return; }
+    const m = i !== null ? inbox[i] : {};
+    let who = "", subj = "", text = "", title = "New message";
+    if (kind === "forward") {
+      subj = prefixed("Fwd", m.subject); title = "Forward";
+      text = `\n\n---------- Forwarded message ----------\nFrom: ${m.from} <${m.address}>\nSubject: ${m.subject}\n\n${m.body}`;
+    } else if (kind !== "new") {
+      const others = kind === "all" ? (m.cc || []).filter((a) => a.toLowerCase() !== m.address.toLowerCase()) : [];
+      who = [m.address, ...others].join(", "); subj = prefixed("Re", m.subject);
+      title = kind === "all" ? "Reply all" : "Reply";
+    }
+    to.value = who; subject.value = subj; body.value = text; grow();
+    mode.textContent = title; status.textContent = "";
+    const target = kind === "forward" || kind === "new" ? to : body;
+    target.focus(); if (target === body) body.setSelectionRange(0, 0);
+    state.mode = kind;
+  }
+
+  // The message box grows with what is written, as in real mail apps, up to about seven lines.
+  function grow() { body.style.height = "auto"; body.style.height = Math.min(190, Math.max(64, body.scrollHeight)) + "px"; }
+  body.addEventListener("input", grow);
+
+  function send() {
+    state.sent.push({ to: to.value.trim(), subject: subject.value.trim(), body: body.value.trim() });
+    to.value = subject.value = body.value = ""; grow();
+    status.textContent = `Sent (${state.sent.length})`;
+    $("sentn").textContent = state.sent.length + (data.sent_count || 0);
+    mode.textContent = "New message";
+  }
+
+  $("send").onclick = send;
+  $("new").onclick = () => fill("new");
+  $("reply").onclick = () => fill("reply");
+  $("replyall").onclick = () => fill("all");
+  $("forward").onclick = () => fill("forward");
+
+  rows();
+  if (Number.isInteger(data.open) && data.open >= 0 && data.open < inbox.length) show(data.open);
+  if (data.draft) {                       // a start with a message half written (pictures, rebuilt end screens)
+    if (data.draft.mode) fill(data.draft.mode);
+    to.value = data.draft.to ?? to.value; subject.value = data.draft.subject ?? subject.value;
+    body.value = data.draft.body ?? body.value; grow();
+    body.focus(); body.setSelectionRange(body.value.length, body.value.length);
+  }
+  if (data.sent_count) { status.textContent = `Sent (${data.sent_count})`; $("sentn").textContent = data.sent_count; }
+
+  report(() => ({
+    sent: state.sent, opened: state.opened,
+    draft: { to: to.value, subject: subject.value, body: body.value },
+    ...(state.mode ? { mode: state.mode } : {}),
+    boxes: boxes({ send: $("send"), to, subject, inbox: $("rows"), reply: $("reply"), replyall: $("replyall"),
+                   forward: $("forward"), new: $("new") }),
+  }));
+})();
+</script>
+</body>
+</html>

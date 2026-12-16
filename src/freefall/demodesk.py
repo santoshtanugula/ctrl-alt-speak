@@ -727,6 +727,16 @@ def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: 
         print(f"unknown app {kind!r}; choose from: {', '.join(BUILDERS)}")
         return 2
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("FREEFALL_WEB_APPS") == "1":       # the same app as a web app in a real browser
+        from . import webdesk
+
+        if webdesk.has(kind):
+            place = PLACES[kind]
+            try:
+                place = json.loads(os.environ.get("FREEFALL_PLACES") or "{}").get(kind) or place
+            except ValueError:
+                pass
+            return webdesk.run(kind, data, state_path, TITLES[kind], webdesk.window_place(place), seconds, focus)
     try:  # real screen pixels everywhere: sharp text, and "boxes" match what run --mark expects
         from .winplatform import ensure_dpi_aware
 

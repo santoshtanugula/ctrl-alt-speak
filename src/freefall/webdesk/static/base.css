@@ -1,0 +1,55 @@
+@font-face { font-family: "Instrument"; font-weight: 400; src: url("/fonts/Instrument-400.ttf"); }
+@font-face { font-family: "Instrument"; font-weight: 500; src: url("/fonts/Instrument-500.ttf"); }
+@font-face { font-family: "Instrument"; font-weight: 600; src: url("/fonts/Instrument-600.ttf"); }
+
+:root {
+  --canvas: #F3F4F1;
+  --paper: #FFFFFF;
+  --ink: #1B2420;
+  --muted: #66706B;
+  --faint: #8D958F;
+  --line: #E1E4DE;
+  --accent: #1E6B57;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E3EFE9;
+  --hover: #EDEFEA;
+  --focus: #2F8F74;
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --font: "Instrument", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 400 14px/1.45 var(--font);
+  color: var(--ink);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus { outline: none; }
+:focus-visible, input:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: var(--paper);
+  font-weight: 500; font-size: 13px;
+}
+.btn:hover { background: var(--hover); }
+.btn:active { transform: translateY(1px); }
+.btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: #185A49; }
+
+.avatar {
+  flex: none; display: grid; place-items: center;
+  width: 32px; height: 32px; border-radius: 50%;
+  color: #fff; font-weight: 600; font-size: 12.5px; letter-spacing: .02em;
+}
+
+.demo-mark { font-size: 11.5px; color: var(--faint); }
