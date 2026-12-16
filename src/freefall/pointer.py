@@ -31,6 +31,26 @@ SHOW_S = 5.0            # how long a "show me" ring stays before it fades
 CLICK_VERBS = {"click", "double", "drag"}
 
 
+def outline_points(cx, cy, hw, hh, round_r=None, n=96):
+    """A closed pen path: a circle (round_r None, hw is the radius) or a rounded rectangle of
+    half-width hw and half-height hh with corner radius round_r, starting at the top middle."""
+    import math
+
+    if round_r is None:
+        return [(cx + hw * math.cos(a / n * 2 * math.pi - math.pi / 2),
+                 cy + hw * math.sin(a / n * 2 * math.pi - math.pi / 2)) for a in range(n + 1)]
+    rr = max(1.0, min(round_r, hw, hh))
+    corners = [(cx + hw - rr, cy - hh + rr, -90), (cx + hw - rr, cy + hh - rr, 0),
+               (cx - hw + rr, cy + hh - rr, 90), (cx - hw + rr, cy - hh + rr, 180)]
+    pts = [(cx, cy - hh)]
+    for ox, oy, start in corners:
+        for k in range(9):
+            a = math.radians(start + k * 90 / 8)
+            pts.append((ox + rr * math.cos(a), oy + rr * math.sin(a)))
+    pts.append((cx, cy - hh))
+    return pts
+
+
 def service_path() -> Path:
     return Path.home() / ".freefall" / "pointer-service.json"
 
@@ -85,9 +105,13 @@ class PointerClient:
         await asyncio.sleep(self.glide_s)
         return time.perf_counter() - t0
 
-    def show(self, x: float, y: float, r: float, label: str = "") -> bool:
-        """Ring (x, y) with radius r and a short label: the user asked where something is."""
-        return self._send({"show": [x, y, r], "label": str(label)[:60]})
+    def show(self, x: float, y: float, r: float, label: str = "", box=None) -> bool:
+        """Ring (x, y) with radius r and a short label: the user asked where something is.
+        With the control's box (left, top, right, bottom) the outline fits it instead."""
+        msg = {"show": [x, y, r], "label": str(label)[:60]}
+        if box:
+            msg["box"] = [float(v) for v in box]
+        return self._send(msg)
 
     def done(self) -> None:
         self._send({"hide": True})
@@ -190,6 +214,10 @@ class PointerService:
                     clean["show"] = (float(sh[0]), float(sh[1]), max(4.0, min(400.0, float(sh[2]))))
                     lab = msg.get("label")
                     clean["label"] = lab[:60] if isinstance(lab, str) and lab.isprintable() else ""
+                    bx = msg.get("box")
+                    if (isinstance(bx, list) and len(bx) == 4 and all(isinstance(v, (int, float)) for v in bx)
+                            and 4 <= bx[2] - bx[0] <= 4000 and 4 <= bx[3] - bx[1] <= 3000):
+                        clean["box"] = tuple(float(v) for v in bx)
                 if msg.get("hide"):
                     clean["hide"] = True
                 if clean:
@@ -321,7 +349,7 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
                 self.hide()
                 return
             if "show" in msg:
-                self._draw_ring(*msg["show"], msg.get("label", ""))
+                self._draw_ring(*msg["show"], msg.get("label", ""), msg.get("box"))
                 return
             if "point" in msg:
                 x, y = msg["point"]
@@ -366,23 +394,27 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
                 native(self.glow)
             place(self.glow, l - pad, t - pad, w, h)
 
-        def _draw_ring(self, x, y, r, label):
+        def _draw_ring(self, x, y, r, label, box=None):
             from PIL import Image, ImageDraw
-            import math
 
             s = scale_at(x, y)
             f = skin.font("Instrument-600", int(14 * s))
             tw = int(ImageDraw.Draw(Image.new("L", (1, 1))).textlength(label, font=f)) if label else 0
             pad = int(16 * s)
-            w = int(2 * r + 2 * pad + (tw + 40 * s if label else 0))
-            h = int(2 * r + 2 * pad)
-            cx, cy = pad + r, pad + r
-            pts = [(cx + r * math.cos(a / 48 * 2 * math.pi - math.pi / 2), cy + r * math.sin(a / 48 * 2 * math.pi - math.pi / 2))
-                   for a in range(49)]
+            if box:                                   # fit the control, a little outside it
+                gap = 7 * s
+                hw, hh = (box[2] - box[0]) / 2 + gap, (box[3] - box[1]) / 2 + gap
+                x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+            else:
+                hw = hh = r
+            w = int(2 * hw + 2 * pad + (tw + 40 * s if label else 0))
+            h = int(2 * hh + 2 * pad)
+            cx, cy = pad + hw, pad + hh
+            pts = outline_points(cx, cy, hw, hh, round_r=None if not box else min(14 * s, hh))
             img = skin.render_ink(pts, (w, h), s)
             if label:
                 d = ImageDraw.Draw(img)
-                lx, ly = cx + r + 10 * s, cy - 13 * s
+                lx, ly = cx + hw + 10 * s, cy - 13 * s
                 d.rounded_rectangle((lx, ly, lx + tw + 22 * s, ly + 26 * s), int(13 * s), fill=(*skin.VIOLET, 255))
                 d.text((lx + 11 * s, ly + 13 * s), label, font=f, fill=(255, 255, 255, 255), anchor="lm")
             self.ring.set_image(img)
@@ -392,7 +424,7 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
                 native(self.ring)
             place(self.ring, x - cx, y - cy, w, h)
             self.ring_t0 = time.perf_counter()
-            self.shown.append(((round(x - r), round(y - r), round(x + r), round(y + r)), label))
+            self.shown.append(((round(x - hw), round(y - hh), round(x + hw), round(y + hh)), label))
 
         def tick(self):
             now = time.perf_counter()

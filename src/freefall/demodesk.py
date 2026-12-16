@@ -19,12 +19,12 @@ TITLES = {"mail": "Demo Mail", "sheet": "Demo Sheet", "form": "Demo Form",
 # Where each app opens, in design pixels for a 1280 x 672 desktop (a 1920 x 1080 screen at
 # 150% with the taskbar), scaled to the real screen: they tile without overlapping.
 # (width, height, left, top of the inside; the title bar adds about 30 more)
-PLACES = {"invoice": (400, 270, 10, 10), "sheet": (470, 270, 420, 10), "files": (370, 270, 900, 10),
-          "mail": (760, 310, 10, 320), "form": (480, 310, 780, 320),
+PLACES = {"invoice": (400, 290, 10, 6), "sheet": (470, 290, 420, 6), "files": (370, 290, 900, 6),
+          "mail": (760, 300, 10, 336), "form": (480, 300, 780, 336),
           # notes share the form's place, the calendar the file list's (never opened together)
-          "notes": (480, 310, 780, 320), "calendar": (370, 270, 900, 10),
+          "notes": (480, 300, 780, 336), "calendar": (370, 290, 900, 6),
           # the browser takes the mail's place, the chat the form's
-          "web": (760, 310, 10, 320), "chat": (480, 310, 780, 320)}
+          "web": (760, 300, 10, 336), "chat": (480, 300, 780, 336)}
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
 FONT = ("Segoe UI", 11)
 CITIES = ["Hyderabad", "Pune", "Chennai", "Kochi", "Jaipur", "Indore"]
@@ -70,7 +70,7 @@ def build_invoice(tk, ttk, root, data):
         boxes[f"line{i}"] = lab
     ttk.Separator(root).pack(fill="x", padx=14, pady=6)
     total = tk.Label(root, text=f"Total   {data.get('total', '')}", font=("Segoe UI", 12, "bold"), anchor="e")
-    total.pack(fill="x", padx=14)
+    total.pack(anchor="e", padx=14)                 # as wide as its text: "show me the total" rings just it
     boxes["total"] = total
     return lambda: {"boxes": {k: _box(w) for k, w in boxes.items()}}
 
@@ -120,7 +120,7 @@ def build_sheet(tk, ttk, root, data):
     grid.pack(fill="both", expand=True, padx=10, pady=10)
     tk.Label(grid, text="", width=3).grid(row=0, column=0)
     for c in range(cols):
-        tk.Label(grid, text=chr(65 + c), font=FONT).grid(row=0, column=c + 1)
+        tk.Label(grid, text=chr(65 + c), font=FONT, fg="#6A7194").grid(row=0, column=c + 1)
 
     def show(r, c):
         e = entries[r][c]
@@ -142,8 +142,9 @@ def build_sheet(tk, ttk, root, data):
         return "break"
 
     def make(r, c):
-        e = tk.Entry(grid, font=FONT, width=16)
-        e.grid(row=r + 1, column=c + 1, padx=1, pady=1)
+        zebra = {} if not hasattr(tk, "body") else {"bg": "#FEFEFF" if r % 2 else "#F3F5FA"}
+        e = tk.Entry(grid, font=FONT, width=16, **zebra)
+        e.grid(row=r + 1, column=c + 1, padx=0, pady=0)
 
         def focus_in(_e):
             editing["cell"] = (r, c)
@@ -176,7 +177,7 @@ def build_sheet(tk, ttk, root, data):
         return e
 
     for r in range(len(raw)):
-        tk.Label(grid, text=str(r + 1), font=FONT, width=3).grid(row=r + 1, column=0)
+        tk.Label(grid, text=str(r + 1), font=FONT, width=3, fg="#6A7194").grid(row=r + 1, column=0)
         entries.append([make(r, c) for c in range(cols)])
     commit(-1, -1)
 
@@ -196,7 +197,7 @@ def build_mail(tk, ttk, root, data):
     state = {"sent": [], "opened": None}
     top = tk.Frame(root)
     top.pack(fill="both", expand=True, padx=10, pady=(10, 4))
-    lst = tk.Listbox(top, font=FONT, width=34, height=4, exportselection=False)
+    lst = getattr(tk, "MailList", tk.Listbox)(top, font=FONT, width=34, height=4, exportselection=False)
     for m in inbox:
         lst.insert("end", f"{m['from']}: {m['subject']}")
     lst.pack(side="left", fill="y")
@@ -218,16 +219,16 @@ def build_mail(tk, ttk, root, data):
     form = tk.LabelFrame(root, text="New message", font=FONT)
     form.pack(fill="x", padx=10, pady=(4, 10))
     tk.Label(form, text="To", font=FONT, width=8, anchor="w").grid(row=0, column=0)
-    to = tk.Entry(form, font=FONT, width=60)
+    to = tk.Entry(form, font=FONT, width=52)
     to.grid(row=0, column=1, sticky="we", pady=1)
     tk.Label(form, text="Subject", font=FONT, width=8, anchor="w").grid(row=1, column=0)
-    subject = tk.Entry(form, font=FONT, width=60)
+    subject = tk.Entry(form, font=FONT, width=52)
     subject.grid(row=1, column=1, sticky="we", pady=1)
     tk.Label(form, text="Message", font=FONT, width=8, anchor="nw").grid(row=2, column=0, sticky="n")
-    body = tk.Text(form, font=FONT, height=3, width=60, wrap="word")
+    body = tk.Text(form, font=FONT, height=2, width=52, wrap="word")
     body.grid(row=2, column=1, sticky="we", pady=1)
     status = tk.Label(form, text="", font=FONT, fg="#177245", anchor="w")
-    status.grid(row=3, column=1, sticky="w")
+    status.grid(row=0, column=2, sticky="e", padx=(8, 0))
 
     def send():
         state["sent"].append({"to": to.get().strip(), "subject": subject.get().strip(),
@@ -238,7 +239,7 @@ def build_mail(tk, ttk, root, data):
         status.configure(text=f"Sent ({len(state['sent'])})")
 
     send_b = tk.Button(form, text="Send", font=FONT, width=10, command=send)
-    send_b.grid(row=3, column=1, sticky="e", pady=4)
+    send_b.grid(row=2, column=2, sticky="se", padx=(8, 0), pady=1)
     return lambda: {"sent": state["sent"], "opened": state["opened"],
                     "draft": {"to": to.get(), "subject": subject.get(), "body": body.get("1.0", "end-1c")},
                     "boxes": {"send": _box(send_b), "to": _box(to), "subject": _box(subject), "inbox": _box(lst)}}
@@ -265,7 +266,7 @@ def build_form(tk, ttk, root, data):
     news = tk.BooleanVar(value=False)
     tk.Checkbutton(f, text="Send me the newsletter", font=FONT, variable=news).grid(row=4, column=1, sticky="w")
     tk.Label(f, text="Notes", font=FONT, anchor="nw").grid(row=5, column=0, sticky="nw")
-    notes = tk.Text(f, font=FONT, width=28, height=3, wrap="word")
+    notes = tk.Text(f, font=FONT, width=28, height=2, wrap="word")
     notes.grid(row=5, column=1, pady=2)
     status = tk.Label(f, text="", font=FONT, fg="#177245")
     status.grid(row=6, column=0, sticky="w")
@@ -661,7 +662,15 @@ def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: 
     scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
     w, h, x, y = (int(v * scale) for v in PLACES[kind])
     root.geometry(f"{w}x{h}+{x}+{y}")
-    snapshot = BUILDERS[kind](tk, ttk, root, data)
+    global FONT
+    if os.environ.get("FREEFALL_PLAIN_APPS") == "1":        # the old grey look, for before/after pictures
+        snapshot = BUILDERS[kind](tk, ttk, root, data)
+    else:
+        from . import demotheme
+
+        themed, card = demotheme.dress(tk, ttk, root, kind, TITLES[kind])
+        FONT = (themed.body, 11)
+        snapshot = BUILDERS[kind](themed, ttk, card, data)
 
     def tick():
         write_state(state_path, {"kind": kind, **snapshot()})

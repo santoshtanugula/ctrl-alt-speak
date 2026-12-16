@@ -126,3 +126,40 @@ def test_the_show_command_is_parsed_and_never_acts():
     assert parse_line("Show me the way", width=1280, height=720) is None       # prose stays prose
     grid = parse_all('show 500 500 "Save"', width=1280, height=720, space="norm1000")[0]
     assert (grid.args["x"], grid.args["y"]) == (640, 360)
+
+
+def test_show_outlines_fit_a_box_or_draw_a_circle():
+    circle = pointer.outline_points(100, 100, 30, 30)
+    assert all(abs(((x - 100) ** 2 + (y - 100) ** 2) ** 0.5 - 30) < 1e-6 for x, y in circle)
+    rect = pointer.outline_points(100, 50, 80, 20, round_r=10)
+    xs, ys = [p[0] for p in rect], [p[1] for p in rect]
+    assert min(xs) >= 20 - 1e-6 and max(xs) <= 180 + 1e-6 and min(ys) >= 30 - 1e-6 and max(ys) <= 70 + 1e-6
+    assert rect[0] == rect[-1]                       # a closed loop
+
+
+def test_a_fitted_box_reaches_the_bar_and_silly_boxes_do_not(tmp_path):
+    got = []
+    svc = pointer.PointerService(got.append, tmp_path / "svc.json")
+    try:
+        c = pointer.connect(tmp_path / "svc.json")
+        c.show(100, 200, 51, "Send", box=[60, 180, 140, 220])
+        c.show(100, 200, 51, "Send", box=[60, 180, 61, 181])
+        for _ in range(100):
+            if len(got) >= 2:
+                break
+            time.sleep(0.01)
+        assert got[0]["box"] == (60.0, 180.0, 140.0, 220.0)
+        assert "box" not in got[1]
+    finally:
+        svc.close()
+
+
+def test_ui_automation_boxes_are_only_taken_when_they_fit_the_point():
+    from freefall import uia
+
+    area = 1920 * 1080
+    assert uia.plausible([10, 10, 110, 40], 50, 20, area)
+    assert not uia.plausible([10, 10, 110, 40], 500, 20, area)          # not under the point
+    assert not uia.plausible([0, 0, 1920, 1040], 50, 20, area)          # a whole window
+    assert not uia.plausible([10, 10, 12, 40], 11, 20, area)            # a sliver
+    assert not uia.plausible(None, 1, 1, area)

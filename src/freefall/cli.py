@@ -452,6 +452,9 @@ async def _run_async(args, cfg: Config) -> int:
             from .pointer import connect as _pointer
 
             brain.executor.pointer = _pointer()   # the bar shows where each click lands
+            from . import uia
+
+            uia.warm()                            # ready before the first "show" (fits its outline)
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
     from . import settings as _settings
