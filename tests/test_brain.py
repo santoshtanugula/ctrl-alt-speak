@@ -361,3 +361,16 @@ def test_a_note_marks_the_window_in_front_as_one_the_agent_read():
     asyncio.run(brain.run("read the code"))
     # run() clears the set at its start, so what is left was added during the run
     assert brain._noted_fronts == {"Source pad|pythonw"}
+
+
+def test_show_rings_a_place_and_never_touches_the_mouse():
+    brain, provider, backend, _ = make('show 640 415 "Save"\nsay "Top right"\ndone "shown"\n')
+    logged = []
+    brain._log = lambda kind, **f: logged.append((kind, f))
+    result = asyncio.run(brain.run("where is save?"))
+    assert result.status == "done"
+    assert not [e for e in backend.posted if e.kind.startswith("mouse") or e.kind.startswith("key")]
+    shown = [f for k, f in logged if k == "shown"]
+    assert shown and shown[0]["label"] == "Save"
+    l, t, r, b = shown[0]["box"]
+    assert l < 756 < r and t < 491 < b                     # 640,415 in the picture is ~756,491 on screen

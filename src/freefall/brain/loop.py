@@ -473,6 +473,8 @@ class Brain:
                 self.print(f'say: "{cmd.args["text"]}"')
                 if self.on_say:
                     self.on_say(cmd.args["text"])
+        elif cmd.verb == "show":
+            self._show(cmd, frame)
         elif cmd.verb == "inspect":
             self._inspect(cmd, frame)
         elif cmd.verb == "done":
@@ -980,6 +982,28 @@ class Brain:
                     now_seen = self.ring.pushes_changed()
                     if now_seen != seen:
                         seen, still_since = now_seen, loop.time()
+
+    SHOW_RADIUS = 34     # design pixels round the shown point
+
+    def _show(self, cmd: Command, frame: Frame | None) -> None:
+        """Ring a place for the user (show-me mode). Nothing is clicked or typed."""
+        if frame is None:
+            return
+        from ..act.mapping import Mapping
+
+        gx, gy = Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"])
+        scale = getattr(frame.display, "scale", 1.0) or 1.0
+        r = self.SHOW_RADIUS * (scale if sys.platform == "win32" else 1.0)
+        box = [round(gx - r), round(gy - r), round(gx + r), round(gy + r)]
+        label = cmd.args.get("label", "")
+        self.print(f'show: "{label}" at {round(gx)},{round(gy)}')
+        self._log("shown", box=box, label=label)
+        ptr = getattr(self.executor, "pointer", None)
+        if ptr is not None and not self.cfg.dry_run:
+            try:
+                ptr.show(gx, gy, r, label)
+            except Exception:
+                pass
 
     def _note_dead_click(self) -> None:
         """Tell the planner when a click changed nothing at all. A real run clicked beside

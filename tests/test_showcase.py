@@ -100,3 +100,32 @@ def test_sheet_formulas_show_their_result():
     assert sheet_value("Monday", cells) == "Monday"
     assert sheet_value("=__import__('os')", cells) == "#ERROR"     # nothing but arithmetic is run
 
+
+
+def test_show_me_tasks_pass_only_on_the_right_widget_without_acting(tmp_path):
+    import json as _json
+
+    from freefall import showcase as sh
+
+    tasks = {t.key: t for t in sh.build()}
+    task = tasks["show-send"]
+    assert task.show == ("mail", "send") and tasks["show-total"].show and tasks["show-delete"].show
+    states = {"mail": {"boxes": {"send": [700, 900, 860, 960]}}}
+    log = tmp_path / "run.jsonl"
+
+    def info(*records):
+        log.write_text("\n".join(_json.dumps(r) for r in records), encoding="utf-8")
+        return sh.read_log(f"result: done after 1 turn\nlog: {log}\n")
+
+    ring = {"type": "shown", "box": [740, 890, 808, 958], "label": "Send"}
+    assert sh.show_check(task, states, info(ring)) == (True, "")
+    far = {"type": "shown", "box": [10, 10, 78, 78], "label": "Send"}
+    assert not sh.show_check(task, states, info(far))[0]
+    clicked = {"type": "timing", "command": "click 500 640", "dispatched_t": 1.0, "extra": {"verdict": "allow"}}
+    ok, why = sh.show_check(task, states, info(ring, clicked))
+    assert not ok and "acted" in why
+    denied = {"type": "timing", "command": "click 500 640", "dispatched_t": 1.0, "extra": {"verdict": "deny"}}
+    said = {"type": "timing", "command": 'say "It is bottom right"', "dispatched_t": 1.0, "extra": {}}
+    assert sh.show_check(task, states, info(ring, denied, said)) == (True, "")
+    assert not sh.show_check(task, states, info())[0]                      # nothing shown
+    assert not sh.show_check(task, {"mail": {}}, info(ring))[0]            # app gave no box: never a pass

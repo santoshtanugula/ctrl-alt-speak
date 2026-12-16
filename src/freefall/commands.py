@@ -25,7 +25,7 @@ from .act.keys import MODIFIERS, normalize_key, parse_combo
 
 VERBS = {
     "move", "click", "double", "drag", "scroll", "type", "press", "hold", "release",
-    "wait", "waitfor", "focus", "inspect", "say", "done", "task", "note", "point",
+    "wait", "waitfor", "focus", "inspect", "say", "done", "task", "note", "point", "show",
 }
 VERB_ALIASES = {
     "doubleclick": "double", "double_click": "double", "dblclick": "double",
@@ -35,7 +35,8 @@ VERB_ALIASES = {
 }
 # Commands that change the outside world (used by safety and timing).
 MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll"}
-POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
+POINTER = {"move", "click", "double", "drag", "scroll", "inspect", "show"}
+MAX_SHOW_CHARS = 60
 STRING_VERBS = {"type", "say", "done", "note", "point"}
 MAX_WAIT_MS = 10_000
 DEFAULT_WAITFOR_MS, MAX_WAITFOR_MS = 10_000, 30_000
@@ -145,6 +146,19 @@ def parse_line(line: str, *, width: int | None = None, height: int | None = None
         if width is None or height is None:
             return x >= 0 and y >= 0
         return 0 <= x < width and 0 <= y < height
+
+    if verb == "show":
+        # show X Y "label": ring a place on screen for the user (they asked where something is).
+        mm = re.match(r"(" + _NUM + r")[\s,]+(" + _NUM + r")\s*(.*)$", rest)
+        if not mm:
+            return None if m.group(1)[0].isupper() else bad('show needs X Y and an optional "label"')
+        x, y = int(float(mm.group(1))), int(float(mm.group(2)))
+        label = _unquote(mm.group(3).strip()) if mm.group(3).strip() else ""
+        if not in_bounds(x, y):
+            return bad(f"point {x},{y} outside screenshot")
+        if len(label) > MAX_SHOW_CHARS or not label.isprintable():
+            return bad(f"show label must be short (at most {MAX_SHOW_CHARS} printable chars)")
+        return Command("show", {"x": x, "y": y, "label": label}, raw, index)
 
     if verb in STRING_VERBS:
         quoted = len(rest) >= 2 and rest[0] in "\"'" and rest[-1] == rest[0]
@@ -323,6 +337,8 @@ def format_command(cmd: Command) -> str:
         return f"scroll {a['x']} {a['y']} {a['dx']} {a['dy']}"
     if cmd.verb == "inspect":
         return f"inspect {a['x']} {a['y']} {a['w']} {a['h']}"
+    if cmd.verb == "show":
+        return f"show {a['x']} {a['y']}" + (f' "{a["label"]}"' if a.get("label") else "")
     return cmd.raw
 
 
