@@ -86,7 +86,25 @@ def match(text: str) -> tuple[list[str], str] | None:
     return [f"press {combo}"] * n, reply
 
 
-def press_now(text: str, live: bool = True) -> str | None:
+BLOCKED_REPLY = "That window is on your never-look list, so I left it alone."
+
+
+def blocked_front(never_look: list[str] | None = None) -> bool:
+    """The window in front belongs to an app on the user's never-look list. A task never acts
+    there; an instant key press must not either. Unsure (no window, not Windows): False."""
+    from .neverlook import is_blocked, load
+    from .winplatform import foreground_window, is_windows
+
+    if not is_windows():
+        return False
+    try:
+        front = foreground_window()
+    except Exception:
+        return False
+    return bool(front) and is_blocked(front[1], load() if never_look is None else never_look)
+
+
+def press_now(text: str, live: bool = True, never_look: list[str] | None = None) -> str | None:
     """Run an instant request right here, in the calling process (the bar), with no new process:
     that saved about 0.6 s of a 2.2 s spoken "scroll down" on a real PC. Returns the reply to
     show, or None when the request is not instant (then start a normal task)."""
@@ -102,6 +120,8 @@ def press_now(text: str, live: bool = True) -> str | None:
     from .safety import KillSwitch
 
     lines, reply = quick
+    if live and blocked_front(never_look):
+        return BLOCKED_REPLY
     if live:
         from .winplatform import make_live_backend
 
