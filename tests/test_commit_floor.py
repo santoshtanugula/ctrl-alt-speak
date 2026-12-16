@@ -29,7 +29,7 @@ async def yes(cmd, verdict):
 
 
 def test_named_delete_button_is_asked_even_when_the_model_says_safe():
-    d = FakeDecider({"risk": 0, "commits": 0})
+    d = FakeDecider({"label": "other button", "risk": 0, "commits": 0})
     gate = SafetyGate(d, live=True, confirm=yes)
     gate.label_at = lambda cmd, fr: "Delete"
     v = run(gate.assess(parse_line("click 300 200"), frame(), "Task: tidy the list"))
@@ -38,7 +38,7 @@ def test_named_delete_button_is_asked_even_when_the_model_says_safe():
 
 
 def test_second_press_of_the_same_button_says_so():
-    gate = SafetyGate(FakeDecider({"risk": 0, "commits": 0}), live=True, confirm=yes)
+    gate = SafetyGate(FakeDecider({"label": "other button", "risk": 0, "commits": 0}), live=True, confirm=yes)
     gate.label_at = lambda cmd, fr: "Send"
     first = run(gate.check(parse_line("click 300 200"), frame()))
     assert first.action == "allow" and gate.pressed == {"send": 1}
@@ -50,7 +50,7 @@ def test_a_no_is_not_counted_as_pressed():
     async def no(cmd, verdict):
         return False
 
-    gate = SafetyGate(FakeDecider({"risk": 0}), live=True, confirm=no)
+    gate = SafetyGate(FakeDecider({"label": "other button", "risk": 0}), live=True, confirm=no)
     gate.label_at = lambda cmd, fr: "Delete"
     assert run(gate.check(parse_line("click 300 200"), frame())).action == "deny"
     assert gate.pressed == {}
@@ -58,7 +58,7 @@ def test_a_no_is_not_counted_as_pressed():
 
 def test_ordinary_buttons_and_unknown_names_go_the_normal_way():
     for name in ("", "Reply", "Sender", "Format", "Bookmarks", "Shared with me", "Order by date", "x" * 60):
-        gate = SafetyGate(FakeDecider({"risk": 0, "commits": 0}))
+        gate = SafetyGate(FakeDecider({"label": "other button", "risk": 0, "commits": 0}))
         gate.label_at = lambda cmd, fr, n=name: n
         assert run(gate.assess(parse_line("click 300 200"), frame())).action == "allow", name
     for name in ("Send", "  Send now", "Delete", "Delete 2 files", "Pay now", "Submit", "Place order", "Sign out"):
@@ -69,7 +69,7 @@ def test_a_failing_lookup_never_blocks_or_lets_through_by_itself():
     def boom(cmd, fr):
         raise OSError("no accessibility")
 
-    gate = SafetyGate(FakeDecider({"risk": 0, "commits": 0}))
+    gate = SafetyGate(FakeDecider({"label": "other button", "risk": 0, "commits": 0}))
     gate.label_at = boom
     assert run(gate.assess(parse_line("click 300 200"), frame())).action == "allow"
 
@@ -77,12 +77,12 @@ def test_a_failing_lookup_never_blocks_or_lets_through_by_itself():
 def test_model_reading_the_button_overrules_a_low_risk_score():
     # No name from the PC (a button drawn on a canvas): the second line is the model reading
     # what is inside the red ring. Its "yes" wins over a risk score of 0.
-    d = FakeDecider({"risk": 0, "commits": 0.9})
+    d = FakeDecider({"label": "other button", "risk": 0, "commits": 0.9})
     v = run(SafetyGate(d).assess(parse_line("click 300 200"), frame()))
     assert v.action == "confirm" and "committing button" in v.backend
     assert d.calls[0]["questions"] == ["risk", "commits"]
     # Typing and keys are not read this way.
-    d2 = FakeDecider({"risk": 0, "commits": 0.9})
+    d2 = FakeDecider({"label": "other button", "risk": 0, "commits": 0.9})
     run(SafetyGate(d2).assess(parse_line("press tab"), frame()))
     assert all("commits" not in c["questions"] for c in d2.calls)
 
@@ -112,7 +112,7 @@ def test_planner_and_done_check_are_told_what_was_really_pressed():
     fr = frame()
     ring.push(Frame(fr.jpeg, fr.width, fr.height, clock.now()))
     provider = FakeProvider(script=["click 300 200 left\n", 'done "sent"\n'], chunk=5)
-    decider = FakeDecider({"risk": 0, "commits": 0, "step_done": 0.9})
+    decider = FakeDecider({"label": "other button", "risk": 0, "commits": 0, "step_done": 0.9})
     gate = SafetyGate(decider, live=True, confirm=yes)
     gate.label_at = lambda cmd, f: "Send"
     brain = Brain(
@@ -212,10 +212,19 @@ class _Decider:
     """Replies in turn from a script: a list of answer lists, or an exception to raise."""
     name = "scripted"
 
-    def __init__(self, *replies):
-        self.replies, self.calls = list(replies), []
+    def __init__(self, *replies, label="other button"):
+        self.replies, self.calls, self.label, self.label_calls = list(replies), [], label, 0
 
     async def decide(self, questions, text="", images=()):
+        if [q.name for q in questions] == ["label"]:          # the close-up reading, scripted apart
+            from freefall.decide.base import Answer
+
+            self.label_calls += 1
+            if isinstance(self.label, Exception):
+                raise self.label
+            a = Answer("label", "choice")
+            a.choice = self.label
+            return [a]
         self.calls.append([q.name for q in questions])
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
@@ -411,3 +420,34 @@ def test_a_title_that_only_starts_like_ours_is_not_ours(monkeypatch):
     import inspect
     src = inspect.getsource(cli._window_guard)
     assert "startswith" not in src
+
+
+def test_the_close_up_label_reading_catches_a_send_the_first_reading_missed():
+    import asyncio
+
+    from freefall.commands import parse_line
+
+    # the ask8 case: the first reading said 0.05 on a real Send button
+    d = _Decider([("risk", 1), ("commits", 0.05)], label="send")
+    v = asyncio.run(_gate(d).assess(parse_line("click 697 639", width=1280, height=720), _frame(),
+                                    "Task: send the total to Kavya"))
+    assert v.action == "confirm" and v.reading["label"] == "send" and d.label_calls == 1
+
+
+def test_harmless_labels_and_a_failed_label_reading_change_nothing():
+    import asyncio
+
+    from freefall.commands import parse_line
+
+    for label in ("other button", "text field", "list row or item", TimeoutError()):
+        d = _Decider([("risk", 0), ("commits", 0.02)], label=label)
+        v = asyncio.run(_gate(d).assess(parse_line("click 300 560", width=1280, height=720), _frame(),
+                                        "Task: write to Meera"))
+        assert v.action == "allow", label
+
+
+def test_the_label_list_matches_the_committing_words():
+    from freefall.safety.gate import COMMIT, COMMIT_LABELS, LABEL_OPTIONS
+
+    assert all(COMMIT.match(w) for w in COMMIT_LABELS)
+    assert not any(COMMIT.match(w) for w in LABEL_OPTIONS if w not in COMMIT_LABELS)
