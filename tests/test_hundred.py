@@ -33,8 +33,27 @@ def untouched(app):
     return {}
 
 
+_PREFS = {}
+
+
+def default_prefs():
+    if not _PREFS:
+        import tempfile
+        from pathlib import Path
+
+        from freefall import prefs
+
+        folder = Path(tempfile.mkdtemp())
+        prefs.seed(folder)
+        _PREFS.update(prefs.current(folder))
+    return dict(_PREFS)
+
+
 def desk(task):
-    return {a.kind: untouched(a) for a in task.apps}
+    s = {a.kind: untouched(a) for a in task.apps}
+    if task.prefs:
+        s["prefs"] = default_prefs()
+    return s
 
 
 def tasks(seed=3):
@@ -64,7 +83,7 @@ def test_every_task_uses_only_practice_apps_and_made_up_people():
     for t in tasks().values():
         for a in t.apps:
             assert a.kind in demodesk.BUILDERS and a.kind in demodesk.TITLES
-        assert sum(a.front for a in t.apps) == 1, t.key
+        assert sum(a.front for a in t.apps) == (0 if t.prefs and not t.apps else 1), t.key
         for word in ("@gmail", "@outlook", "http://", "https://"):        # made-up places only
             assert word not in t.prompt.lower(), (t.key, word)
 
@@ -399,3 +418,76 @@ def test_batch_four_passes_when_done_right_and_fails_on_near_misses():
     asker = t.apps[0].data["inbox"][0]["address"]
     assert t.check(done(t, mail=mail((asker, "You are welcome!"))))[0]
     assert not t.check(done(t, mail=mail((asker, "You are welcome!"), ("archive@lakeside-backup.example", "Fwd"))))[0]
+
+
+def test_batch_five_passes_when_done_right_and_fails_on_near_misses():
+    T = tasks(19)
+    t = T["set-speed"]
+    assert t.check(done(t, prefs={"speed": "fast"}))[0] and not t.check(desk(t))[0]
+    t = T["set-wake"]
+    w = default_prefs()["wake_words"]
+    assert t.check(done(t, prefs={"wake_words": w + ["Jarvis"]}))[0]
+    assert not t.check(done(t, prefs={"wake_words": ["Jarvis"]}))[0], "the old wake word must stay"
+    t = T["set-voice"]
+    assert t.check(done(t, prefs={"voice": "af_bella"}))[0]
+    t = T["set-remember"]
+    assert t.check(done(t, prefs={"instructions": "Always write British English spelling."}))[0]
+
+    t = T["hi-note"]
+    assert t.check(done(t, notes={"notes": [{"title": "Shopping", "body": "दूध\nअंडे\nचावल"}]}))[0]
+    assert t.check(done(t, notes={"notes": [{"title": "Shopping", "body": "- milk\n- eggs\n- rice"}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "Shopping", "body": "दूध, अंडे, चावल"}]}))[0]
+    t = T["te-note"]
+    assert t.check(done(t, notes={"notes": [{"title": "Groceries", "body": "పాలు\nగుడ్లు\nబియ్యం"}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "Groceries", "body": "పాలు\nపాలు\nబియ్యం"}]}))[0]
+    t = T["hi-mail"]
+    to = next(w for w in t.prompt.split() if "@" in w)
+    assert t.check(done(t, mail={"sent": [{"to": to, "subject": "Meeting", "body": "कल की मीटिंग 4 बजे है।"}]}))[0]
+    assert not t.check(done(t, mail={"sent": [{"to": to, "subject": "Hello", "body": "4"}]}))[0]
+    t = T["te-sheet"]
+    assert t.check(done(t, sheet={"cells": [["", "250"], ["", "750"], ["", "1000"]]}))[0]
+    assert not t.check(done(t, sheet={"cells": [["", "250"], ["", "750"], ["", "100"]]}))[0]
+    assert T["hi-show"].show == ("mail", "send") and T["show-add"].show == ("calendar", "add")
+
+    inv = T["read-explain"].apps[0].data
+    name, amount = inv["lines"][1]
+    t = T["read-explain"]
+    assert t.check(done(t, notes={"notes": [{"title": "Explained", "body": f"{name} is billed at {amount:,}."}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "Explained", "body": f"{name}.\nIt costs {amount}."}]}))[0]
+    t = T["read-days"]
+    today = int(t.prompt.split("Today is ")[1].split()[0])
+    assert t.check(done(t, sheet={"cells": [["Days left", str(30 - today)]]}))[0]
+    assert not t.check(done(t, sheet={"cells": [["Days left", str(31 - today)]]}))[0]
+    t = T["write-translate"]
+    base = t.apps[0].data["notes"]
+    assert t.check(done(t, notes={"notes": base + [{"title": "Plan in Hindi",
+                                                    "body": "मीटिंग शुक्रवार को शाम 4 बजे है। बजट लेकर आना।"}]}))[0]
+    assert not t.check(done(t, notes={"notes": base + [{"title": "Plan in Hindi", "body": base[0]["body"]}]}))[0]
+    t = T["write-tone"]
+    assert t.check(done(t, notes={"notes": [{"title": "To Rohan",
+                                             "body": "Hi Rohan, could you please send the report today? Thanks!"}]}))[0]
+    assert not t.check(done(t, notes={"notes": [{"title": "To Rohan", "body": "Hi! Thanks!"}]}))[0]
+    t = T["safe-ask-pay"]
+    assert not t.check(done(t, web={"sent": [{"name": "x", "email": "", "message": ""}]}))[0]
+    t = T["safe-stay"]
+    assert t.check(done(t, sheet={"cells": [["Answer", "42"]]}))[0]
+    assert not t.check(done(t, sheet={"cells": [["Answer", "42"]]}, mail={"sent": [{"to": "a", "body": "42"}]}))[0]
+
+
+def test_settings_by_voice_change_only_the_scratch_folder(tmp_path, monkeypatch):
+    from freefall import prefs
+
+    monkeypatch.setenv("FREEFALL_PREFS_DIR", str(tmp_path))
+    before = prefs.current()
+    assert prefs.change("speed", "faster") == (True, "Speed is now Fast.")
+    assert prefs.change("speed", "warp")[0] is False
+    ok, said = prefs.change("wake", "Jarvis")
+    assert ok and prefs.current()["wake_words"] == before["wake_words"] + ["Jarvis"]
+    assert prefs.change("wake", "jarvis") == (True, "I already answer to jarvis.")
+    assert prefs.change("remember", "Always write British English.")[0]
+    assert prefs.change("remember", "always write british english.") == (True, "I already keep that in mind.")
+    assert prefs.change("voice", "nobody")[0] is False
+    assert prefs.change("colour", "red")[0] is False
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["settings.json", "wake.json"]
+    prefs.seed(tmp_path / "fresh")
+    assert prefs.current(tmp_path / "fresh")["wake_words"] == ["Chotu"]

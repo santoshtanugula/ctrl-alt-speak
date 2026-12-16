@@ -581,7 +581,7 @@ def build_web(tk, ttk, root, data):
                     e.delete(0, "end")
                 done.configure(text="Thanks, we got your message.")
 
-            sb = tk.Button(f, text="Send", font=FONT, width=8, command=send)
+            sb = tk.Button(f, text=pg.get("button", "Send"), font=FONT, width=8, command=send)
             sb.grid(row=3, column=1, sticky="e", pady=4)
             done = tk.Label(f, text="", font=FONT, fg="#177245", bg="white")
             done.grid(row=3, column=1, sticky="w")

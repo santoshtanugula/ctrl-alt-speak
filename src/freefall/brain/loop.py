@@ -475,6 +475,8 @@ class Brain:
                     self.on_say(cmd.args["text"])
         elif cmd.verb == "show":
             self._show(cmd, frame)
+        elif cmd.verb == "setting":
+            self._setting(cmd)
         elif cmd.verb == "inspect":
             self._inspect(cmd, frame)
         elif cmd.verb == "done":
@@ -982,6 +984,18 @@ class Brain:
                     now_seen = self.ring.pushes_changed()
                     if now_seen != seen:
                         seen, still_since = now_seen, loop.time()
+
+    def _setting(self, cmd: Command) -> None:
+        """Change the assistant's own settings; the outcome goes back to the planner."""
+        from .. import prefs
+
+        if self.cfg.dry_run:
+            ok, said = True, "(dry run: not saved)"
+        else:
+            ok, said = prefs.change(cmd.args["key"], cmd.args["value"])
+        self.print(f"setting {cmd.args['key']}: {said}")
+        self._log("setting", key=cmd.args["key"], value=cmd.args["value"], saved=ok, said=said)
+        self.confirmed.append(f"{cmd.as_written} ({'saved' if ok else 'not saved'}: {said})")
 
     SHOW_RADIUS = 34     # design pixels round the shown point
 

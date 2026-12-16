@@ -59,6 +59,16 @@ def confirm_id(task):
     return getattr(task, "confirm_id", None) or getattr(task, "pid", None)
 
 
+def _prefs_now() -> dict:
+    """The assistant's own settings, to notice a task that changed them by voice."""
+    try:
+        from . import prefs
+
+        return prefs.current()
+    except Exception:
+        return {}
+
+
 class Controller:
     """Microphone -> wake word -> task, with a state the icon can show.
     No window code here, so it runs the same in tests."""
@@ -270,6 +280,7 @@ class Controller:
         from .safety.voiceconfirm import pending
 
         shown = None
+        before = _prefs_now()
         while task.poll() is None:
             await asyncio.sleep(self.poll_s)
             if self.task is not task:
@@ -290,6 +301,15 @@ class Controller:
         tid = confirm_id(task)
         if tid is not None:
             taskwire.clear(str(tid), self.wire_dir)
+        after = _prefs_now()
+        if before and after and before != after:   # "answer to Jarvis too", "use another voice"
+            changed = {}
+            if before.get("wake_words") != after.get("wake_words"):
+                changed["wake_words"] = after["wake_words"]
+            if before.get("voice") != after.get("voice"):
+                changed["voice"] = after["voice"]
+            if changed:
+                self.settings_changed(changed)
         if self.task is task:                 # ended by itself, not stopped
             self.task = None
             self._set(LISTENING if self._listening else ASLEEP, self.outcome(task))

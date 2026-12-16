@@ -374,3 +374,16 @@ def test_show_rings_a_place_and_never_touches_the_mouse():
     assert shown and shown[0]["label"] == "Save"
     l, t, r, b = shown[0]["box"]
     assert l < 756 < r and t < 491 < b                     # 640,415 in the picture is ~756,491 on screen
+
+
+def test_setting_changes_the_assistants_own_settings_and_reports_back(tmp_path, monkeypatch):
+    from freefall import prefs
+
+    monkeypatch.setenv("FREEFALL_PREFS_DIR", str(tmp_path))
+    brain, provider, backend, _ = make('setting speed "fast"\nsay "Done, I am faster now."\ndone "faster"\n',
+                                       dry_run=False)
+    result = asyncio.run(brain.run("go faster"))
+    assert result.status == "done"
+    assert prefs.current()["speed"] == "fast"
+    assert not backend.posted
+    assert any("setting speed" in c and "saved" in c for c in brain.confirmed)
