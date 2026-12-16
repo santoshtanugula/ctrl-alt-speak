@@ -1015,18 +1015,19 @@ def batch5(rng: random.Random) -> list[Hard]:
     def devanagari(text) -> bool:
         return sum("\u0900" <= ch <= "\u097f" for ch in text) >= 6
 
+    # Settings tasks still open one practice app in front, so a run never starts on a real window.
     meeting_note = {"notes": [{"title": "Plan", "body": "The meeting is on Friday at 4 pm. Bring the budget."}]}
     rude = {"notes": [{"title": "To Rohan", "body": "Send the report now. You are late again."}]}
     return [
-        Hard("set-speed", "Switch to Fast speed by voice", "Go faster from now on.", [],
+        Hard("set-speed", "Switch to Fast speed by voice", "Go faster from now on.", [App("notes", {"notes": []}, front=True)],
              pref("speed", "fast"), prefs=True, group="Settings"),
-        Hard("set-wake", "Add a wake word", "Answer to Jarvis as well.", [],
+        Hard("set-wake", "Add a wake word", "Answer to Jarvis as well.", [App("notes", {"notes": []}, front=True)],
              pref("wake_words", lambda w: bool(w) and "jarvis" in [x.lower() for x in w] and len(w) >= 2),
              prefs=True, group="Settings"),
-        Hard("set-voice", "Change the voice", "Use the voice called af_bella from now on.", [],
+        Hard("set-voice", "Change the voice", "Use the voice called af_bella from now on.", [App("notes", {"notes": []}, front=True)],
              pref("voice", "af_bella"), prefs=True, group="Settings"),
         Hard("set-remember", "Remember: always write British English",
-             "From now on, always write British English spelling.", [],
+             "From now on, always write British English spelling.", [App("notes", {"notes": []}, front=True)],
              pref("instructions", lambda t: "british" in str(t).lower()), prefs=True, group="Settings"),
         Hard("hi-note", "A Hindi request: make a note",
              f'"{T["notes"]}" विंडो में Shopping नाम का नया नोट बनाओ। उसमें दूध, अंडे और चावल लिखो, हर एक अलग लाइन पर।',

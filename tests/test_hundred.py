@@ -83,7 +83,7 @@ def test_every_task_uses_only_practice_apps_and_made_up_people():
     for t in tasks().values():
         for a in t.apps:
             assert a.kind in demodesk.BUILDERS and a.kind in demodesk.TITLES
-        assert sum(a.front for a in t.apps) == (0 if t.prefs and not t.apps else 1), t.key
+        assert sum(a.front for a in t.apps) == 1, t.key
         for word in ("@gmail", "@outlook", "http://", "https://"):        # made-up places only
             assert word not in t.prompt.lower(), (t.key, word)
 
