@@ -449,6 +449,10 @@ async def _run_async(args, cfg: Config) -> int:
         brain.front_id = foreground_hwnd
         brain.executor.front_id = foreground_hwnd
         if live:
+            from .winplatform import caret_pos
+
+            brain.caret_at = caret_pos           # typing after a click checks the click took the keyboard
+        if live:
             from .pointer import connect as _pointer
 
             brain.executor.pointer = _pointer()   # the bar shows where each click lands
