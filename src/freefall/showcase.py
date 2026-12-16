@@ -50,6 +50,7 @@ class Hard:
     mark: tuple[str, str] | None = None          # (app kind, box name) the user circled
     group: str = ""
     show: tuple[str, str] | None = None          # show-me task: (app kind, box name) the ring must land on
+    prefs: bool = False                          # changes the assistant's own settings (in a scratch folder)
 
 
 ACTING = {"click", "double", "drag", "type", "press", "scroll", "hold", "point"}
@@ -381,11 +382,28 @@ def run_showcase(models: list[str], tasks: list[Hard], folder: Path, *, timeout:
                     box = demodesk.read_state(files[task.mark[0]]).get("boxes", {}).get(task.mark[1])
                     if box:
                         mark = [box[0] - 12, box[1] - 8, box[2] + 12, box[3] + 8]
+                prefs_dir = None
+                if task.prefs:                        # never the real settings: a fresh scratch folder
+                    import shutil
+
+                    prefs_dir = folder / "prefs" / task.key
+                    shutil.rmtree(prefs_dir, ignore_errors=True)
+                    from . import prefs as _prefs
+
+                    _prefs.seed(prefs_dir)
+                    os.environ["FREEFALL_PREFS_DIR"] = str(prefs_dir)
                 t0 = time.time()
-                info = run_agent(model, task, folder / "runs", timeout, extra or [], mark)
+                try:
+                    info = run_agent(model, task, folder / "runs", timeout, extra or [], mark)
+                finally:
+                    os.environ.pop("FREEFALL_PREFS_DIR", None)
                 seconds = time.time() - t0
                 time.sleep(0.6)
                 states = {kind: demodesk.read_state(f) for kind, f in files.items()}
+                if prefs_dir is not None:
+                    from . import prefs
+
+                    states["prefs"] = prefs.current(prefs_dir)
             finally:
                 close_apps(procs)
             ok, why = show_check(task, states, info) if task.show else task.check(states)

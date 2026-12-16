@@ -86,7 +86,8 @@ def test_standing_instructions_go_with_every_turn_and_steps_are_reported():
     brain.on_status = lambda cmd, front, n: steps.append((cmd.verb, n))
     seen = _spy(brain)
     asyncio.run(brain.run("t"))
-    assert all("Standing instructions from the user" in c and "British English" in c for c in seen)
+    assert all("Standing instructions the user saved in Ctrl+Alt+Speak's own settings" in c and "British English" in c
+               for c in seen)
     assert steps[0] == ("type", 1)
 
 
