@@ -36,7 +36,12 @@ DONE_SHOW_S = 3.5        # how long "Done" / "Stopped" stays before the bar rest
 CAPTION_REST_S = 5.0     # a note shown at rest (e.g. "Mic problem") fades after this
 
 
-def bar_view(view: View, wake_word: str, was_working: bool) -> tuple[skin.BarView, bool]:
+def type_hint(key_label: str | None) -> str:
+    return f"or press {key_label} to type" if key_label else "or right-click to type"
+
+
+def bar_view(view: View, wake_word: str, was_working: bool,
+             key_label: str | None = "Ctrl + Space") -> tuple[skin.BarView, bool]:
     """orb.View (the controller's state) -> what the bar draws. Returns the view and
     whether it is a "finished" view that should rest after a moment."""
     cap = (view.caption or "").strip()
@@ -51,7 +56,7 @@ def bar_view(view: View, wake_word: str, was_working: bool) -> tuple[skin.BarVie
                                 "" if stopped or cap.lower().startswith("done") else "Done"), True
         if cap and not cap.startswith("Say "):
             return skin.BarView(skin.LISTENING, cap, "Listening"), False
-        return skin.BarView(skin.IDLE, f"Say “{wake_word}”", "or press Ctrl + Space to type"), False
+        return skin.BarView(skin.IDLE, f"Say “{wake_word}”", type_hint(key_label)), False
     if view.state == HEARD:
         words = cap.strip("“”\"")
         if words == "Yes?":
@@ -101,7 +106,7 @@ class GlassBar:
                  on_double: Callable[[], None] | None = None, on_answer: Callable[[bool], None] | None = None,
                  on_stop: Callable[[], None] | None = None, on_typed: Callable[[str], None] | None = None,
                  wake_word: str = "chotu", levels: Callable[[], float] | None = None,
-                 on_settings: Callable[[dict], None] | None = None):
+                 on_settings: Callable[[dict], None] | None = None, type_key: str | None = None):
         from PySide6 import QtCore, QtGui, QtWidgets
 
         self.Qt, self.QtCore, self.QtGui, self.QtWidgets = QtCore.Qt, QtCore, QtGui, QtWidgets
@@ -141,7 +146,9 @@ class GlassBar:
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self._tick)
         self.timer.start(1000 // FPS)
-        self._hotkey = _CtrlSpace(self.typebox.open_box)
+        self._hotkey = None
+        self.key_label: str | None = None
+        self.set_type_key(type_key)
 
     # ---------------------------------------------------------------- frames
     def _painter(self) -> None:
@@ -176,7 +183,7 @@ class GlassBar:
         try:
             while True:
                 v = self.views.get_nowait()
-                self.view, rests = bar_view(v, self.wake_word, self._was_working)
+                self.view, rests = bar_view(v, self.wake_word, self._was_working, self.key_label)
                 self._was_working = v.state in (WORKING, ASKING)
                 self._rest_at = time.monotonic() + DONE_SHOW_S if rests else 0.0
                 if v.state == ASLEEP and v.caption and v.caption != "Loading…":
@@ -188,7 +195,7 @@ class GlassBar:
             self._rest_at = 0.0
             resting_state = skin.IDLE
             if self.view.state in (skin.DONE, skin.STOPPED):
-                self.view = skin.BarView(resting_state, f"Say “{self.wake_word}”", "or press Ctrl + Space to type")
+                self.view = skin.BarView(resting_state, f"Say “{self.wake_word}”", type_hint(self.key_label))
             else:
                 self.view = skin.BarView(resting_state, "Paused", "Tap to listen")
             changed = True
@@ -228,6 +235,24 @@ class GlassBar:
                 return
         self.on_tap()
 
+    def set_type_key(self, text: str | None) -> None:
+        """Use this global key for the type box (None: the saved setting). The old key is
+        given back to other apps first; a key another app holds is not taken."""
+        from . import settings as S
+
+        if text is None:
+            text = S.load().get("type_key", "ctrl+space")
+        if self._hotkey is not None:
+            self._hotkey.stop()
+        self._hotkey, self.key_label = None, None
+        parsed = S.parse_key(text) if text not in ("off", "none", "") else None
+        if parsed:
+            hk = _HotKey(self.typebox.open_box, parsed[0], parsed[1])
+            if hk.ok:
+                self._hotkey, self.key_label = hk, parsed[2]
+        if self.view.title.startswith("Say “"):
+            self.view = skin.BarView(self.view.state, self.view.title, type_hint(self.key_label))
+
     def open_settings(self) -> None:
         if self._panel is None:
             from .panel import make_panel
@@ -237,6 +262,8 @@ class GlassBar:
                     self.wake_word = changes["wake_words"][0]
                     if self.view.title.startswith("Say “"):     # the idle line names the word
                         self.view = skin.BarView(self.view.state, f"Say “{self.wake_word}”", self.view.detail)
+                if "type_key" in changes:
+                    self.set_type_key(changes["type_key"])
                 if self.on_settings:
                     self.on_settings(changes)
 
@@ -252,7 +279,9 @@ class GlassBar:
         self._wake.set()
         if self.on_close:
             self.on_close()
-        self._hotkey.stop()
+        if self._hotkey is not None:
+            self._hotkey.stop()
+            self._hotkey = None
         self.typebox.close()
         self.w.close()
         self.app.quit()
@@ -385,7 +414,8 @@ def _make_window_class():
 
         def _menu(self, where):
             m = QtWidgets.QMenu()
-            m.addAction("Type instead  (Ctrl + Space)", self.host.typebox.open_box)
+            m.addAction("Type instead" + (f"  ({self.host.key_label})" if self.host.key_label else ""),
+                        self.host.typebox.open_box)
             m.addAction("Settings…", self.host.open_settings)
             m.addAction("Pause / listen", self.host.on_tap)
             m.addSeparator()
@@ -477,10 +507,13 @@ def _load_font(name: str) -> str:
     return fams[0] if fams else "Segoe UI"
 
 
-class _CtrlSpace:
-    """Ctrl+Space anywhere opens the type box (Windows hot key; nothing is hooked)."""
+class _HotKey:
+    """One global key that opens the type box (Windows RegisterHotKey; nothing is hooked).
+    stop() gives the key back to every other app."""
 
-    def __init__(self, action: Callable[[], None]):
+    ID = 0xCA5
+
+    def __init__(self, action: Callable[[], None], mods: int = 0x0002, vk: int = 0x20):
         self.action, self.ok, self._filter = action, False, None
         if sys.platform != "win32":
             return
@@ -489,8 +522,8 @@ class _CtrlSpace:
 
             from PySide6 import QtCore
 
-            self.ok = bool(ctypes.windll.user32.RegisterHotKey(None, 0xCA5, 0x0002 | 0x4000, 0x20))  # ctrl, no repeat, space
-            if not self.ok:
+            self.ok = bool(ctypes.windll.user32.RegisterHotKey(None, self.ID, mods | 0x4000, vk))  # 0x4000: no repeat
+            if not self.ok:                       # another app has it: leave it there
                 return
             outer = self
 
@@ -500,7 +533,7 @@ class _CtrlSpace:
                         from ctypes import wintypes
 
                         msg = wintypes.MSG.from_address(int(message))
-                        if msg.message == 0x0312 and msg.wParam == 0xCA5:  # WM_HOTKEY
+                        if msg.message == 0x0312 and msg.wParam == outer.ID:  # WM_HOTKEY
                             QtCore.QTimer.singleShot(0, outer.action)
                             return True, 0
                     return False, 0
@@ -514,7 +547,12 @@ class _CtrlSpace:
         if self.ok and sys.platform == "win32":
             import ctypes
 
-            ctypes.windll.user32.UnregisterHotKey(None, 0xCA5)
+            from PySide6 import QtCore
+
+            ctypes.windll.user32.UnregisterHotKey(None, self.ID)
+            if self._filter is not None:
+                QtCore.QCoreApplication.instance().removeNativeEventFilter(self._filter)
+            self.ok, self._filter = False, None
 
 
 def available() -> bool:

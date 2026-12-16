@@ -31,7 +31,7 @@ def load_state(settings_file: Path | None = None, wake_file: Path | None = None,
     choice = V.Choice.load(voice_file) if voice_file else V.Choice.load()
     current = "windows" if choice.engine == "windows" else "off" if choice.engine == "off" else choice.voice
     return {"speed": st["action_speed"], "instructions": st["instructions"], "voice": current,
-            "wake_words": list(WakeWords.load(wake_file).words)}
+            "wake_words": list(WakeWords.load(wake_file).words), "type_key": st["type_key"]}
 
 
 def apply(changes: dict, settings_file: Path | None = None, wake_file: Path | None = None,
@@ -44,6 +44,11 @@ def apply(changes: dict, settings_file: Path | None = None, wake_file: Path | No
     if "speed" in changes:
         try:
             S.set_value("action_speed", changes["speed"], settings_file)
+        except ValueError as exc:
+            problems.append(str(exc))
+    if "type_key" in changes:
+        try:
+            S.set_value("type_key", changes["type_key"] or "off", settings_file)
         except ValueError as exc:
             problems.append(str(exc))
     if "instructions" in changes:
@@ -196,6 +201,18 @@ def make_panel(host, on_changed: Callable[[dict], None] | None = None):
             whelp.setObjectName("help")
             lay.addWidget(whelp)
 
+            section("Type key")
+            krow = QtWidgets.QHBoxLayout()
+            self.key = QtWidgets.QLineEdit()
+            self.key.setPlaceholderText("ctrl+space")
+            self.key.setFixedWidth(170)
+            self.key.editingFinished.connect(self.save_key)
+            krow.addWidget(self.key)
+            khelp = QtWidgets.QLabel("Opens the type box from any app. “off” for none.")
+            khelp.setObjectName("help")
+            krow.addWidget(khelp, 1)
+            lay.addLayout(krow)
+
             section("Always remember")
             self.instructions = QtWidgets.QPlainTextEdit()
             self.instructions.setPlaceholderText("e.g. Write in British English. Never close my browser tabs.")
@@ -225,6 +242,7 @@ def make_panel(host, on_changed: Callable[[dict], None] | None = None):
             self.voice.setCurrentIndex(max(0, i))
             self.wake.setText(", ".join(st["wake_words"]))
             self.instructions.setPlainText(st["instructions"])
+            self.key.setText(st["type_key"])
             self.note.setText("")
             self._loading = False
 
@@ -245,6 +263,11 @@ def make_panel(host, on_changed: Callable[[dict], None] | None = None):
             words = [w.strip() for w in self.wake.text().split(",") if w.strip()]
             if words != load_state()["wake_words"]:
                 self.save({"wake_words": words})
+
+        def save_key(self):
+            text = self.key.text().strip().lower().replace(" ", "") or "off"
+            if text != load_state()["type_key"]:
+                self.save({"type_key": text})
 
         def hear(self):                       # the user asked to hear it: the only sound the panel makes
             if on_changed:
@@ -277,6 +300,7 @@ def make_panel(host, on_changed: Callable[[dict], None] | None = None):
             if text != load_state()["instructions"]:
                 self.save({"instructions": text})
             self.save_wake()
+            self.save_key()
             self.hide()
             _give_back(self.back_to)
 

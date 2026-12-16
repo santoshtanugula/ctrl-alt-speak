@@ -95,22 +95,49 @@ class Choice:
         path.write_text(json.dumps(self.__dict__), encoding="utf-8")
 
 
-def download(root: Path | None = None, say=print, opener=None) -> Path:
-    """Fetch the voice once. Safe to run again."""
+# SHA-256 of each file we fetch from the release above. A file that does not match is
+# thrown away and never loaded (the URL is a third party's release).
+SHA256 = {
+    "kokoro-v1.0.int8.onnx": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
+    "kokoro-v1.0.onnx": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+    "voices-v1.0.bin": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
+}
+
+
+def sha256_of(path: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while chunk := fh.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def download(root: Path | None = None, say=print, opener=None, sums: dict | None = None) -> Path:
+    """Fetch the voice once and check every byte. Safe to run again."""
     import urllib.request
 
+    sums = SHA256 if sums is None else sums
     d = model_dir(root)
     d.mkdir(parents=True, exist_ok=True)
     for name, size in ((MODEL, "92 MB"), (VOICES, "28 MB")):
         target = d / name
-        if target.is_file() and target.stat().st_size > 1_000_000:
+        if target.is_file() and sha256_of(target) == sums[name]:
             continue
         say(f"Downloading the natural voice: {name} ({size}) ...")
         part = target.with_suffix(target.suffix + ".part")
-        with (opener or urllib.request.urlopen)(f"{RELEASES}/{name}") as resp, open(part, "wb") as fh:
-            while chunk := resp.read(1 << 20):
-                fh.write(chunk)
-        part.replace(target)
+        try:
+            with (opener or urllib.request.urlopen)(f"{RELEASES}/{name}") as resp, open(part, "wb") as fh:
+                while chunk := resp.read(1 << 20):
+                    fh.write(chunk)
+            got = sha256_of(part)
+            if got != sums[name]:
+                raise RuntimeError(f"{name} is not the expected file (SHA-256 {got[:12]}..., wanted "
+                                   f"{sums[name][:12]}...); it was deleted and not used")
+            part.replace(target)
+        finally:
+            part.unlink(missing_ok=True)
     say("Natural voice ready.")
     return d
 

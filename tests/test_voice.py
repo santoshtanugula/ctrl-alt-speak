@@ -158,10 +158,36 @@ def test_download_fetches_both_files_once(tmp_path):
             chunk, self.left = self.left[:n], self.left[n:]
             return chunk
 
-    V.download(tmp_path, say=lambda *_: None, opener=Resp)
+    import hashlib
+
+    good = hashlib.sha256(b"x" * 2_000_000).hexdigest()
+    sums = {V.MODEL: good, V.VOICES: good}
+    V.download(tmp_path, say=lambda *_: None, opener=Resp, sums=sums)
     assert V.have_model(tmp_path) and len(asked) == 2
-    V.download(tmp_path, say=lambda *_: None, opener=Resp)
-    assert len(asked) == 2                          # already there: nothing fetched
+    V.download(tmp_path, say=lambda *_: None, opener=Resp, sums=sums)
+    assert len(asked) == 2                          # already there and checked: nothing fetched
+
+
+def test_download_refuses_a_file_that_does_not_match(tmp_path):
+    class Resp:
+        def __init__(self, url):
+            self.left = b"tampered" * 1000
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n):
+            chunk, self.left = self.left[:n], self.left[n:]
+            return chunk
+
+    with pytest.raises(RuntimeError, match="not the expected file"):
+        V.download(tmp_path, say=lambda *_: None, opener=Resp)
+    assert not V.have_model(tmp_path)
+    assert not list(V.model_dir(tmp_path).glob("*"))   # nothing left behind, not even a .part
+    assert set(V.SHA256) >= {V.MODEL, V.VOICES} and all(len(v) == 64 for v in V.SHA256.values())
 
 
 def test_speaker_uses_the_picked_voice(monkeypatch):

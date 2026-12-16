@@ -106,3 +106,11 @@ def test_heard_command_is_acknowledged_out_loud_at_once():
     asyncio.run(c.command("type hello"))
     assert said == ["On it."]
     c.stop()
+
+
+def test_idle_line_names_the_chosen_key_or_none():
+    from freefall import bar
+    from freefall.orb import LISTENING, View
+
+    assert bar.bar_view(View(LISTENING, ""), "mama", False, "Ctrl + Alt + T")[0].detail == "or press Ctrl + Alt + T to type"
+    assert bar.bar_view(View(LISTENING, ""), "mama", False, None)[0].detail == "or right-click to type"
