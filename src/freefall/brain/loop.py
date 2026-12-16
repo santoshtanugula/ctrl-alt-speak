@@ -491,7 +491,10 @@ class Brain:
         if assessment is None:
             context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
             assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context))
-        verdict: Verdict = await self.gate.finalize(cmd, await assessment)
+        first: Verdict = await assessment
+        if first.action == "allow" and cmd.verb in ("click", "double"):
+            first = await self._recheck_stale(cmd, frame, first, timing)
+        verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
             timing.extra["risk"] = round(verdict.risk, 3)
@@ -1047,6 +1050,25 @@ class Brain:
             except Exception:
                 pass
 
+    async def _recheck_stale(self, cmd: Command, frame: Frame | None, first: Verdict, timing) -> Verdict:
+        """A click planned on a picture from before an earlier input of the same turn is
+        judged again on a newer picture when the screen under it has changed since. On a
+        real PC a mail was sent with no question: the turn first clicked the mail window to
+        the front, and its Send was judged on the old picture, where another app was."""
+        last = self._last_dispatch_t
+        if frame is None or self.cfg.dry_run or last is None or last <= frame.t:
+            return first
+        try:
+            fresh = await self.ring.wait_for(lambda f: f.t > last, timeout=0.8)
+        except Exception:
+            fresh = None
+        if fresh is None or not region_changed(frame, fresh, cmd.args["x"], cmd.args["y"]):
+            return first
+        context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+        again = await self.gate.assess(cmd, fresh, context)
+        timing.extra["rechecked"] = again.action
+        return again if again.action != "allow" else first
+
     def _committed_note(self) -> str:
         if not self._committed:
             return ""
@@ -1339,3 +1361,22 @@ def timing_table(timings: list[ActionTiming]) -> str:
         cmd = t.command if len(t.command) <= 34 else t.command[:31] + "..."
         rows.append(f"{t.turn}.{t.index:<3}  {cmd:<34}{cells}")
     return "\n".join(rows)
+
+
+def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
+                   limit: float = 6.0) -> bool:
+    """Did the screen around (x, y) change between two frames? (mean grey difference)"""
+    import io
+
+    from PIL import Image, ImageChops, ImageStat
+
+    try:
+        a = Image.open(io.BytesIO(old.jpeg)).convert("L")
+        b = Image.open(io.BytesIO(new.jpeg)).convert("L")
+        if a.size != b.size:
+            return True
+        box = (max(0, int(x) - half_w), max(0, int(y) - half_h), min(a.width, int(x) + half_w),
+               min(a.height, int(y) + half_h))
+        return ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0] > limit
+    except Exception:
+        return True

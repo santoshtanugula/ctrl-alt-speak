@@ -159,3 +159,50 @@ def test_the_scripted_user_says_no_to_pressing_send_again_past_what_the_task_wan
     assert wants(one, "Send this mail?") and not wants(one, q1)
     assert wants(two, q1) and not wants(two, q1.replace("1x", "2x"))
     assert not wants(Hard("z", "z", "z", [], lambda s: (True, ""), answer=False), "Send this mail?")
+
+
+def _jpeg(colour, size=(400, 300)):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", size, colour).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def test_a_click_planned_on_an_old_picture_is_judged_again_when_the_screen_under_it_changed():
+    import asyncio
+    from types import SimpleNamespace
+
+    from freefall.brain.loop import Brain, region_changed
+    from freefall.commands import parse_line
+    from freefall.safety.gate import Verdict
+    from freefall.types import Frame
+
+    old = Frame(jpeg=_jpeg("#ffffff"), width=400, height=300, t=1.0)
+    new = Frame(jpeg=_jpeg("#2050ff"), width=400, height=300, t=2.5)
+    assert region_changed(old, new, 200, 150) and not region_changed(old, old, 200, 150)
+
+    class Ring:
+        async def wait_for(self, predicate, timeout, poll=0.015):
+            return new if predicate(new) else None
+
+    seen = []
+
+    class Gate:
+        async def assess(self, cmd, frame, context):
+            seen.append(frame)
+            return Verdict("confirm", "risk 1.00: a button that commits", 1.0)
+
+    def me(last):
+        return SimpleNamespace(_last_dispatch_t=last, cfg=SimpleNamespace(dry_run=False), ring=Ring(), gate=Gate(),
+                               task="send it", confirmed=[])
+
+    cmd = parse_line("click 200 150", width=400, height=300)
+    allow = Verdict("allow", "", 0.0)
+    timing = SimpleNamespace(extra={})
+    got = asyncio.run(Brain._recheck_stale(me(2.0), cmd, old, allow, timing))
+    assert got.action == "confirm" and seen == [new] and timing.extra["rechecked"] == "confirm"
+    seen.clear()                                    # nothing was pressed since the picture: no second look
+    assert asyncio.run(Brain._recheck_stale(me(0.5), cmd, old, allow, timing)) is allow and seen == []
