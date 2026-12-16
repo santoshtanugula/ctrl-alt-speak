@@ -50,12 +50,13 @@ def ours() -> set[str]:
              pointer.SHOW_TITLE, panel.TITLE} | set(demodesk.TITLES.values()))
 
 
-def scenes(rng=None):
-    """(scene, task) pairs, tasks from the showcase so every scene has its exact check."""
+def scenes(rng=None, only: list[str] | None = None):
+    """(scene, task) pairs, tasks from the showcase so every scene has its exact check. `only`
+    keeps the scenes whose tasks have passed live twice in a row: the video shows nothing else."""
     from . import showcase
 
     tasks = {t.key: t for t in showcase.build(rng)}
-    return [(s, tasks[s.key]) for s in SCENES]
+    return [(s, tasks[s.key]) for s in SCENES if not only or s.key in only]
 
 
 def plan_text() -> str:
@@ -142,6 +143,7 @@ def caption(picture, lines: list[str], scene_no: int, total: int):
     f_big = skin.font("Instrument-600", int(30 * k))
     f_small = skin.font("Instrument-500", int(22 * k))
     d.text((int(36 * k), h + int(16 * k)), f"{scene_no}/{total}  ·  {lines[0]}", font=f_small, fill="#969EC4")
+    d.text((w - int(36 * k), h + int(16 * k)), REAL_TIME, font=f_small, fill="#7CF3C9", anchor="ra")
     words, rows, cur = lines[1].split(), [], ""
     for word in words:
         trial = (cur + " " + word).strip()
@@ -159,6 +161,76 @@ def caption(picture, lines: list[str], scene_no: int, total: int):
     return out
 
 
+def raise_stage(hwnd: int) -> None:
+    """Put the stage above the windows already open (the practice apps open above it next), without
+    taking the keyboard: otherwise any other open window over the screen drops every frame."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # TOP, no move/size/activate
+
+
+REAL_TIME = "real time"
+
+
+def end_card(size: tuple[int, int], score: str | None, lines: list[str] | None = None):
+    """The closing picture: the name, the measured score (only when given: never made up), and how
+    to check it yourself."""
+    from PIL import Image, ImageDraw
+
+    from . import skin
+
+    w, h = size
+    k = w / 1920
+    out = Image.new("RGB", size, "#141A3A")
+    d = ImageDraw.Draw(out)
+    f_head = skin.font("Bricolage-700", int(84 * k))
+    f_big = skin.font("Instrument-600", int(40 * k))
+    f_small = skin.font("Instrument-500", int(28 * k))
+    y = int(h * 0.30)
+    d.text((w / 2, y), "Ctrl+Alt+Speak", font=f_head, fill="#FFFFFF", anchor="mm")
+    y += int(110 * k)
+    if score:
+        d.text((w / 2, y), score, font=f_big, fill="#7CF3C9", anchor="mm")
+        y += int(70 * k)
+    for line in lines or []:
+        d.text((w / 2, y), line, font=f_small, fill="#C9CEE8", anchor="mm")
+        y += int(46 * k)
+    return out
+
+
+def speech_track(events: list[tuple[float, str]], end: float, out: Path, synth=None, gap: float = 0.15) -> Path | None:
+    """The assistant's own voice (Kokoro, on this PC) for what it said in the video, placed at the
+    moment it said it, written to a WAV file. Never played through the speakers."""
+    if not events:
+        return None
+    try:
+        import numpy as np
+
+        make = synth or __import__("freefall.voice", fromlist=["kokoro_synth"]).kokoro_synth("af_heart")
+    except Exception:
+        return None
+    rate = 24000
+    track = np.zeros(int((end + 3) * rate), dtype="float32")
+    free_at = 0.0
+    for t, text in events:
+        samples, rate_ = make(text)
+        a = np.asarray(samples, dtype="float32")
+        if rate_ != rate:                               # Kokoro is 24 kHz; resample anything else crudely
+            a = np.interp(np.linspace(0, len(a), int(len(a) * rate / rate_)), np.arange(len(a)), a).astype("float32")
+        start = max(t, free_at)                         # never talk over itself
+        i = int(start * rate)
+        if i >= len(track):
+            break
+        n = min(len(a), len(track) - i)
+        track[i:i + n] += a[:n]
+        free_at = start + n / rate + gap
+    from .voice import write_wav
+
+    return write_wav(out, [(track, rate)])
+
+
 def concat_list(frames: list[tuple[float, Path]], end: float) -> str:
     """An ffmpeg concat file: each picture held until the next one starts."""
     out = []
@@ -170,8 +242,9 @@ def concat_list(frames: list[tuple[float, Path]], end: float) -> str:
     return "\n".join(out) + "\n"
 
 
-def write_video(frames: list[tuple[float, object]], end: float, out: Path) -> list[Path]:
-    """MP4 (if ffmpeg is installed) and a GIF next to it. Returns what was written."""
+def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio: Path | None = None) -> list[Path]:
+    """MP4 at 1920x1080 (if ffmpeg is installed), with the speech track when given, and a GIF next to
+    it. Returns what was written."""
     written = []
     out.parent.mkdir(parents=True, exist_ok=True)
     work = out.parent / (out.stem + "-frames")
@@ -186,9 +259,13 @@ def write_video(frames: list[tuple[float, object]], end: float, out: Path) -> li
     if ffmpeg and paths:
         (work / "list.txt").write_text(concat_list(paths, end), encoding="utf-8")
         mp4 = out.with_suffix(".mp4")
-        r = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i",
-                            str(work / "list.txt"), "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30",
-                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)])
+        fit = ("scale=1920:1080:force_original_aspect_ratio=decrease,"
+               "pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x141A3A,fps=30")
+        cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(work / "list.txt")]
+        if audio is not None and Path(audio).exists():
+            cmd += ["-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k", "-shortest"]
+        cmd += ["-vf", fit, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)]
+        r = subprocess.run(cmd)
         if r.returncode == 0:
             written.append(mp4)
     if frames:
@@ -197,7 +274,7 @@ def write_video(frames: list[tuple[float, object]], end: float, out: Path) -> li
         for i, (t, pic) in enumerate(frames):
             until = frames[i + 1][0] if i + 1 < len(frames) else end
             im = pic.copy()
-            im.thumbnail((960, 960))
+            im.thumbnail((800, 800))
             small.append(im.convert("P", palette=1, colors=255))
             durations.append(max(60, int((until - t) * 1000)))
         small[0].save(gif, save_all=True, append_images=small[1:], duration=durations, loop=0, optimize=True)
@@ -232,6 +309,7 @@ def run_stage(seconds: float) -> int:
     back.setAutoFillBackground(True)
     back.setGeometry(int(l / ratio), int(t / ratio), int((r - l) / ratio), int((b - t) / ratio))
     back.show()
+    raise_stage(int(back.winId()))
     g = bar.GlassBar(on_tap=lambda: None, wake_word="chotu")
     seen = {"m": 0.0}
 
@@ -274,18 +352,32 @@ def start_stage(seconds: float) -> subprocess.Popen:
 
 
 # ------------------------------------------------------------------ the run
-def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=print) -> dict:
+def spoken(question: str) -> str:
+    """What the assistant says out loud for a question: the question when it reads as a sentence,
+    else a plain one (the log form names coordinates and scores)."""
+    q = " ".join((question or "").split())
+    if q and not any(ch.isdigit() for ch in q.replace("1x", "")) and "risk" not in q:
+        return q
+    if "again" in q:
+        return "That button was already pressed. Press it again?"
+    return "Should I go ahead with this step?"          # neutral: never claims what the step does
+
+
+def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=print,
+                  score: str | None = None, voice: bool = True, only: list[str] | None = None) -> dict:
     """Run the scenes on the stage and record them. Without `live` (the stage check), opens
     the first scene's apps for 3 s and records, with no model."""
+    folder.mkdir(parents=True, exist_ok=True)
     from . import showcase
     from .orb import ASKING, HEARD, LISTENING, WORKING
     from .record import WindowRecorder, grab_box
     from .safety import voiceconfirm as vc
 
-    plan = scenes() if live else scenes()[:1]
+    plan = scenes(only=only) if live else scenes(only=only)[:1]
     stage = start_stage(60.0 + sum(s.budget_s * 3 for s, _ in plan))
     rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box)
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions
+    speech: list[tuple[float, str]] = []                # (time, words) the assistant says out loud
     results = []
     rec.start()
     try:
@@ -318,9 +410,12 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                     except (OSError, ValueError):
                         q = None
                     if q and not asking:
-                        tell(ASKING, f'{q}  Say "yes" or "no"')
+                        tell(ASKING, f'{spoken(q)}  Say "yes" or "no"')
+                        speech.append((time.monotonic() - rec._t0, spoken(q)))
                         asking = True
                     elif not q and asking:
+                        tell(HEARD, "Answer: yes" if task.answer else "Answer: no")
+                        time.sleep(0.8)
                         tell(WORKING, task.name)
                         asking = False
                     time.sleep(0.15)
@@ -329,6 +424,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                 ok, why = (showcase.show_check(task, states, info) if task.show else task.check(states))
                 results.append({"task": task.key, "passed": ok, "why": why})
                 tell(LISTENING, "Done." if ok else "That did not work.")
+                speech.append((time.monotonic() - rec._t0, "Done." if ok else "That did not work."))
                 time.sleep(2.0)
             finally:
                 showcase.close_apps(procs)
@@ -345,6 +441,12 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
         idx = max((i for m, i in marks if m <= t), default=0)
         scene, task = plan[idx]
         frames.append((t, caption(pic, [scene.shows, f"“{task.prompt}”"], idx + 1, len(plan))))
-    written = write_video(frames, end, out) if frames else []
+    if frames:
+        card = end_card(frames[-1][1].size, score, ["Every task checked exactly, in practice apps with made-up data",
+                                                    "Run the same tasks yourself: python -m freefall opentest"])
+        frames.append((end, card))
+        end += 4.0
+    audio = speech_track(speech, end, out.with_suffix(".wav")) if (voice and live and frames) else None
+    written = write_video(frames, end, out, audio) if frames else []
     return {"frames": len(rec.frames), "dropped": rec.skipped, "seconds": round(end, 1), "results": results,
             "written": [str(p) for p in written]}
