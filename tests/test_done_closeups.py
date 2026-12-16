@@ -49,6 +49,7 @@ def test_the_final_done_check_gets_closeups_and_the_self_check():
     asked = []
     brain.closeups = lambda ids: asked.append(ids) or [Frame(_jpeg(600, 400), 600, 400, 0.0, label="close-up")]
     brain._worked_in()
+    brain._wrote = ["4150"]                          # it typed a number: exact values matter
     seen = {}
 
     async def decide(questions, *, text, images=()):
@@ -71,3 +72,39 @@ def test_no_closeups_without_a_provider_or_any_work():
     brain.closeups = lambda ids: (_ for _ in ()).throw(RuntimeError("boom"))
     brain._worked_ids = {"x": 1}
     assert brain._closeup_pictures() == []           # a failed grab never blocks the done check
+
+
+def test_runs_that_wrote_no_values_get_the_plain_check():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain._worked_ids = {"Notes": 1}
+    assert not brain._writes_values()                 # a delete or a show-me: nothing typed
+    brain._wrote = ["Final plan"]
+    assert not brain._writes_values()                 # a rename in one window: no digits, nothing copied
+    brain._wrote = ["Room 4"]
+    assert brain._writes_values()                     # digits
+    brain._wrote = ["<paste>"]
+    assert brain._writes_values()                     # pasted from somewhere
+    brain._wrote, brain._worked_ids = ["Website copy"], {"Billing": 1, "Sheets": 2}
+    assert brain._writes_values()                     # typed after reading another window
+
+
+def test_the_plain_check_has_no_closeups_or_self_check():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain.task = "Delete the note Old ideas."
+    brain.front_id = lambda: 42
+    brain.foreground = lambda: ("Demo Notes", "python")
+    asked = []
+    brain.closeups = lambda ids: asked.append(ids) or []
+    brain._worked_in()
+    seen = {}
+
+    async def decide(questions, *, text, images=()):
+        seen["text"], seen["images"] = text, list(images)
+        return None
+    brain._decide = decide
+    brain.ring.newest = lambda: Frame(_jpeg(1280, 720), 1280, 720, 0.0)
+    brain._settle = lambda: asyncio.sleep(0)
+    asyncio.run(brain._verify_done("Done."))
+    assert asked == [] and "character by character" not in seen["text"]

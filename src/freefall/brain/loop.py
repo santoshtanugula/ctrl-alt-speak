@@ -193,6 +193,7 @@ class Brain:
         self._seen_fronts: dict[str, Frame] = {}  # window in front -> newest frame taken with it in front
         self._noted_fronts: set[str] = set()  # windows in front while the agent wrote a note
         self._worked_ids: dict[str, int] = {}  # window the agent sent input to or noted in -> handle
+        self._wrote: list[str] = []  # text this task typed (or "<paste>"), for the exact-values check
         # Full-resolution close-ups of those windows for the final done check: (handles) -> pictures.
         # The caller crops them from a never-look-masked grab; the judge gets no titles.
         self.closeups: Callable[[list[int]], list[Frame]] | None = None
@@ -872,6 +873,10 @@ class Brain:
                     # only something that really went out can have finished the task
                     self._turn_mutated = True
                     self._worked_in()
+                    if cmd.verb == "type":
+                        self._wrote.append(str(cmd.args.get("text", "")))
+                    elif cmd.verb == "press" and list(cmd.args.get("keys", []))[-2:] == ["control", "v"]:
+                        self._wrote.append("<paste>")
                 if not self.cfg.dry_run and cmd.verb in MUTATING:
                     w = asyncio.create_task(self._watch_app_response(timing))
                     watchers.append(w)
@@ -1209,6 +1214,15 @@ class Brain:
         if key and hwnd:
             self._worked_ids[key] = hwnd
 
+    def _writes_values(self) -> bool:
+        """Whether this run wrote values that must be exactly right: it typed text with digits in
+        it, pasted, or typed after working in more than one window (text read from another one).
+        Only then does the final check read close-ups value by value: offline, asking that of every
+        task also refused correct note renames, deletes and show-me runs."""
+        if any(t == "<paste>" or any(ch.isdigit() for ch in t) for t in self._wrote):
+            return True
+        return bool(self._wrote) and len(self._worked_ids) > 1
+
     def _closeup_pictures(self) -> list[Frame]:
         """Full-resolution close-ups of the windows the agent worked in, newest last, at most 3.
 
@@ -1276,7 +1290,7 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
-        close = self._closeup_pictures()
+        close = self._closeup_pictures() if self._writes_values() else []
         if close:
             note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
                      "exact values.")
@@ -1286,7 +1300,7 @@ class Brain:
             # was once accepted as done because the screen agreed with that sentence.
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
                   f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}{self._committed_note()}"
-                  f"{SELF_CHECK}"),
+                  f"{SELF_CHECK if close else ''}"),
             images=pictures + close,
         )
         if not answers:
@@ -1310,6 +1324,7 @@ class Brain:
         self._seen_fronts = {}
         self._noted_fronts = set()
         self._worked_ids = {}
+        self._wrote = []
         self._nudged = set()
         start = self.clock.now()
         active = self.tasks.active()
