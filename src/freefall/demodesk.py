@@ -15,8 +15,11 @@ from pathlib import Path
 
 TITLES = {"mail": "Demo Mail", "sheet": "Demo Sheet", "form": "Demo Form",
           "invoice": "Demo Invoice", "files": "Demo Files"}
-PLACES = {"invoice": "430x330+40+40", "sheet": "560x330+500+40", "mail": "760x400+40+410",
-          "form": "430x400+830+410", "files": "430x330+1090+40"}
+# Where each app opens, in design pixels for a 1280 x 672 desktop (a 1920 x 1080 screen at
+# 150% with the taskbar), scaled to the real screen: they tile without overlapping.
+# (width, height, left, top of the inside; the title bar adds about 30 more)
+PLACES = {"invoice": (400, 270, 10, 10), "sheet": (470, 270, 420, 10), "files": (370, 270, 900, 10),
+          "mail": (760, 310, 10, 320), "form": (480, 310, 780, 320)}
 FONT = ("Segoe UI", 11)
 CITIES = ["Hyderabad", "Pune", "Chennai", "Kochi", "Jaipur", "Indore"]
 PLANS = ["Basic", "Pro", "Team"]
@@ -92,11 +95,11 @@ def build_mail(tk, ttk, root, data):
     state = {"sent": [], "opened": None}
     top = tk.Frame(root)
     top.pack(fill="both", expand=True, padx=10, pady=(10, 4))
-    lst = tk.Listbox(top, font=FONT, width=34, height=6, exportselection=False)
+    lst = tk.Listbox(top, font=FONT, width=34, height=4, exportselection=False)
     for m in inbox:
         lst.insert("end", f"{m['from']}: {m['subject']}")
     lst.pack(side="left", fill="y")
-    reading = tk.Text(top, font=FONT, wrap="word", height=6, state="disabled", bg="#f4f5f8")
+    reading = tk.Text(top, font=FONT, wrap="word", height=4, state="disabled", bg="#f4f5f8")
     reading.pack(side="left", fill="both", expand=True, padx=(8, 0))
 
     def show(_e=None):
@@ -120,7 +123,7 @@ def build_mail(tk, ttk, root, data):
     subject = tk.Entry(form, font=FONT, width=60)
     subject.grid(row=1, column=1, sticky="we", pady=1)
     tk.Label(form, text="Message", font=FONT, width=8, anchor="nw").grid(row=2, column=0, sticky="n")
-    body = tk.Text(form, font=FONT, height=4, width=60, wrap="word")
+    body = tk.Text(form, font=FONT, height=3, width=60, wrap="word")
     body.grid(row=2, column=1, sticky="we", pady=1)
     status = tk.Label(form, text="", font=FONT, fg="#177245", anchor="w")
     status.grid(row=3, column=1, sticky="w")
@@ -155,7 +158,7 @@ def build_form(tk, ttk, root, data):
     pf = tk.Frame(f)
     pf.grid(row=3, column=1, sticky="w")
     for p in data.get("plans", PLANS):
-        tk.Radiobutton(pf, text=p, font=FONT, variable=plan, value=p).pack(side="left")
+        tk.Radiobutton(pf, text=p, font=FONT, variable=plan, value=p, tristatevalue="-").pack(side="left")
     news = tk.BooleanVar(value=False)
     tk.Checkbutton(f, text="Send me the newsletter", font=FONT, variable=news).grid(row=4, column=1, sticky="w")
     tk.Label(f, text="Notes", font=FONT, anchor="nw").grid(row=5, column=0, sticky="nw")
@@ -178,7 +181,7 @@ def build_form(tk, ttk, root, data):
 
 def build_files(tk, ttk, root, data):
     state = {"files": list(data.get("files", [])), "deleted": []}
-    lst = tk.Listbox(root, font=FONT, height=8, exportselection=False)
+    lst = tk.Listbox(root, font=FONT, height=6, exportselection=False)
     lst.pack(fill="both", expand=True, padx=10, pady=(10, 4))
 
     def fill():
@@ -190,7 +193,7 @@ def build_files(tk, ttk, root, data):
     row = tk.Frame(root)
     row.pack(fill="x", padx=10, pady=(0, 10))
     tk.Label(row, text="New name", font=FONT).pack(side="left")
-    new = tk.Entry(row, font=FONT, width=18)
+    new = tk.Entry(row, font=FONT, width=12)
     new.pack(side="left", padx=4)
 
     def rename():
@@ -221,9 +224,17 @@ def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: 
         print(f"unknown app {kind!r}; choose from: {', '.join(BUILDERS)}")
         return 2
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    try:  # real screen pixels everywhere: sharp text, and "boxes" match what run --mark expects
+        from .winplatform import ensure_dpi_aware
+
+        ensure_dpi_aware()
+    except Exception:
+        pass
     root = tk.Tk()
     root.title(TITLES[kind])
-    root.geometry(PLACES[kind])
+    scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
+    w, h, x, y = (int(v * scale) for v in PLACES[kind])
+    root.geometry(f"{w}x{h}+{x}+{y}")
     snapshot = BUILDERS[kind](tk, ttk, root, data)
 
     def tick():
