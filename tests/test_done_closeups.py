@@ -59,7 +59,7 @@ def test_the_final_done_check_gets_closeups_and_the_self_check():
     brain.ring.newest = lambda: Frame(_jpeg(1280, 720), 1280, 720, 0.0)
     brain._settle = lambda: asyncio.sleep(0)
     asyncio.run(brain._verify_done("Done."))
-    assert asked == [[42]]
+    assert asked and all(a == [42] for a in asked)          # taken again until the window is steady
     assert seen["images"][-1].label == "close-up"
     assert "character by character" in seen["text"]
     assert "Demo Sheet" not in seen["text"]          # no window titles go to the judge
@@ -108,3 +108,52 @@ def test_the_plain_check_has_no_closeups_or_self_check():
     brain._settle = lambda: asyncio.sleep(0)
     asyncio.run(brain._verify_done("Done."))
     assert asked == [] and "character by character" not in seen["text"]
+
+
+def test_a_rename_is_not_asked_to_find_the_old_value():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain.task = 'In the "Demo Files" window, rename report-draft.txt to report-2026.txt.'
+    assert "do not look for it" in brain._self_check()
+    brain.task = "Copy the three amounts from the invoice into column B."
+    assert "where it came from" in brain._self_check()
+
+
+def test_a_rename_in_one_window_gets_the_plain_check_even_with_digits():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain.task = 'In the "Demo Files" window, rename report-draft.txt to report-2026.txt.'
+    brain._worked_ids, brain._wrote = {"Files": 1}, ["report-2026.txt"]
+    assert not brain._writes_values()
+    brain._worked_ids = {"Files": 1, "Sheet": 2}                # copied from another window: exact values matter
+    assert brain._writes_values()
+
+
+def test_the_overlapped_early_check_reads_exact_values_too():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain.task = "Copy the invoice lines into the sheet."
+    brain.front_id = lambda: 42
+    brain.foreground = lambda: ("Demo Sheet", "python")
+    brain.closeups = lambda ids: [Frame(_jpeg(600, 400), 600, 400, 0.0, label="close-up")]
+    brain._worked_in()
+    brain._wrote = ["4550"]
+    seen = {}
+
+    async def decide(questions, *, text, images=()):
+        seen["text"], seen["images"] = text, list(images)
+        return None
+    brain._decide = decide
+    brain.ring.newest = lambda: Frame(_jpeg(1280, 720), 1280, 720, 0.0)
+    asyncio.run(brain._early_done())
+    assert seen["images"][-1].label == "close-up" and "character by character" in seen["text"]
+
+
+def test_closeups_wait_until_the_window_stops_changing():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain._worked_ids = {"Sheet": 42}
+    shots = iter([b"B1", b"B1B2", b"B1B2B3B4", b"B1B2B3B4"])
+    brain.closeups = lambda ids: [Frame(next(shots), 600, 400, 0.0, label="close-up")]
+    got = asyncio.run(brain._steady_closeups(gap_s=0))
+    assert got[0].jpeg == b"B1B2B3B4"

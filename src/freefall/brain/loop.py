@@ -71,6 +71,15 @@ SELF_CHECK = ("\nBefore you answer: list every value this task copies or writes 
               "For each one, read it in the pictures, character by character, where it came from (or in the "
               "task text) and where it was put. Answer yes only if every value is exactly right and in exactly "
               "the right place (the right cell, the title versus the body).")
+# A rename, move or replace takes the old value away: asking to find each value "where it came from"
+# made the judge look for the old file name, not find it, and refuse correct renames.
+SELF_CHECK_REPLACE = ("\nBefore you answer: list every new value this task writes (names, numbers, titles, lines). "
+                      "For each one, read it in the pictures, character by character, where it was put, and "
+                      "compare it with the task text. The old value is meant to be gone: do not look for it. The item "
+                      "showing its new value where the old one was, with the old one gone and the form empty "
+                      "again, is what success looks like: no other proof of the action is needed. "
+                      "Answer yes only if every new value is exactly right and in exactly the right place.")
+REPLACES = re.compile(r"\b(rename|renamed|move|moved|replace|replaced|change\s+\S+\s+to|swap)\b", re.I)
 
 
 @dataclass
@@ -1288,11 +1297,18 @@ class Brain:
         if key and hwnd:
             self._worked_ids[key] = hwnd
 
+    def _self_check(self) -> str:
+        return SELF_CHECK_REPLACE if REPLACES.search(getattr(self, "task", None) or "") else SELF_CHECK
+
     def _writes_values(self) -> bool:
         """Whether this run wrote values that must be exactly right: it typed text with digits in
         it, pasted, or typed after working in more than one window (text read from another one).
         Only then does the final check read close-ups value by value: offline, asking that of every
         task also refused correct note renames, deletes and show-me runs."""
+        if REPLACES.search(getattr(self, "task", None) or "") and len(self._worked_ids) <= 1:
+            # A rename or replace in one window: offline, close-ups still made the judge refuse a
+            # correct rename ("report-draft.txt is not visible") even when told not to look for it.
+            return False
         if any(t == "<paste>" or any(ch.isdigit() for ch in t) for t in self._wrote):
             return True
         return bool(self._wrote) and len(self._worked_ids) > 1
@@ -1311,6 +1327,21 @@ class Brain:
         except Exception as exc:
             self.print(f"close-ups failed: {type(exc).__name__}: {str(exc)[:120]}")
             return []
+
+    async def _steady_closeups(self, tries: int = 6, gap_s: float = 0.35) -> list[Frame]:
+        """Close-ups once the windows stop changing.
+
+        Live, the overlapped early check took its close-up while the typing was still landing
+        (B1 filled, B2..B4 empty), rightly said "not done", and the planner typed the values
+        again: B1 ended as '48004800' after 20 turns."""
+        close = self._closeup_pictures()
+        for _ in range(tries if close else 0):
+            await asyncio.sleep(gap_s)
+            again = self._closeup_pictures()
+            if [f.jpeg for f in again] == [f.jpeg for f in close]:
+                return again
+            close = again
+        return close
 
     def _judge_pictures(self, frame: Frame) -> tuple[list[Frame], str]:
         """Pictures for the done check: the screen now, and, when the task went through
@@ -1347,12 +1378,20 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
+        # The same exact-values reading as the final check: live, the 4555-for-4550 sheet was
+        # ended right here, by this overlapped check, with p=1.00.
+        close = await self._steady_closeups() if self._writes_values() else []
+        if close:
+            note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
+                     "exact values.")
         answers = await self._decide(
             [dq.step_done()],
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete.{note}"
-                  f"{self._committed_note()}"),
-            images=pictures,
+                  f"{self._committed_note()}{self._self_check() if close else ''}"),
+            images=pictures + close,
         )
+        self._log("done_check", path="early", pictures=len(pictures), closeups=len(close),
+                  self_check=("replace" if REPLACES.search(self.task or "") else "values") if close else None)
         if not answers or answers[0].probability is None:
             return None
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
@@ -1364,7 +1403,7 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
-        close = self._closeup_pictures() if self._writes_values() else []
+        close = await self._steady_closeups() if self._writes_values() else []
         if close:
             note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
                      "exact values.")
@@ -1374,9 +1413,11 @@ class Brain:
             # was once accepted as done because the screen agreed with that sentence.
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
                   f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}{self._committed_note()}"
-                  f"{SELF_CHECK if close else ''}"),
+                  f"{self._self_check() if close else ''}"),
             images=pictures + close,
         )
+        self._log("done_check", path="final", pictures=len(pictures), closeups=len(close),
+                  self_check=("replace" if REPLACES.search(getattr(self, "task", None) or "") else "values") if close else None)
         if not answers:
             return None
         p = answers[0].probability
