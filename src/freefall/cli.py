@@ -460,9 +460,10 @@ async def _run_async(args, cfg: Config) -> int:
         brain.own_boxes = own_boxes
         brain.own_at = own_window_at
         brain.front_id = foreground_hwnd
-        from .winplatform import front_popups
+        from .winplatform import front_popups, window_rect
 
         brain.popups = front_popups
+        brain.popup_rect = window_rect
         brain.executor.front_id = foreground_hwnd
         brain.closeups = _closeups(capturer, brain.never_look)
         if live:

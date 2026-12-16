@@ -225,6 +225,19 @@ def front_popups() -> frozenset[int]:
     return frozenset(found)
 
 
+def window_rect(h: int) -> tuple[float, float, float, float] | None:
+    """A window's screen rectangle in physical pixels (the process is DPI aware)."""
+    if not is_windows():
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    r = wintypes.RECT()
+    if not ctypes.windll.user32.GetWindowRect(wintypes.HWND(h), ctypes.byref(r)):
+        return None
+    return float(r.left), float(r.top), float(r.right), float(r.bottom)
+
+
 def window_matches(want: str, window: tuple[str, str] | None) -> bool:
     """True when `want` names the window in front: part of its title or its program name."""
     if not window or not want.strip():

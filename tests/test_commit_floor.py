@@ -618,3 +618,22 @@ def test_an_even_answer_holds_the_submit():
     brain, gate, decider = _form_brain(0.5, script)
     asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
     assert gate.pressed == {} and brain._fields_held == {"submit": 1}
+
+
+def test_the_turn_after_a_list_opened_gets_its_close_up():
+    brain, gate, decider = _live_form(0.9, ['click 200 150\ntype "Pune"\n', 'done "ok"\n'])
+    opened = []
+    brain.popups = lambda: frozenset(opened)
+    brain.popup_rect = lambda h: (0.0, 0.0, 400.0, 300.0)
+    real = brain.executor.execute
+
+    async def execute(cmd, frame):
+        r = await real(cmd, frame)
+        if cmd.verb == "click":
+            opened.append(7)
+        return r
+
+    brain.executor.execute = execute
+    asyncio.run(brain.run("Fill in the form: city Pune."))
+    call = brain.provider.calls[1]
+    assert "drop-down list is open" in call["messages"][1].content

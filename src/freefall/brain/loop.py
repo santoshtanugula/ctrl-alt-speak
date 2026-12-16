@@ -222,6 +222,8 @@ class Brain:
         self.popups: Callable[[], frozenset[int]] | None = None
         self._popups_before: frozenset[int] | None = None
         self._popup_click_t = 0.0
+        self.popup_rect: Callable[[int], tuple[float, float, float, float] | None] | None = None
+        self._open_list: tuple[float, float, float, float] | None = None
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
@@ -907,6 +909,17 @@ class Brain:
             focused=self._focused(),
             windows=None if self.cfg.dry_run else self._windows(),
         )
+        if self._open_list is not None and frames:
+            from .listruler import list_closeup
+
+            try:
+                got = list_closeup(frames[-1], self._open_list, self.space)
+            except Exception:
+                got = None
+            if got:
+                self.extra_images.append(got[0])
+                context += "\n" + got[1]
+        self._open_list = None
         self.feedback = []
         if self.keep_frame is not None and frames:
             self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
@@ -1367,6 +1380,11 @@ class Brain:
             new = self.popups() - before
         except Exception:
             return
+        if new and self.popup_rect is not None:
+            try:
+                self._open_list = self.popup_rect(max(new))
+            except Exception:
+                self._open_list = None
         if new:
             self._skip_rest = "that click opened a drop-down list"
             self.feedback.append(
