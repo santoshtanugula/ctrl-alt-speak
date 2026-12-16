@@ -24,7 +24,7 @@ from ..commands import MUTATING, NORM1000, Command, LineParser, Rejected, coordi
 from ..decide import base as dq
 from ..decide.base import Decider
 from ..providers.base import Message, Provider
-from ..safety.gate import SafetyGate, Verdict
+from ..safety.gate import NEAR, SafetyGate, Verdict
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
@@ -181,6 +181,14 @@ class Brain:
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
         self.own_at: Callable[[int, int], bool | None] | None = None  # is this point on our own window?
         self._typed: dict[str, int] = {}  # text -> times typed this run
+        # Clicks of this turn and of the last one, (x, y, was it the turn's last input). A real run
+        # clicked Calendar's Add twice: the new event was below the visible rows, the next picture
+        # looked the same, and the event was added twice.
+        self._turn_clicks: list[list] = []
+        self._prev_clicks: list[list] = []
+        self._turn_kinds: set[str] = set()
+        self._repeat_held: set[tuple[int, int]] = set()
+        self._click_only_turns = 0
         self._nudged: set[str] = set()  # texts whose first repeat was held back once
         self._enter_owed: str | None = None  # input cut off after an Enter and not yet sent
         self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
@@ -424,6 +432,14 @@ class Brain:
                 )
             else:
                 self._typed[text] = self._typed.get(text, 0) + 1
+        if (not self.cfg.dry_run and self._skip_rest is None and cmd.verb in ("click", "double")
+                and self._repeats_button(cmd, frame)):
+            self._skip_rest = "you pressed that same button at the end of your last turn"
+            self.feedback.append(
+                f"Held back {cmd.as_written}: {self._skip_rest}, and pressing it twice can add or send "
+                "something twice. First check whether the first press worked: the result may be out of "
+                "view (scroll the list, calendar or page, or inspect the area). If it really did nothing, "
+                "send the click again.")
         if (not self.cfg.dry_run and self._skip_rest is None and self._front_is_new
                 and cmd.verb in ("click", "double", "drag", "scroll")):
             # Live: clicks written in the same turn as the focus that brought another window forward
@@ -562,6 +578,12 @@ class Brain:
         before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
         res = await self.executor.execute(cmd, frame)
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
+        if cmd.verb in MUTATING | {"inspect"}:
+            self._turn_kinds.add(cmd.verb)
+            for c in self._turn_clicks:
+                c[2] = False                      # no longer the turn's last input
+            if cmd.verb in ("click", "double") and res.error is None:
+                self._turn_clicks.append([cmd.args.get("x"), cmd.args.get("y"), True, True])
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
             self._click_probe = (cmd, before) if before is not None else None
@@ -808,6 +830,7 @@ class Brain:
         self._skip_rest = None
         self._front_is_new = False
         self._look_first = False
+        self._rotate_clicks(hints_out=hints)
         a = self.tasks.active()
         context = build_context(
             task=self.task,
@@ -1021,6 +1044,8 @@ class Brain:
             first = await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
             # The first changed frame can show a line half typed or a window half drawn; the
             # done check then said "not done" about text that was there a moment later.
+            if first is None and self._turn_clicks and self._turn_clicks[-1][2]:
+                self._turn_clicks[-1][3] = False        # the screen did not react to it
             if first is None:
                 # No change was reported. Still never judge a frame from before the input: a
                 # real grab took ~1 s and landed just after the wait had given up.
@@ -1119,6 +1144,53 @@ class Brain:
                 f"pressed in this task: {names}. A form that is empty again, or an item that is gone, is what "
                 "success looks like after such a button.")
 
+    def _rotate_clicks(self, hints_out: list[str]) -> None:
+        """At a turn's start: last turn's clicks become "previous"; count turns of clicking only."""
+        kinds, self._turn_kinds = self._turn_kinds, set()
+        self._prev_clicks, self._turn_clicks = self._turn_clicks, []
+        if kinds and kinds <= {"click", "double", "move"} and not any(c[3] for c in self._prev_clicks):
+            # Only turns where no click made the screen react: a form filled by clicking day
+            # buttons and cells is normal (464 click-only turns in 3,298 saved ones).
+            self._click_only_turns += 1
+        elif kinds:
+            self._click_only_turns = 0
+        if self._click_only_turns >= 3:
+            # A real run clicked around an open mail 19 times, never typed, never scrolled, and ran
+            # out of turns: what it needed was squeezed out of view.
+            hints_out.append(
+                f"Your clicks changed nothing on screen for {self._click_only_turns} turns in a row. What you need is probably out of view or too small: scroll that part of the window, "
+                "or inspect X Y W H to see it closer, before clicking again.")
+
+    def _repeats_button(self, cmd: Command, frame) -> bool:
+        """This click presses again the button that ended the last turn, with no typing in between.
+        Held back once per spot. A button named like Next, a tab or a field is never held."""
+        if not self._prev_clicks or self._turn_kinds - {"move"}:
+            return False
+        x, y = cmd.args.get("x"), cmd.args.get("y")
+        if x is None or y is None:
+            return False
+        # Only a press the app reacted to: on 3,298 saved turns, holding after a dead first press
+        # was wrong 129 times in 145 (it was a retry); after a press that worked, never.
+        last = [c for c in self._prev_clicks if c[2] and c[3]]
+        if not any(abs(c[0] - x) <= NEAR and abs(c[1] - y) <= NEAR for c in last):
+            return False
+        spot = (round(x / NEAR), round(y / NEAR))
+        if spot in self._repeat_held:
+            return False
+        label = ""
+        label_at = getattr(self.gate, "label_at", None)
+        if label_at is not None and frame is not None:
+            try:
+                label = (label_at(cmd, frame) or "").strip()
+            except Exception:
+                label = ""
+        if label and not ACTS.search(label):
+            return False
+        if not label and not any(abs(c[0] - x) <= SAME_SPOT and abs(c[1] - y) <= SAME_SPOT for c in last):
+            return False      # no name to go by: only the very same spot counts as the same button
+        self._repeat_held.add(spot)
+        return True
+
     def _note_dead_click(self) -> None:
         """Tell the planner when a click changed nothing at all. A real run clicked beside
         the Send button, saw no "Sent", and said done four times. Only an exactly unchanged
@@ -1135,6 +1207,8 @@ class Brain:
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+            if self._turn_clicks and self._turn_clicks[-1][2]:
+                self._turn_clicks[-1][3] = False
 
     @staticmethod
     def _nothing_changed(before: bytes, after: bytes, x=None, y=None) -> bool:
@@ -1263,6 +1337,9 @@ class Brain:
         self._done_refused = 0
         self._click_probe = None
         self._committed = []
+        self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
+        self._repeat_held = set()
+        self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):
             self.gate.pressed = {}
             self.gate.pressed_at = []
@@ -1419,6 +1496,10 @@ def timing_table(timings: list[ActionTiming]) -> str:
 
 
 # Words in the user's own request that mean a button has to be pressed for the task to count.
+SAME_SPOT = 6   # screenshot pixels: a repeated click with no button name to go by
+# Buttons that make something happen once per press (a second press adds or sends again).
+ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|send|post|confirm|done|"
+                  r"reply|forward|pay|buy|order|publish|share|invite|upload|import|delete|remove)\b", re.I)
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 
 def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
