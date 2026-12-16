@@ -465,6 +465,13 @@ def build_notes(tk, ttk, root, data):
 
     lst.bind("<<ListboxSelect>>", chosen)
     title.bind("<KeyRelease>", edited)
+
+    def title_enter(_e=None):                 # as in common notes apps: Enter after the title goes to the body
+        body.focus_set()
+        body.mark_set("insert", "1.0")
+        return "break"
+
+    title.bind("<Return>", title_enter)
     body.bind("<KeyRelease>", edited)
     body.bind("<<Paste>>", lambda e: root.after(10, edited))
     new_b = tk.Button(buttons, text="New", font=FONT, width=6, command=new)
