@@ -969,6 +969,55 @@ def cmd_showcase(args) -> int:
     return 0 if all(s.passed for s in scores) else 1
 
 
+def cmd_opentest(args) -> int:
+    """Score ANY desktop agent on the same tasks with the same exact checks."""
+    import json as _json
+
+    from . import opentest as bench
+    from . import scorecard as sc
+
+    tasks, left = bench.neutral_tasks()
+    if args.tasks:
+        want = [t.strip() for t in args.tasks.split(",") if t.strip()]
+        unknown = [t for t in want if t not in {x.key for x in tasks}]
+        if unknown:
+            print(f"unknown or left-out task(s): {', '.join(unknown)}")
+            return 2
+        tasks = [t for t in tasks if t.key in want]
+    if not (args.agent_cmd or args.manual):
+        print(f"{len(tasks)} tasks any agent can be given ({len(left)} left out: they need our own assistant).")
+        for t in tasks:
+            print(f"  {t.key:22} {t.group:12} {t.name}")
+        print('\nRun: opentest --agent "name and version" --agent-cmd "youragent run {task}"   or   --manual')
+        return 0
+    if not args.agent:
+        print('say which agent this is: --agent "name and version"')
+        return 2
+    if sys.platform != "win32":
+        print("The practice apps and checks run on Windows only for now.")
+        return 2
+    try:
+        runner = bench.command_runner(args.agent_cmd) if args.agent_cmd else bench.manual_runner()
+        if args.agent_cmd:
+            bench.command_for(args.agent_cmd, "x", Path("x"))
+    except ValueError as exc:
+        print(str(exc))
+        return 2
+    print("This opens practice apps with made-up data and lets the agent work in them. "
+          "Close private windows first: another agent may look at or click anything on screen.")
+    if not args.yes and input("Type 'go' to start: ").strip() != "go":
+        print("aborted")
+        return 2
+    folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "opentest"
+    scores = bench.run(args.agent, tasks, folder, runner, timeout=args.timeout)
+    print("\n" + sc.table(scores))
+    saved = sc.save(scores, folder)
+    card = bench.summary(args.agent, scores, left)
+    saved.with_suffix(".summary.json").write_text(_json.dumps(card, indent=2), encoding="utf-8")
+    print(f"\n{card['agent']}: {card['passed']} of {card['tasks']} passed. Results: {saved}")
+    return 0
+
+
 def cmd_hundred(args) -> int:
     """The road to 100: the list by group, and the board of tiles (latest results folded in)."""
     from . import board
@@ -1228,6 +1277,15 @@ def build_parser() -> argparse.ArgumentParser:
     da.add_argument("--seconds", type=float, default=180.0, help="close by itself after this long")
     da.add_argument("--focus", action="store_true")
     da.set_defaults(func=cmd_demoapp)
+    be = sub.add_parser("opentest", help="score ANY desktop agent on the same tasks with the same exact checks")
+    be.add_argument("--agent", help="the agent's name and version, as it should appear in results")
+    be.add_argument("--agent-cmd", help='its command line; {task} is replaced by the task, {task_file} by a file')
+    be.add_argument("--manual", action="store_true", help="you give each task to the agent yourself")
+    be.add_argument("--tasks", help="comma-separated task keys (default: all)")
+    be.add_argument("--timeout", type=float, default=240.0, help="seconds allowed per task")
+    be.add_argument("--yes", action="store_true", help="skip the start question")
+    be.add_argument("--out-dir")
+    be.set_defaults(func=cmd_opentest)
     sw = sub.add_parser("showcase", help="hard many-step tasks across practice apps (exact checks)")
     sw.add_argument("--model", action="append", help="vendor:model to score; repeat to race several")
     sw.add_argument("--tasks", help="comma-separated task keys (default: all)")

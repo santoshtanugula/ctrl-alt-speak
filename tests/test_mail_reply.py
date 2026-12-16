@@ -1,8 +1,11 @@
 """The practice mail acts like a real mail program: Reply fills in the sender's address and
 "Re: subject", Reply all adds the others, Forward carries the mail, New clears the form."""
 import re
-import tkinter as tk
-from tkinter import ttk
+
+import pytest
+
+tk = pytest.importorskip("tkinter")
+from tkinter import ttk  # noqa: E402
 
 import pytest
 
