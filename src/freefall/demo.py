@@ -31,17 +31,44 @@ GIF_STEP_S = 0.25  # the GIF thumbnail keeps at most one picture per this many s
 @dataclass(frozen=True)
 class Scene:
     key: str            # a showcase task
-    shows: str          # what the viewer should notice
+    shows: str          # one short plain sentence: what is happening (the big caption line)
     budget_s: float     # rough time on screen
+    latin: str = ""     # the request in Latin letters, when the caption font cannot shape its script
 
 
+# The strongest moment first: it asks before Send, you hear the question and the yes.
 SCENES = [
-    Scene("show-send", "Show me: the outline lands on the Send button, nothing is clicked", 9),
-    Scene("inv2sheet", "The pointer glides between two apps; formulas in the sheet", 22),
-    Scene("reply", "It asks once, before Send; a spoken yes lets it go", 16),
-    Scene("three-apps", "Three apps in one sentence", 24),
-    Scene("hi-note", "Asked in Hindi", 12),
+    Scene("reply", "Replies to a mail with a number it finds in another app. Asks before it sends.", 16),
+    Scene("inv2sheet", "Copies an invoice into a spreadsheet, line by line.", 12),
+    Scene("show-send", "Asked where something is, it points to it and clicks nothing.", 8),
+    Scene("hi-note", "Understands Hindi: a shopping note, one item per line.", 10,
+          latin='"Demo Notes" window mein Shopping naam ka naya note banao. Usmein doodh, ande aur chawal '
+                'likho, har ek alag line par.  (Hindi, shown here in Latin letters)'),
+    Scene("three-apps", "Three apps, one sentence: reads a total, types it, sends it.", 24),
 ]
+
+# Each scene laid out to fill the stage: (inside width, inside height, left, top of the window) in
+# design pixels (1280 x 672, as demodesk.PLACES); the title bar adds about 31 to the height. Windows
+# start below a free band at the top where the bar lives, so it never covers one; even 27 px gutters
+# (40 screen pixels at 150%).
+BAND = 120                       # design pixels kept free for the bar
+TITLE_H = 31
+_TOP = BAND                      # a window that starts right under the band
+_H = 672 - 27 - _TOP - TITLE_H   # inside height of a window that reaches the bottom margin
+LAYOUTS = {
+    "reply": {"invoice": (418, _H, 27, _TOP), "mail": (777, _H, 474, _TOP)},
+    "inv2sheet": {"invoice": (518, _H, 27, _TOP), "sheet": (677, _H, 574, _TOP)},
+    "show-send": {"mail": (898, _H, 191, _TOP)},
+    "hi-note": {"notes": (898, _H, 191, _TOP)},
+    "three-apps": {"invoice": (398, 290, 27, _TOP),
+                   "sheet": (398, _H - 290 - 27 - TITLE_H, 27, _TOP + TITLE_H + 290 + 27),
+                   "mail": (797, _H, 454, _TOP)},
+}
+STAGE_COLOUR = "#262D5E"         # our ink family: the light windows stand out
+MAX_HOLD_S = 0.6                 # an unchanged picture stays at most this long ("pauses shortened")
+END_CARD_S = 3.0
+DONE_HOLD_S = 0.8               # the clean "Done." picture, then straight to the next scene
+GIF_SECONDS = 20.0               # the GIF is the opening only
 
 
 def ours() -> set[str]:
@@ -133,37 +160,132 @@ def stage_box(_title=None):
 
 
 # ------------------------------------------------------------------ captions and video
-def caption(picture, lines: list[str], scene_no: int, total: int):
-    """A band under the picture: the request, wrapped to two lines, and the scene number."""
+def caption(picture, lines: list[str], scene_no: int, total: int, took: float | None = None):
+    """A band under the picture. Big: one plain sentence of what is happening. Small: the real
+    request, exactly as given (two lines at most). Right: the tag and the scene's true elapsed time."""
     from PIL import Image, ImageDraw
 
     from . import skin
 
-    w, h = picture.size
-    k = w / 1920
-    band = int(118 * k)
+    pw, h = picture.size
+    k = pw / 1920
+    band = int(150 * k)
+    # 16:9 exactly, the sides filled with the stage colour: the video needs no padding (dark strips
+    # beside the stage showed its edge).
+    w = max(pw, round((h + band) * 16 / 9))
     out = Image.new("RGB", (w, h + band), "#141A3A")
-    out.paste(picture, (0, 0))
+    out.paste(Image.new("RGB", (w, h), STAGE_COLOUR), (0, 0))
+    out.paste(picture, ((w - pw) // 2, 0))
     d = ImageDraw.Draw(out)
-    f_big = skin.font("Instrument-600", int(30 * k))
+    f_big = skin.font("Instrument-600", int(34 * k))
     f_small = skin.font("Instrument-500", int(22 * k))
-    d.text((int(36 * k), h + int(16 * k)), f"{scene_no}/{total}  ·  {lines[0]}", font=f_small, fill="#969EC4")
-    d.text((w - int(36 * k), h + int(16 * k)), REAL_TIME, font=f_small, fill="#7CF3C9", anchor="ra")
-    words, rows, cur = lines[1].split(), [], ""
-    for word in words:
+    f_tag = skin.font("Instrument-500", int(20 * k))
+    left, right = int(36 * k), w - int(36 * k)
+    tag_w = int(250 * k)
+    d.text((left, h + int(16 * k)), f"{scene_no}/{total}", font=f_tag, fill="#969EC4")
+    d.text((left + int(52 * k), h + int(12 * k)), _fit_line(d, lines[0], f_big, right - tag_w - left - 52 * k),
+           font=f_big, fill="#FFFFFF")
+    d.text((right, h + int(14 * k)), TAG, font=f_tag, fill="#7CF3C9", anchor="ra")
+    if took is not None:
+        d.text((right, h + int(40 * k)), f"real time {took:.0f} s", font=f_tag, fill="#969EC4", anchor="ra")
+    rows = _wrap(d, lines[1], f_small, right - left, 2)
+    for n, row in enumerate(rows):
+        d.text((left, h + int((70 + n * 30) * k)), row, font=f_small, fill="#B7BEDF")
+    return out
+
+
+def _fit_line(d, text: str, fnt, width: float) -> str:
+    if d.textlength(text, font=fnt) <= width:
+        return text
+    while text and d.textlength(text + "…", font=fnt) > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def _wrap(d, text: str, fnt, width: float, most: int) -> list[str]:
+    rows, cur = [], ""
+    for word in text.split():
         trial = (cur + " " + word).strip()
-        if d.textlength(trial, font=f_big) <= w - 72 * k:
+        if d.textlength(trial, font=fnt) <= width:
             cur = trial
         else:
             rows.append(cur)
             cur = word
     rows.append(cur)
-    if len(rows) > 2:
-        rows = rows[:2]
-        rows[1] = rows[1][: max(0, len(rows[1]) - 1)] + "…"
-    for i, row in enumerate(rows):
-        d.text((int(36 * k), h + int((48 + i * 34) * k)), row, font=f_big, fill="#FFFFFF")
-    return out
+    if len(rows) > most:
+        rows = rows[:most]
+        rows[-1] = _fit_line(d, rows[-1] + " …", fnt, width)
+    return rows
+
+
+def shapes(text: str) -> bool:
+    """Can the caption font draw this? Pillow without its shaping library (raqm) draws Indian
+    scripts as broken letters, so those are never drawn by it."""
+    if all(ord(ch) < 0x0900 for ch in text):
+        return True
+    try:
+        from PIL import features
+
+        return bool(features.check("raqm"))
+    except Exception:
+        return False
+
+
+def request_line(scene: "Scene", prompt: str) -> str:
+    """The small caption line: the real request as given; in Latin letters when its script cannot be
+    drawn (never boxes)."""
+    if shapes(prompt) or not scene.latin:
+        return f"Request: {prompt}" if shapes(prompt) else "Request in another script (not shown)"
+    return f"Request: {scene.latin}"
+
+
+def shorten(times: list[float], keys: list, keep: list[tuple[float, float]], end: float,
+            most: float = MAX_HOLD_S, drop: list[tuple[float, float]] = (),
+            hold: list[tuple[float, float]] = ()) -> tuple[list[float], float]:
+    """New start times for frames at `times`: a stretch where `keys` (what is on screen, the bar
+    left out) does not change is held at most `most` seconds, except inside `keep` intervals (a
+    question being asked, a result being shown). A frame whose new duration is 0 is dropped by
+    the caller (new time equals the next one). Frames inside `drop` intervals are cut out
+    entirely. `hold` (time, seconds): the last frame at or before that time stays on that much
+    longer (a question the practice user answers at once is still shown while it is spoken).
+    Returns (new times, new end)."""
+    def last_before(at):
+        return max((n for n, t in enumerate(times) if t <= at), default=None)
+
+    extra: dict[int, float] = {}
+    for at, secs in hold:
+        i = last_before(at)
+        if i is not None:
+            extra[i] = extra.get(i, 0.0) + secs
+    new, now, run_key, used = [], 0.0, object(), 0.0
+    for i, t in enumerate(times):
+        until = times[i + 1] if i + 1 < len(times) else end
+        d = max(0.0, until - t)
+        new.append(now)
+        if any(a <= t < b for a, b in drop):
+            continue                          # cut out: apps opening or closing between scenes
+        now += extra.get(i, 0.0)
+        if any(a <= t < b for a, b in keep):
+            run_key, used = object(), 0.0     # a kept moment: shown in full, and a fresh run after it
+            now += d
+            continue
+        if keys[i] != run_key:
+            run_key, used = keys[i], 0.0
+        take = min(d, max(0.0, most - used))
+        used += take
+        now += take
+    return new, now
+
+
+def remap(t: float, times: list[float], new: list[float], new_end: float) -> float:
+    """Where moment `t` of the recording lands after `shorten`."""
+    import bisect
+
+    i = bisect.bisect_right(times, t) - 1
+    if i < 0:
+        return 0.0
+    nxt = new[i + 1] if i + 1 < len(new) else new_end
+    return min(nxt, new[i] + (t - times[i]))
 
 
 def raise_stage(hwnd: int) -> None:
@@ -186,7 +308,7 @@ def raise_stage_by_title() -> None:
         raise_stage(h)
 
 
-REAL_TIME = "real time"
+TAG = "pauses shortened"
 
 
 def end_card(size: tuple[int, int], score: str | None, lines: list[str] | None = None):
@@ -208,7 +330,7 @@ def end_card(size: tuple[int, int], score: str | None, lines: list[str] | None =
     y += int(110 * k)
     if score:
         d.text((w / 2, y), score, font=f_big, fill="#7CF3C9", anchor="mm")
-        y += int(70 * k)
+    y += int(70 * k)                    # the score's line is kept free until there is a real score
     for line in lines or []:
         d.text((w / 2, y), line, font=f_small, fill="#C9CEE8", anchor="mm")
         y += int(46 * k)
@@ -257,7 +379,8 @@ def concat_list(frames: list[tuple[float, Path]], end: float) -> str:
     return "\n".join(out) + "\n"
 
 
-def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio: Path | None = None) -> list[Path]:
+def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio: Path | None = None,
+                gif_seconds: float | None = None) -> list[Path]:
     """MP4 at 1920x1080 (if ffmpeg is installed), with the speech track when given, and a GIF next to
     it. Returns what was written."""
     from PIL import Image
@@ -284,7 +407,8 @@ def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio
         cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(work / "list.txt")]
         if audio is not None and Path(audio).exists():
             cmd += ["-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "128k", "-shortest"]
-        cmd += ["-vf", fit, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)]
+        # -t: the concat demuxer held the last picture about 3 s longer than its duration
+        cmd += ["-t", f"{end:.3f}", "-vf", fit, "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)]
         r = subprocess.run(cmd)
         if r.returncode == 0:
             written.append(mp4)
@@ -294,13 +418,15 @@ def write_video(frames: list[tuple[float, object]], end: float, out: Path, audio
         # The GIF is a thumbnail: at most about 4 pictures a second (a full-rate one ran to thousands)
         last_t = None
         picks = []
-        for i in range(len(frames)):
-            if last_t is None or frames[i][0] - last_t >= GIF_STEP_S or i == len(frames) - 1:
+        last_i = max((i for i, (t, _) in enumerate(frames) if gif_seconds is None or t < gif_seconds), default=0)
+        for i in range(last_i + 1):
+            if last_t is None or frames[i][0] - last_t >= GIF_STEP_S or i == last_i:
                 picks.append(i)
                 last_t = frames[i][0]
         for n, i in enumerate(picks):
             t, pic = frames[i]
-            until = frames[picks[n + 1]][0] if n + 1 < len(picks) else end
+            until = frames[picks[n + 1]][0] if n + 1 < len(picks) else (
+                min(end, gif_seconds) if gif_seconds is not None else end)
             im = Image.open(pic) if isinstance(pic, Path) else pic.copy()
             im.thumbnail((800, 800))
             small.append(im.convert("RGB").convert("P", palette=1, colors=255))
@@ -332,7 +458,7 @@ def run_stage(seconds: float) -> int:
     back.setWindowTitle(STAGE_TITLE)
     back.setAttribute(QtCore.Qt.WA_ShowWithoutActivating)
     pal = back.palette()
-    pal.setColor(QtGui.QPalette.Window, QtGui.QColor("#E3E7F1"))
+    pal.setColor(QtGui.QPalette.Window, QtGui.QColor(STAGE_COLOUR))
     back.setPalette(pal)
     back.setAutoFillBackground(True)
     back.setGeometry(int(l / ratio), int(t / ratio), int((r - l) / ratio), int((b - t) / ratio))
@@ -410,13 +536,24 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box, spool=raw)
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions
     speech: list[tuple[float, str]] = []                # (time, words) the assistant says out loud
+    keep: list[tuple[float, float]] = []                # moments shown in full: a question, a result
+    drop: list[tuple[float, float]] = []                # cut out: empty stage, windows opening or closing
+    cut_from = 0.0                                      # start of the stretch to cut before the next scene
+    hold: list[tuple[float, float]] = []                # (time, seconds) a question stays on screen
+    now = lambda: time.monotonic() - rec._t0
     results = []
     rec.start()
     try:
         for i, (scene, task) in enumerate(plan):
             marks.append((time.monotonic() - rec._t0, i))
             raise_stage_by_title()                   # above anything that came up since; its apps open above it
-            procs, files = showcase.open_apps(task, folder, 300)
+            os.environ["FREEFALL_PLACES"] = json.dumps(LAYOUTS.get(task.key, {}))
+            try:
+                procs, files = showcase.open_apps(task, folder, 300)
+            finally:
+                os.environ.pop("FREEFALL_PLACES", None)
+            drop.append((cut_from, now() + 0.3))         # straight to this scene, fully drawn, bar updated
+            keep.append((now(), now() + 2.0))            # the request being heard
             try:
                 tell(LISTENING, 'Say "chotu"')
                 time.sleep(0.8)
@@ -444,9 +581,16 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                         q = None
                     if q and not asking:
                         tell(ASKING, f'{spoken(q)}  Say "yes" or "no"')
-                        speech.append((time.monotonic() - rec._t0, spoken(q)))
+                        speech.append((now(), spoken(q)))
+                        said_s = 0.5 + 0.42 * len(spoken(q).split())
+                        keep.append((now(), now() + said_s))          # while it is said
+                        asked_at = now()
                         asking = True
                     elif not q and asking:
+                        # The practice user answers at once: keep the question on the bar a moment so
+                        # it is in a frame, and hold that frame while the question is spoken.
+                        time.sleep(max(0.0, asked_at + 0.4 - now()))
+                        hold.append((now() - 0.05, said_s))
                         tell(HEARD, "Answer: yes" if task.answer else "Answer: no")
                         time.sleep(0.8)
                         tell(WORKING, task.name)
@@ -457,7 +601,9 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
                 ok, why = (showcase.show_check(task, states, info) if task.show else task.check(states))
                 results.append({"task": task.key, "passed": ok, "why": why})
                 tell(LISTENING, "Done." if ok else "That did not work.")
-                speech.append((time.monotonic() - rec._t0, "Done." if ok else "That did not work."))
+                speech.append((now(), "Done." if ok else "That did not work."))
+                keep.append((now() - 1.0, now() + DONE_HOLD_S))   # the result on screen
+                cut_from = now() + DONE_HOLD_S
                 time.sleep(2.0)
             finally:
                 showcase.close_apps(procs)
@@ -469,27 +615,43 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
             stage.wait(10)
         except subprocess.TimeoutExpired:
             stage.kill()
+    # Pauses shortened: a stretch where nothing below the bar changes is held at most MAX_HOLD_S.
+    times = [t for t, _ in rec.frames]
+    keys = []
+    for _, raw_path in rec.frames:
+        with Image.open(raw_path) as pic:
+            cut = int(pic.height * BAND / 672)
+            keys.append(hash(pic.crop((0, cut, pic.width, pic.height)).tobytes()))
+    drop.append((cut_from, end + 1.0))                  # after the last "Done."
+    new, new_end = shorten(times, keys, keep, end, drop=drop, hold=hold)
     frames = []
     shown = out.parent / (out.stem + "-shown")
     shutil.rmtree(shown, ignore_errors=True)
     shown.mkdir(parents=True, exist_ok=True)
     size = None
     for n, (t, raw_path) in enumerate(rec.frames):
+        nxt = new[n + 1] if n + 1 < len(new) else new_end
+        if nxt - new[n] <= 0:
+            continue                                  # held long enough already
         idx = max((i for m, i in marks if m <= t), default=0)
+        mark = max((m for m, i in marks if m <= t), default=0.0)
         scene, task = plan[idx]
         with Image.open(raw_path) as pic:
-            framed = caption(pic.convert("RGB"), [scene.shows, f"“{task.prompt}”"], idx + 1, len(plan))
+            framed = caption(pic.convert("RGB"), [scene.shows, request_line(scene, task.prompt)], idx + 1, len(plan),
+                             took=t - mark)
         size = framed.size
         path = shown / f"{n:05d}.png"
         framed.save(path, compress_level=1)       # one picture in memory at a time
-        frames.append((t, path))
+        frames.append((new[n], path))
+    speech = [(remap(t, times, new, new_end), words) for t, words in speech]
+    end = new_end
     if frames:
         card = end_card(size, score, ["Every task checked exactly, in practice apps with made-up data",
-                                                    "Run the same tasks yourself: python -m freefall opentest"])
+                                      "Run the same tasks yourself: python -m freefall opentest"])
         frames.append((end, card))
-        end += 4.0
+        end += END_CARD_S
     audio = speech_track(speech, end, out.with_suffix(".wav")) if (voice and live and frames) else None
-    written = write_video(frames, end, out, audio) if frames else []
+    written = write_video(frames, end, out, audio, gif_seconds=GIF_SECONDS) if frames else []
     shutil.rmtree(raw, ignore_errors=True)
     shutil.rmtree(shown, ignore_errors=True)
     return {"frames": len(rec.frames), "dropped": rec.skipped, "seconds": round(end, 1), "results": results,

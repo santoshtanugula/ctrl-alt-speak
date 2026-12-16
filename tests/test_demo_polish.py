@@ -44,5 +44,5 @@ def test_no_events_no_track(tmp_path):
 
 
 def test_only_the_chosen_scenes_are_recorded():
-    assert [s.key for s, _ in demo.scenes(only=["reply", "show-send"])] == ["show-send", "reply"]
+    assert [s.key for s, _ in demo.scenes(only=["reply", "show-send"])] == ["reply", "show-send"]
     assert len(demo.scenes()) == len(demo.SCENES)
