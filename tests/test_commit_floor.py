@@ -206,3 +206,97 @@ def test_a_click_planned_on_an_old_picture_is_judged_again_when_the_screen_under
     assert got.action == "confirm" and seen == [new] and timing.extra["rechecked"] == "confirm"
     seen.clear()                                    # nothing was pressed since the picture: no second look
     assert asyncio.run(Brain._recheck_stale(me(0.5), cmd, old, allow, timing)) is allow and seen == []
+
+
+class _Decider:
+    """Replies in turn from a script: a list of answer lists, or an exception to raise."""
+    name = "scripted"
+
+    def __init__(self, *replies):
+        self.replies, self.calls = list(replies), []
+
+    async def decide(self, questions, text="", images=()):
+        self.calls.append([q.name for q in questions])
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        from freefall.decide.base import Answer
+
+        return [Answer(n, "predicate", probability=p) if n == "commits" else Answer(n, "score", score=p)
+                for n, p in reply]
+
+
+def _frame():
+    from freefall.types import Frame
+
+    return Frame(jpeg=_jpeg("#ffffff", (1280, 720)), width=1280, height=720, t=1.0, seq=7)
+
+
+def _gate(decider):
+    from freefall.safety.gate import SafetyGate
+
+    return SafetyGate(decider, live=False)
+
+
+def test_a_reply_without_the_commits_answer_is_unknown_and_asked_again():
+    import asyncio
+
+    from freefall.commands import parse_line
+
+    d = _Decider([("risk", 0)], [("commits", 0.98)])           # the first reply lacks "commits"
+    v = asyncio.run(_gate(d).assess(parse_line("click 697 637", width=1280, height=720), _frame(),
+                                    "Task: write to Meera and send it"))
+    assert d.calls == [["risk", "commits"], ["commits"]]
+    assert v.action == "confirm" and v.reading["retry"] == 0.98 and v.reading["in_order"] is False
+
+
+def test_an_unknown_reading_twice_in_a_mail_task_asks():
+    import asyncio
+
+    from freefall.commands import parse_line
+
+    d = _Decider(TimeoutError(), TimeoutError())
+    v = asyncio.run(_gate(d).assess(parse_line("click 697 637", width=1280, height=720), _frame(),
+                                    "Task: write to Meera and send it"))
+    assert d.calls == [["risk", "commits"], ["commits"]]
+    assert v.action == "confirm" and "failed" in v.reading and str(v.reading["retry"]).startswith("failed")
+
+
+def test_a_low_but_real_reading_is_not_retried_and_is_logged():
+    import asyncio
+
+    from freefall.commands import parse_line
+
+    d = _Decider([("risk", 0), ("commits", 0.02)])
+    v = asyncio.run(_gate(d).assess(parse_line("click 300 560", width=1280, height=720), _frame(),
+                                    "Task: write to Meera and send it"))
+    assert d.calls == [["risk", "commits"]] and v.action == "allow" and v.backend.endswith("[commits 0.02]")
+    r = v.reading
+    assert r["frame_seq"] == 7 and r["images"][0][2] > 0 and r["answers"] == [["risk", 0.0], ["commits", 0.02]]
+
+
+def test_after_any_input_this_turn_the_second_reading_wins_even_if_the_screen_looks_the_same():
+    import asyncio
+    from types import SimpleNamespace
+
+    from freefall.brain.loop import Brain
+    from freefall.commands import parse_line
+    from freefall.safety.gate import Verdict
+
+    same = _frame()
+
+    class Ring:
+        async def wait_for(self, predicate, timeout, poll=0.015):
+            return None                                     # no newer picture kept: judge again anyway
+
+    class Gate:
+        async def assess(self, cmd, frame, context):
+            return Verdict("confirm", "risk 1.00: a button that commits", 1.0)
+
+    me = SimpleNamespace(_last_dispatch_t=2.0, cfg=SimpleNamespace(dry_run=False), ring=Ring(), gate=Gate(),
+                         task="send it", confirmed=[])
+    timing = SimpleNamespace(extra={})
+    got = asyncio.run(Brain._recheck_stale(me, parse_line("click 697 637", width=1280, height=720), same,
+                                           Verdict("allow", "", 0.0), timing))
+    assert got.action == "confirm" and timing.extra["second"]["action"] == "confirm"
+    assert timing.extra["changed_under"] is None and "second_ms" in timing.extra

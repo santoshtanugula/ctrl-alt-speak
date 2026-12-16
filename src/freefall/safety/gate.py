@@ -82,6 +82,7 @@ class Verdict:
     question: str = ""   # what to ask the user, when the plain command line would not say it clearly
     label: str = ""      # the name of the button this click presses, when it is one that commits
     at: tuple[float, float] | None = None   # where a committing button without a name was pressed
+    reading: dict | None = None             # what the picture check sent and got back, for the run log
 
 
 # The user's own words must be about a setting before the planner may change it: text on a web
@@ -196,6 +197,7 @@ class SafetyGate:
         self.label_at: Callable[[Command, Frame], str] | None = None
         self.pressed: dict[str, int] = {}   # committing buttons already pressed in this task
         self.pressed_at: list[tuple[float, float]] = []   # ... and those with no name, by where they are
+        self.readings: dict[int, dict] = {}   # id(cmd) -> the last picture check of that command
 
     def commit_label(self, cmd: Command, frame: Frame | None) -> str:
         """The name of the committing button this click would press, or ""."""
@@ -244,6 +246,16 @@ class SafetyGate:
             return not (keys <= SAFE_KEYS or keys in SAFE_COMBOS)
         return True
 
+    async def _ask(self, questions, text, images):
+        """(answers or None, why not)."""
+        if self.decider is None:
+            return None, "no decider"
+        try:
+            return await asyncio.wait_for(self.decider.decide(questions, text=text, images=images),
+                                          timeout=self.timeout_s), ""
+        except Exception as exc:
+            return None, type(exc).__name__
+
     async def risk(self, cmd: Command, frame: Frame | None, context: str) -> tuple[float | None, float, str]:
         question = q.risk(self.levels)
         reads = cmd.verb in ("click", "double") and frame is not None   # also read what is under the click
@@ -251,32 +263,43 @@ class SafetyGate:
         images = [close_look(cmd, frame)] if frame is not None else []
         if images and images[0].label:
             text += f"\nPicture: {images[0].label}."
+        record = {"frame_t": round(frame.t, 3) if frame is not None else None,
+                  "frame_seq": frame.seq if frame is not None else None,
+                  "images": [[im.width, im.height, len(im.jpeg)] for im in images],
+                  "questions": [question.name] + (["commits"] if reads else [])}
+        self.readings[id(cmd)] = record
         t0 = time.perf_counter()
-        answers = None
-        backend = ""
-        if self.decider is not None:
-            try:
-                answers = await asyncio.wait_for(
-                    self.decider.decide([question] + ([q.commits()] if reads else []), text=text, images=images),
-                    timeout=self.timeout_s,
-                )
-                backend = getattr(self.decider, "name", "decider")
-            except Exception as exc:
-                backend = f"local (decider failed: {type(exc).__name__})"
-        if answers is None:
-            ms = (time.perf_counter() - t0) * 1000
-            return self.local_risk(cmd, context), ms, backend or "local"
+        asked = [question] + ([q.commits()] if reads else [])
+        answers, why = await self._ask(asked, text, images)
+        backend = getattr(self.decider, "name", "decider") if answers is not None else f"local (decider failed: {why})"
+        if answers is not None:
+            record["answers"] = [[a.name, a.probability if a.kind == "predicate" else a.score] for a in answers]
+            record["in_order"] = [a.name for a in answers] == record["questions"]
+            record["raw"] = answers[0].raw
+        else:
+            record["failed"] = why
+        commits = None
+        if reads and answers is not None and record["in_order"] and len(answers) > 1:
+            commits = answers[1].probability
+        if reads and commits is None:
+            # No reading is not a "no": ask the reading question once more on its own.
+            again, why2 = await self._ask([q.commits()], text, images)
+            record["retry"] = (again[0].probability if again else f"failed: {why2}")
+            commits = again[0].probability if again else None
         ms = (time.perf_counter() - t0) * 1000
-        score = normalized_score(answers[0], self.levels)
-        if reads and len(answers) > 1 and (answers[1].probability or 0.0) > 0.5:
+        record["ms"] = round(ms, 1)
+        if reads and commits is not None and commits > 0.5:
             # The label under the click is one that commits: that settles it, whatever the
             # risk score says (the same Delete button once scored 0.0 and 1.0 in turn).
             return 1.0, ms, backend + READS_AS_COMMIT
+        if answers is None or (reads and commits is None):
+            # Still unknown: go by the task (a click in a mail or delete task is asked about).
+            local = self.local_risk(cmd, context)
+            score = local if answers is None else max(local, normalized_score(answers[0], self.levels) or 0.0)
+            return score, ms, (backend if answers is None else backend) + " [commits unknown]"
+        score = normalized_score(answers[0], self.levels)
         if reads:
-            # Kept in the run log: two Sends on a real PC went through at 0.0 and the log could
-            # not say whether the reading was low, or missing.
-            got = answers[1].probability if len(answers) > 1 else None
-            backend += f" [commits {'missing' if got is None else f'{got:.2f}'}]"
+            backend += f" [commits {commits:.2f}]"
         return score, ms, backend
 
     @staticmethod
@@ -325,6 +348,7 @@ class SafetyGate:
                 return Verdict("confirm", f'this presses "{label}"', 1.0, 0.0, "rule", question=ask, label=label)
         if v is None and self.needs_risk_check(cmd):
             score, ms, backend = await self.risk(cmd, frame, context)
+            reading = self.readings.pop(id(cmd), None)
             if backend.endswith(READS_AS_COMMIT) and cmd.verb in ("click", "double"):
                 # No name from the PC (many apps draw their own buttons), but the picture shows
                 # one that commits. Remember where, so pressing it again is said out loud: on a
@@ -340,6 +364,7 @@ class SafetyGate:
                 v = Verdict("confirm", f"risk {score:.2f} >= {self.threshold}", score, ms, backend)
             else:
                 v = Verdict("allow", "", score, ms, backend)
+            v.reading = reading
         return v or Verdict("allow")
 
     async def check(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:

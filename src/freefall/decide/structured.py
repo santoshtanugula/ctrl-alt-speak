@@ -143,7 +143,11 @@ class StructuredDecider:
                 messages, images=images, max_tokens=max(800, 128 * len(questions))
             )
         ]
-        return answers(questions, parse("".join(chunks)), self.name, start)
+        raw = "".join(chunks)
+        result = answers(questions, parse(raw), self.name, start)
+        for a in result:
+            a.raw = raw[:600]
+        return result
 
 
 def create(spec_rest, config):

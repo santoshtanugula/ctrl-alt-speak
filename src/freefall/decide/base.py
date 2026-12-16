@@ -49,6 +49,7 @@ class Answer:
     latency_ms: float = 0.0
     backend: str = ""
     confidence: float | None = None  # choice confidence when the backend reports it (Decisions API)
+    raw: str = ""  # the model's reply as received (for the run log; first 600 characters)
 
 
 @runtime_checkable

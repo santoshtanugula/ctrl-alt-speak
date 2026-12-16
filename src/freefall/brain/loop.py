@@ -492,8 +492,10 @@ class Brain:
             context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
             assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context))
         first: Verdict = await assessment
-        if first.action == "allow" and cmd.verb in ("click", "double"):
-            first = await self._recheck_stale(cmd, frame, first, timing)
+        if cmd.verb in ("click", "double"):
+            timing.extra["first"] = _reading_log(first)
+            if first.action == "allow":
+                first = await self._recheck_stale(cmd, frame, first, timing)
         verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
@@ -1051,21 +1053,24 @@ class Brain:
                 pass
 
     async def _recheck_stale(self, cmd: Command, frame: Frame | None, first: Verdict, timing) -> Verdict:
-        """A click planned on a picture from before an earlier input of the same turn is
-        judged again on a newer picture when the screen under it has changed since. On a
-        real PC a mail was sent with no question: the turn first clicked the mail window to
-        the front, and its Send was judged on the old picture, where another app was."""
+        """A click that comes after another input of the same turn is judged a second time,
+        on a picture taken after that input; a confirm in either reading wins. On a real PC
+        a mail was sent with no question: the turn first clicked the mail window to the
+        front, and its Send was judged on the old picture, where another app was."""
         last = self._last_dispatch_t
         if frame is None or self.cfg.dry_run or last is None or last <= frame.t:
             return first
+        t0 = time.perf_counter()
         try:
             fresh = await self.ring.wait_for(lambda f: f.t > last, timeout=0.8)
         except Exception:
             fresh = None
-        if fresh is None or not region_changed(frame, fresh, cmd.args["x"], cmd.args["y"]):
-            return first
+        timing.extra["changed_under"] = (None if fresh is None else
+                                         region_changed(frame, fresh, cmd.args["x"], cmd.args["y"]))
         context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
-        again = await self.gate.assess(cmd, fresh, context)
+        again = await self.gate.assess(cmd, fresh or frame, context)
+        timing.extra["second"] = _reading_log(again)
+        timing.extra["second_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         timing.extra["rechecked"] = again.action
         return again if again.action != "allow" else first
 
@@ -1380,3 +1385,10 @@ def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60,
         return ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0] > limit
     except Exception:
         return True
+
+
+def _reading_log(v) -> dict:
+    out = {"action": v.action, "risk": None if v.risk is None else round(v.risk, 3), "backend": v.backend}
+    if getattr(v, "reading", None):
+        out["reading"] = v.reading
+    return out
