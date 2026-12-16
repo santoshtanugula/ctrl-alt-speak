@@ -37,6 +37,10 @@ class Executor:
         # Handle of the window in front (Windows). Long text goes out in pieces: if another
         # window takes the front in between, the rest must not follow it there.
         self.front_id = None
+        # The bar's own pointer (pointer.PointerClient): shown gliding to each click point
+        # just before the click. None: no bar, nothing shown, nothing waits.
+        self.pointer = None
+        self.pointer_waits: list[float] = []
 
     async def execute(self, cmd: Command, frame: Frame | None) -> ExecResult:
         res = ExecResult(cmd)
@@ -49,6 +53,15 @@ class Executor:
         except Exception as exc:
             res.error = str(exc)
             return res
+        if self.live and self.pointer is not None and cmd.verb in ("click", "double", "drag", "move"):
+            target = next(((e.x, e.y) for e in res.events if e.x is not None and e.y is not None), None)
+            if target is not None:
+                try:   # a move only shows the arrow; a click waits for it to arrive (GLIDE_S)
+                    waited = await self.pointer.point(*target, wait=cmd.verb != "move")
+                    if waited:
+                        self.pointer_waits.append(waited)
+                except Exception:
+                    self.pointer = None
         try:
             await self._post_events(res)
         except BaseException:

@@ -448,6 +448,10 @@ async def _run_async(args, cfg: Config) -> int:
         brain.own_boxes = own_boxes
         brain.front_id = foreground_hwnd
         brain.executor.front_id = foreground_hwnd
+        if live:
+            from .pointer import connect as _pointer
+
+            brain.executor.pointer = _pointer()   # the bar shows where each click lands
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
     from . import settings as _settings
@@ -549,6 +553,11 @@ async def _run_async(args, cfg: Config) -> int:
     cs = capturer.stats
     print(f"\ncapture: {cs['grabs']} grabs, {cs['kept']} kept by change gate, last grab {cs['grab_ms']} ms, "
           f"encode {cs['encode_ms']} ms" + (f", errors {cs['errors']} ({capturer.last_error})" if cs["errors"] else ""))
+    ptr = brain.executor.pointer
+    if ptr is not None:
+        waits = brain.executor.pointer_waits
+        tele.event("pointer", points=ptr.sent, waits_ms=[round(w * 1000) for w in waits])
+        ptr.done()
     print(f"log: {tele.path}")
     tele.close()
     tasks.close()
