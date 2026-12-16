@@ -50,12 +50,13 @@ def ours() -> set[str]:
              pointer.SHOW_TITLE, panel.TITLE} | set(demodesk.TITLES.values()))
 
 
-def scenes(rng=None):
-    """(scene, task) pairs, tasks from the showcase so every scene has its exact check."""
+def scenes(rng=None, only: list[str] | None = None):
+    """(scene, task) pairs, tasks from the showcase so every scene has its exact check. `only`
+    keeps the scenes whose tasks have passed live twice in a row: the video shows nothing else."""
     from . import showcase
 
     tasks = {t.key: t for t in showcase.build(rng)}
-    return [(s, tasks[s.key]) for s in SCENES]
+    return [(s, tasks[s.key]) for s in SCENES if not only or s.key in only]
 
 
 def plan_text() -> str:
@@ -363,7 +364,7 @@ def spoken(question: str) -> str:
 
 
 def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=print,
-                  score: str | None = None, voice: bool = True) -> dict:
+                  score: str | None = None, voice: bool = True, only: list[str] | None = None) -> dict:
     """Run the scenes on the stage and record them. Without `live` (the stage check), opens
     the first scene's apps for 3 s and records, with no model."""
     from . import showcase
@@ -371,7 +372,7 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
     from .record import WindowRecorder, grab_box
     from .safety import voiceconfirm as vc
 
-    plan = scenes() if live else scenes()[:1]
+    plan = scenes(only=only) if live else scenes(only=only)[:1]
     stage = start_stage(60.0 + sum(s.budget_s * 3 for s, _ in plan))
     rec = WindowRecorder(STAGE_TITLE, every=1 / 12, box_of=stage_box, grab=grab_box)
     marks: list[tuple[float, int]] = []                 # (time, scene index) for the captions

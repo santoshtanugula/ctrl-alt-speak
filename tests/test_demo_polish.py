@@ -37,3 +37,8 @@ def test_the_speech_track_places_lines_at_their_time_and_never_overlaps(tmp_path
 
 def test_no_events_no_track(tmp_path):
     assert demo.speech_track([], 5.0, tmp_path / "s.wav", synth=lambda t: ([], 24000)) is None
+
+
+def test_only_the_chosen_scenes_are_recorded():
+    assert [s.key for s, _ in demo.scenes(only=["reply", "show-send"])] == ["show-send", "reply"]
+    assert len(demo.scenes()) == len(demo.SCENES)
