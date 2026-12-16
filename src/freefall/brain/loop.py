@@ -229,6 +229,7 @@ class Brain:
         # (kind, name, chosen) of a radio button or check box at a global point (Windows UIA).
         self.choice_at: Callable[[float, float], tuple[str, str, bool] | None] | None = None
         self._choice_clicks: list[tuple[float, float]] = []
+        self._commit_waiting: str | None = None
         self.keep_frame: Callable[[Frame, int], object] | None = None   # practice runs save frames
         self._skip_rest: str | None = None  # why the rest of this turn's input is dropped
         self._front_is_new = False  # a focus/waitfor this turn brought another window to the front
@@ -621,6 +622,7 @@ class Brain:
             # The planner and the done check must know this happened: after a real Send the
             # form cleared, the check said "not done", and the mail was written and sent again.
             self._committed.append(verdict.label)
+            self._commit_waiting = None
             self.feedback.append(
                 f'The user approved it and "{verdict.label}" has now been pressed ({len(self._committed)} approved '
                 "step(s) so far). The app may clear or change after it: that is the result, not a failure. "
@@ -955,6 +957,12 @@ class Brain:
                 context += "\n" + got[1]
         self._zoom_at = None
         context += self._choices_now()
+        if self._commit_waiting:
+            # Live: after a held Submit the model fixed the field, then never pressed Submit again
+            # (10 turns of other clicks). The hold note was shown once only.
+            context += (f'\n"{self._commit_waiting}" is still to be pressed: it was held back because the form did not '
+                        f"match the task yet. Fix what does not match; as soon as every field matches the task, press "
+                        f'"{self._commit_waiting}".')
         self.feedback = []
         if self.keep_frame is not None and frames:
             self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
@@ -1604,6 +1612,7 @@ class Brain:
         if p is None or p > 0.5:
             return v                                    # live, both p = 0.5 answers were wrong forms
         self._fields_held[key] = held + 1
+        self._commit_waiting = v.label
         # The check saw the values are not there, so typing them again is the fix, not a repeat:
         # live, the repeat hold then refused the retyped address, subject and body 6 times.
         self._typed = {}
@@ -1688,6 +1697,7 @@ class Brain:
         self._dead_spots: list[list[float]] = []
         self._zoom_at: tuple[float, float] | None = None
         self._choice_clicks = []
+        self._commit_waiting: str | None = None
         self._repeat_held = set()
         self._click_only_turns = 0
         if hasattr(self.gate, "pressed"):

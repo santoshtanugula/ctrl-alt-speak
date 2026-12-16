@@ -667,3 +667,11 @@ def test_the_next_turn_is_told_what_a_clicked_choice_now_shows():
     asyncio.run(brain.run("Fill in the form: plan Team, no newsletter."))
     ctx2 = brain.provider.calls[1]["messages"][1].content
     assert '"Team" option is chosen' in ctx2 and '"Send me the newsletter" check box is not ticked' in ctx2
+
+
+def test_a_held_submit_is_remembered_every_turn_until_pressed():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'click 120 120\n', 'click 130 130\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.1, script)
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    for call in brain.provider.calls[1:3]:
+        assert '"Submit" is still to be pressed' in call["messages"][1].content
