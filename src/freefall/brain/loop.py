@@ -138,6 +138,8 @@ class Brain:
         self.square = self.space == NORM1000 and wants_square(getattr(provider, "model", "") or "")
         self.executor = executor
         self.gate = gate
+        if self.gate is not None and hasattr(self.gate, "grid"):
+            self.gate.grid = self.space == NORM1000
         self.clock = clock
         self.telemetry = telemetry
         self.tasks = tasks or TaskStore()
@@ -730,7 +732,8 @@ class Brain:
             self.extra_images.append(
                 Frame(jpeg=buf.getvalue(), width=crop.width, height=crop.height, t=frame.t, label=f"inspect {box}")
             )
-            self.feedback.append(f"inspect {box}: zoomed image attached (second image)")
+            shown = cmd.as_written if self.space == NORM1000 else f"inspect {box}"   # grid runs: grid numbers only
+            self.feedback.append(f"{shown}: zoomed image attached (second image)")
         except Exception as exc:
             self.feedback.append(f"inspect failed: {exc}")
         if self.ax_chain and frame.display is not None:
