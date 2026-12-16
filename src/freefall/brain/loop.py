@@ -1463,7 +1463,9 @@ class Brain:
         frame = self.ring.newest()
         if frame is None:
             return v
-        close = await self._steady_closeups()
+        # One close-up, not the steady wait of the done checks: live, that wait made each Send
+        # 3.5 s slower, and the settle above already waited for the typing to land.
+        close = self._closeup_pictures()
         note = ("\nAfter it, full-resolution close-ups of the windows the agent worked in, for reading exact values."
                 if close else "")
         answers = await self._decide(
@@ -1480,6 +1482,10 @@ class Brain:
         if p is None or p >= 0.5:
             return v
         self._fields_held[key] = held + 1
+        # The check saw the values are not there, so typing them again is the fix, not a repeat:
+        # live, the repeat hold then refused the retyped address, subject and body 6 times.
+        self._typed = {}
+        self._nudged = set()
         self.print(f"fields check p={p:.2f}: \"{v.label}\" held back")
         return Verdict("deny", (f'"{v.label}" was not pressed: the form does not show everything the task asks for '
                                 f"yet. Compare each field with the task, fill the empty or wrong one (a drop-down: "

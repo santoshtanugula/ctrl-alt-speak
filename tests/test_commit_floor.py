@@ -523,7 +523,7 @@ def test_a_failed_name_lookup_is_read_again():
     assert got.action == "confirm" and len(asked) == 1
 
 
-def _form_brain(step_done, script):
+def _form_brain(step_done, script, **cfg):
     from freefall.act.quartz import DryRunBackend
     from freefall.act.executor import Executor
     from freefall.brain.loop import Brain, BrainConfig
@@ -541,7 +541,7 @@ def _form_brain(step_done, script):
     brain = Brain(
         provider=FakeProvider(script=script, chunk=5), decider=decider, ring=ring,
         executor=Executor(DryRunBackend(), clock, ks), gate=gate, clock=clock, killswitch=ks,
-        config=BrainConfig(max_turns=len(script), verify_done=False), printer=lambda m: None,
+        config=BrainConfig(**{"max_turns": len(script), "verify_done": False, **cfg}), printer=lambda m: None,
     )
     return brain, gate, decider
 
@@ -568,3 +568,12 @@ def test_a_plain_send_with_nothing_filled_is_not_checked():
     asyncio.run(brain.run("press submit"))
     assert gate.pressed == {"submit": 1}
     assert not [c for c in decider.calls if "has NOT been pressed" in c["text"]]
+
+
+def test_after_a_held_submit_the_same_text_may_be_typed_again():
+    script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'click 100 100\ntype "Asha Rao"\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.1, script, dry_run=False, early_done_threshold=None,
+                                       replan_check=False, app_response_timeout_s=0.01)
+    backend = brain.executor.backend
+    asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
+    assert [e.text for e in backend.posted if e.kind == "unicode"].count("Asha Rao") == 2
