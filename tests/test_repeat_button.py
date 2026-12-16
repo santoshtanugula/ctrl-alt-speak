@@ -7,9 +7,28 @@ import asyncio
 from test_brain import make
 
 
-def live(script, **cfg):
+def live(script, react=True, **cfg):
+    """react: every click makes the screen change (a fresh, different picture), as a working button does."""
     brain, provider, backend, _ = make(script, dry_run=False, early_done_threshold=None, verify_done=False,
-                                       replan_check=False, app_response_timeout_s=0.01, **cfg)
+                                       replan_check=False, app_response_timeout_s=0.05, **cfg)
+    if react:
+        from freefall.types import Frame
+
+        real = brain.executor.execute
+        n = [0]
+
+        async def execute(cmd, frame):
+            res = await real(cmd, frame)
+            if cmd.verb in ("click", "double"):
+                n[0] += 1
+                old = brain.ring.newest()
+                f = Frame(b"\xff\xd8jpeg" + bytes([n[0]]), old.width, old.height, brain.clock.now() + 0.001,
+                          display=old.display)
+                f.changed = True
+                brain.ring.push(f)
+            return res
+
+        brain.executor.execute = execute
     return brain, backend
 
 
@@ -49,7 +68,14 @@ def test_a_click_earlier_in_the_turn_is_not_compared():
     assert len(clicks(backend)) == 3          # 600,400 was not the last input of turn 1
 
 
-def test_clicking_only_for_three_turns_gets_a_nudge():
+def test_first_press_that_did_nothing_may_be_retried():
+    brain, backend = live(["click 600 400\n", "click 600 400\n", 'done "ok"\n'], react=False, max_turns=3)
+    brain.gate.label_at = lambda cmd, frame: "Add"
+    asyncio.run(brain.run("add the meeting"))
+    assert len(clicks(backend)) == 2
+
+
+def test_clicks_that_work_get_no_nudge():
     brain, backend = live(["click 10 10\n", "click 200 10\n", "click 400 10\n", "click 600 10\n"], max_turns=4)
     seen = []
     orig = brain._rotate_clicks
@@ -60,7 +86,22 @@ def test_clicking_only_for_three_turns_gets_a_nudge():
 
     brain._rotate_clicks = spy
     asyncio.run(brain.run("t"))
-    assert any("only clicked for 3 turns" in h for h in seen)
+    assert not any("changed nothing" in h for h in seen)
+
+
+def test_clicking_only_for_three_turns_gets_a_nudge():
+    brain, backend = live(["click 10 10\n", "click 200 10\n", "click 400 10\n", "click 600 10\n"], react=False,
+                          max_turns=4)
+    seen = []
+    orig = brain._rotate_clicks
+
+    def spy(hints_out):
+        orig(hints_out)
+        seen.extend(hints_out)
+
+    brain._rotate_clicks = spy
+    asyncio.run(brain.run("t"))
+    assert any("changed nothing on screen for 3 turns" in h for h in seen)
 
 
 def test_dry_run_holds_nothing():

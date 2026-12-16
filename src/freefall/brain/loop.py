@@ -583,7 +583,7 @@ class Brain:
             for c in self._turn_clicks:
                 c[2] = False                      # no longer the turn's last input
             if cmd.verb in ("click", "double") and res.error is None:
-                self._turn_clicks.append([cmd.args.get("x"), cmd.args.get("y"), True])
+                self._turn_clicks.append([cmd.args.get("x"), cmd.args.get("y"), True, True])
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
             self._click_probe = (cmd, before) if before is not None else None
@@ -1044,6 +1044,8 @@ class Brain:
             first = await self.ring.wait_change_after(self._last_dispatch_t, self.cfg.app_response_timeout_s)
             # The first changed frame can show a line half typed or a window half drawn; the
             # done check then said "not done" about text that was there a moment later.
+            if first is None and self._turn_clicks and self._turn_clicks[-1][2]:
+                self._turn_clicks[-1][3] = False        # the screen did not react to it
             if first is None:
                 # No change was reported. Still never judge a frame from before the input: a
                 # real grab took ~1 s and landed just after the wait had given up.
@@ -1146,7 +1148,9 @@ class Brain:
         """At a turn's start: last turn's clicks become "previous"; count turns of clicking only."""
         kinds, self._turn_kinds = self._turn_kinds, set()
         self._prev_clicks, self._turn_clicks = self._turn_clicks, []
-        if kinds and kinds <= {"click", "double", "move"}:
+        if kinds and kinds <= {"click", "double", "move"} and not any(c[3] for c in self._prev_clicks):
+            # Only turns where no click made the screen react: a form filled by clicking day
+            # buttons and cells is normal (464 click-only turns in 3,298 saved ones).
             self._click_only_turns += 1
         elif kinds:
             self._click_only_turns = 0
@@ -1154,8 +1158,7 @@ class Brain:
             # A real run clicked around an open mail 19 times, never typed, never scrolled, and ran
             # out of turns: what it needed was squeezed out of view.
             hints_out.append(
-                f"You have only clicked for {self._click_only_turns} turns in a row and the task has not moved "
-                "on. What you need is probably out of view or too small: scroll that part of the window, "
+                f"Your clicks changed nothing on screen for {self._click_only_turns} turns in a row. What you need is probably out of view or too small: scroll that part of the window, "
                 "or inspect X Y W H to see it closer, before clicking again.")
 
     def _repeats_button(self, cmd: Command, frame) -> bool:
@@ -1166,7 +1169,9 @@ class Brain:
         x, y = cmd.args.get("x"), cmd.args.get("y")
         if x is None or y is None:
             return False
-        last = [c for c in self._prev_clicks if c[2]]
+        # Only a press the app reacted to: on 3,298 saved turns, holding after a dead first press
+        # was wrong 129 times in 145 (it was a retry); after a press that worked, never.
+        last = [c for c in self._prev_clicks if c[2] and c[3]]
         if not any(abs(c[0] - x) <= NEAR and abs(c[1] - y) <= NEAR for c in last):
             return False
         spot = (round(x / NEAR), round(y / NEAR))
@@ -1202,6 +1207,8 @@ class Brain:
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+            if self._turn_clicks and self._turn_clicks[-1][2]:
+                self._turn_clicks[-1][3] = False
 
     @staticmethod
     def _nothing_changed(before: bytes, after: bytes, x=None, y=None) -> bool:
