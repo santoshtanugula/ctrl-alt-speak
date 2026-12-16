@@ -866,7 +866,17 @@ def cmd_scorecard(args) -> int:
     folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "scorecard"
     scores = sc.run_scorecard(models, tasks, folder, timeout=args.timeout, extra=extra)
     print("\n" + sc.table(scores))
-    print(f"\nresults: {sc.save(scores, folder)}")
+    saved = sc.save(scores, folder)
+    print(f"\nresults: {saved}")
+    try:
+        from . import board
+
+        import json as _json
+
+        ts = board.tiles(_json.loads(saved.read_text(encoding="utf-8")))
+        print(f"board: {board.write(ts, saved.with_suffix('.png'))} and {board.write(ts, saved.with_suffix('.html'))}")
+    except Exception as exc:                      # the board is a bonus; the results are saved
+        print(f"(no board: {exc})")
     return 0 if all(s.passed for s in scores) else 1
 
 
@@ -921,8 +931,39 @@ def cmd_showcase(args) -> int:
     folder = Path(args.out_dir) if args.out_dir else Path.home() / ".freefall" / "showcase"
     scores = sh.run_showcase(models, tasks, folder, timeout=args.timeout, extra=extra)
     print("\n" + sc.table(scores))
-    print(f"\nresults: {sc.save(scores, folder)}")
+    saved = sc.save(scores, folder)
+    print(f"\nresults: {saved}")
+    try:
+        from . import board
+
+        import json as _json
+
+        ts = board.tiles(_json.loads(saved.read_text(encoding="utf-8")))
+        print(f"board: {board.write(ts, saved.with_suffix('.png'))} and {board.write(ts, saved.with_suffix('.html'))}")
+    except Exception as exc:                      # the board is a bonus; the results are saved
+        print(f"(no board: {exc})")
     return 0 if all(s.passed for s in scores) else 1
+
+
+def cmd_hundred(args) -> int:
+    """The road to 100: the list by group, and the board of tiles (latest results folded in)."""
+    from . import board
+
+    results, source = (None, None)
+    if args.results:
+        import json as _json
+
+        source = Path(args.results)
+        results = _json.loads(source.read_text(encoding="utf-8"))
+    elif not args.no_results:
+        results, source = board.latest_results()
+    ts = board.tiles(results)
+    if args.board:
+        out = board.write(ts, Path(args.board))
+        print(f"board: {out}" + (f"  (results from {source.name})" if results else "  (not run yet)"))
+    else:
+        print(board.text_list(ts))
+    return 0
 
 
 def cmd_key(args, prompt=None) -> int:
@@ -1043,6 +1084,11 @@ def build_parser() -> argparse.ArgumentParser:
     tp.add_argument("--title", help="window title (a second pad with another title makes a decoy)")
     tp.add_argument("--text", help="text the pad holds when it opens")
     tp.set_defaults(func=cmd_testpad)
+    hu = sub.add_parser("hundred", help="the list of 100 everyday tasks, and a board of tiles (PNG or HTML)")
+    hu.add_argument("--board", help="write the board to this file (.png or .html)")
+    hu.add_argument("--results", help="a showcase scorecard JSON (default: the latest one)")
+    hu.add_argument("--no-results", action="store_true", help="show the board as not run yet")
+    hu.set_defaults(func=cmd_hundred)
     da = sub.add_parser("demoapp", help="open one practice app (mail, sheet, form, invoice, files, notes, calendar, "
                                         "browser page, chat) "
                                         "with made-up content")
