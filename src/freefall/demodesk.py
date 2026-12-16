@@ -64,7 +64,9 @@ def build_invoice(tk, ttk, root, data):
     grid = tk.Frame(root)
     grid.pack(fill="x", padx=14)
     for i, (name, amount) in enumerate(data.get("lines", [])):
-        tk.Label(grid, text=name, font=FONT, anchor="w", width=26).grid(row=i, column=0, sticky="w")
+        item = tk.Label(grid, text=name, font=FONT, anchor="w", width=26)
+        item.grid(row=i, column=0, sticky="w")
+        boxes[f"item{i}"] = item
         lab = tk.Label(grid, text=str(amount), font=FONT, anchor="e", width=10)
         lab.grid(row=i, column=1, sticky="e")
         boxes[f"line{i}"] = lab
