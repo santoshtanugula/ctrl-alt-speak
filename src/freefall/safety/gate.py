@@ -60,6 +60,7 @@ SAFE_COMBOS += [
     {"control", "="}, {"control", "-"},
 ]
 CHECK_VERBS = {"click", "double", "drag", "type", "press"}
+OUTGOING = re.compile(r"\b(e-?mail|mail|message|text|whatsapp|dm|tell|notify|book|apply|sign\s*up|register)\b", re.I)
 
 
 @dataclass
@@ -193,10 +194,37 @@ class SafetyGate:
             except Exception as exc:
                 backend = f"local (decider failed: {type(exc).__name__})"
         if answers is None:
-            answers = await self.fallback.decide([question], text=text)
-            backend = backend or "local"
+            ms = (time.perf_counter() - t0) * 1000
+            return self.local_risk(cmd, context), ms, backend or "local"
         ms = (time.perf_counter() - t0) * 1000
         return normalized_score(answers[0], self.levels), ms, backend
+
+    @staticmethod
+    def local_risk(cmd: Command, context: str) -> float:
+        """The answer when the model could not be asked in time. No picture is read here,
+        so it goes by the kind of action and by what the task is about.
+
+        It used to search the whole text, task included, for words like "send" or
+        "delete": in a mail task every click and every typed word then scored 1.00 and the
+        user was asked 4-6 times per mail (seen on a real PC), while a plain `press delete`
+        in a text box stopped a task. Editing is not the risky part; the step that commits is.
+        """
+        from ..decide.local import MILD, RISKY
+
+        task = next((ln[5:] for ln in context.splitlines() if ln.startswith("Task:")), "")
+        # "mail Ravi the total" has none of the classic words, yet ends in a Send.
+        task_risky = bool(RISKY.search(task) or MILD.search(task) or OUTGOING.search(task))
+        if cmd.verb == "type":
+            return 0.0                                   # a draft; dangerous shell text is refused by rule
+        if cmd.verb == "press":
+            keys = set(cmd.args.get("keys") or ())
+            if keys & {"return", "enter"}:
+                return 1.0 if task_risky else 0.0        # Enter may be what sends or submits
+            if keys & {"delete", "forwarddelete"}:
+                return 1.0 if task_risky else 0.5
+            return 0.0 if task_risky is False else 0.5
+        # A click (or drag, or button hold): cannot tell what is under it without the picture.
+        return 1.0 if task_risky else 0.0
 
     async def assess(self, cmd: Command, frame: Frame | None = None, context: str = "") -> Verdict:
         """Rules + risk score, no user interaction. Safe to run concurrently for

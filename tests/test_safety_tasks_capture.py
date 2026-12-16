@@ -55,8 +55,17 @@ def test_safe_commands_skip_decider():
 
 def test_slow_decider_falls_back_to_local_heuristic():
     gate = SafetyGate(FakeDecider({"risk": 0}, delay_s=0.5), timeout_s=0.05)
-    v = run(gate.check(parse_line('type "send the payment now"')))
-    assert v.backend.startswith("local") and v.action == "confirm"
+    # Typing is a draft, even in a task about sending: asking at every word (4-6 questions
+    # per mail on a real PC) trains people to say yes without reading.
+    v = run(gate.check(parse_line('type "send the payment now"'), context="Task: send Ravi a mail"))
+    assert v.backend.startswith("local") and v.action == "allow"
+    # The step that may commit is asked about: a click or Enter, when the task is about sending/deleting.
+    for line in ("click 100 100", "press return", "press delete"):
+        assert run(gate.check(parse_line(line), context="Task: send Ravi a mail")).action == "confirm", line
+    assert run(gate.check(parse_line("click 100 100"), context="Task: mail Ravi the total")).action == "confirm"
+    # In a harmless task the same steps go through, and Delete in a text box no longer stops it.
+    for line in ("click 100 100", "press return", "press delete", "press backspace"):
+        assert run(gate.check(parse_line(line), context="Task: type hello in the test pad")).action == "allow", line
 
 
 def test_live_confirmation_callback():

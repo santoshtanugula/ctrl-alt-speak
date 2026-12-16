@@ -169,6 +169,8 @@ class Brain:
         self.on_status: Callable[[Command, str | None, int], None] | None = None  # a step is starting
         self.standing = ""  # the user's standing instructions, sent with every turn
         self._steps = 0
+        self._done_refused = 0
+        self._click_probe = None
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
         self.never_look: list[str] = []  # apps that get no input from us (see neverlook.py)
         self.own_boxes: Callable[[], list] | None = None  # screen boxes of our own icon: never clicked
@@ -503,10 +505,12 @@ class Brain:
         if enter and not self.cfg.dry_run:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
+        before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
         res = await self.executor.execute(cmd, frame)
         timing.dispatched_t = res.posted_t if res.posted_t is not None else self.clock.now()
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
+            self._click_probe = (cmd, before) if before is not None else None
             if self.want_fresh is not None:
                 try:
                     self.want_fresh(self.clock.now())  # after the input is fully out
@@ -965,6 +969,7 @@ class Brain:
                     if newest is not None and newest.t > self._last_dispatch_t:
                         break
                     await asyncio.sleep(0.03)
+            self._note_dead_click()
             quiet, limit = self.cfg.settle_quiet_s, self.cfg.settle_max_s
             if first is not None and quiet > 0 and limit > 0:
                 loop = asyncio.get_running_loop()
@@ -975,6 +980,50 @@ class Brain:
                     now_seen = self.ring.pushes_changed()
                     if now_seen != seen:
                         seen, still_since = now_seen, loop.time()
+
+    def _note_dead_click(self) -> None:
+        """Tell the planner when a click changed nothing at all. A real run clicked beside
+        the Send button, saw no "Sent", and said done four times. Only an exactly unchanged
+        picture counts (a caret or a focus ring is a change), so this stays quiet when unsure."""
+        probe, self._click_probe = self._click_probe, None
+        if probe is None:
+            return
+        cmd, before = probe
+        newest = self.ring.newest()
+        if newest is None or newest is before or newest.t <= (self._last_dispatch_t or 0):
+            return
+        if self._nothing_changed(before.jpeg, newest.jpeg, cmd.args.get("x"), cmd.args.get("y")):
+            self.feedback.append(
+                f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
+                "exact button or field in the new screenshot and click its centre; do not say done.")
+            self._log("dead_click", raw=cmd.raw)
+
+    @staticmethod
+    def _nothing_changed(before: bytes, after: bytes, x=None, y=None) -> bool:
+        """True when two pictures differ by nothing, or only by a blinking text cursor
+        somewhere else. Measured on a real PC: with a cursor blinking in a text field,
+        two grabs of an untouched screen matched byte for byte only about half the time.
+        A thin change on the click's own row is the click landing in a field: that counts."""
+        if before == after:
+            return True
+        try:
+            import io
+
+            from PIL import Image, ImageChops
+
+            a = Image.open(io.BytesIO(before)).convert("L")
+            b = Image.open(io.BytesIO(after)).convert("L")
+            if a.size != b.size:
+                return False
+            box = ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).getbbox()
+        except Exception:
+            return False
+        if box is None:
+            return True
+        left, top, right, bottom = box
+        if right - left > 6 or bottom - top > 48:
+            return False                       # more than a text cursor changed
+        return not (isinstance(y, (int, float)) and top - 4 <= y <= bottom + 4)
 
     def _front_id(self) -> int | None:
         """Which window is in front, exactly. Title and program are not enough: on a real PC a
@@ -1065,6 +1114,8 @@ class Brain:
         self._said = set()
         self._typed = {}
         self._enter_owed = None
+        self._done_refused = 0
+        self._click_probe = None
         self._seen_fronts = {}
         self._noted_fronts = set()
         self._nudged = set()
@@ -1159,6 +1210,14 @@ class Brain:
                             "repeat commands that already ran unless it shows they had no effect. If the result is "
                             "in another window or you are blocked, say so."
                         )
+                        self._done_refused += 1
+                        if self._done_refused >= 2:
+                            self.feedback.append(
+                                f"You have said done {self._done_refused} times and the check still does not "
+                                "see the result. Saying done again will not help. Something had no effect: "
+                                "look for proof on screen (the new text, a changed list, a note like 'Sent'). "
+                                "If a button click did nothing, read the button's position from the "
+                                "screenshot and click its centre. If you truly cannot finish, say why.")
                         self._done_summary = None
                         continue
                     why = "dry-run: the screen never changes" if self.cfg.dry_run else "no turns left"
