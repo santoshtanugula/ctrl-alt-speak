@@ -54,7 +54,7 @@
   .msg { flex: 1; min-height: 0; overflow: auto; padding: 22px 28px 12px; scrollbar-width: thin; }
   .read { min-height: 0; } .compose { flex: none; }
   /* the open message always keeps room to be read above the composer */
-  .msg { min-height: min(170px, 34vh); }
+  .msg { min-height: 46%; }
   @media (max-height: 780px) {
     .msg { padding: 14px 22px 8px; } .msg h1 { font-size: 18px; margin-bottom: 10px; }
     .compose { margin: 0 14px 12px; } .compose-foot { padding: 7px 12px; } .compose-foot .hint { display: none; }
@@ -94,6 +94,15 @@
     .side .brand { justify-content: center; padding: 2px 0 14px; } .side .brand .names { display: none; }
   }
   @media (max-width: 860px) { .app { grid-template-columns: 270px 1fr; } .side { display: none; } }
+  /* last, so they win: a short reading pane keeps the message readable and Send in view */
+  .app { height: 100vh; grid-template-rows: minmax(0, 1fr); } .read { overflow: hidden; }
+  .compose { max-height: 46vh; overflow: auto; scrollbar-width: thin; }
+  @media (max-height: 560px) {
+    .compose-head { padding: 6px 12px 3px; } .field input, .field textarea { padding: 4px 12px 4px 0; }
+    .field textarea { min-height: 30px; } .compose-foot { padding: 5px 10px; } .compose-foot .btn { height: 28px; }
+  }
+  .compose-head { position: sticky; top: 0; z-index: 1; background: var(--paper); }
+  .compose-foot { position: sticky; bottom: 0; z-index: 1; background: var(--paper); }
 </style>
 </head>
 <body class="mail">

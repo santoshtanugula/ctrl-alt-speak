@@ -232,3 +232,15 @@ def test_the_token_file_goes_with_the_server(tmp_path):
     assert webdesk.token_file(port).read_text(encoding="utf-8") == server.token
     server.shutdown(); server.server_close()
     assert not webdesk.token_file(port).exists()
+
+
+def test_state_from_its_own_page_on_a_port_of_our_own(tmp_path):
+    desk, server, port = _server(tmp_path)
+    state = tmp_path / "mail.json"
+    desk.add("mail.localhost", "mail", {"inbox": []}, "Mail", str(state))
+    try:
+        assert _raw_post(port, "/state", json.dumps({"sent": []}), host=f"mail.localhost:{port}",
+                         headers={"Origin": f"http://mail.localhost:{port}"}) == 200
+        assert state.exists()
+    finally:
+        server.shutdown(); server.server_close()

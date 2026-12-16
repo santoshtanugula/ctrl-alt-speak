@@ -224,9 +224,9 @@ def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
                         return self._refuse(400)
             elif self.path == "/state":
                 app = self._app()
-                name = (self.headers.get("Host") or "").split(":")[0].lower()
-                where = self.headers.get("Origin") or self.headers.get("Referer") or ""
-                if where and not (where == f"http://{name}" or where.startswith(f"http://{name}/")):
+                site = (self.headers.get("Host") or "").lower()          # name, and port if not 80
+                where = (self.headers.get("Origin") or self.headers.get("Referer") or "").lower()
+                if where and not (where == f"http://{site}" or where.startswith(f"http://{site}/")):
                     return self._refuse()             # a page may only report its own app's state
                 if app and state_allowed(app["state"]):
                     if app["kind"] == "sheet" and isinstance(body.get("formulas"), list):
