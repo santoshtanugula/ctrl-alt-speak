@@ -141,6 +141,15 @@ class GlassBar:
         geo = self.app.primaryScreen().availableGeometry()
         self.anchor = place if place else (geo.center().x(), geo.top() + skin.PAD)
         self.typebox = _TypeBox(self)
+        self.overlay, self.pointer_service = None, None
+        try:   # our own pointer and the glow round the window a task acts in (pointer.py)
+            from . import pointer
+
+            self.overlay = pointer.make_overlay(lambda: (self.wake_word or "Speak").capitalize(),
+                                                self.show_in_capture)
+            self.pointer_service = pointer.PointerService(self.overlay.deliver)
+        except Exception:
+            self.overlay = self.pointer_service = None
 
         threading.Thread(target=self._painter, daemon=True, name="bar-paint").start()
         self.timer = QtCore.QTimer()
@@ -282,6 +291,10 @@ class GlassBar:
         if self._hotkey is not None:
             self._hotkey.stop()
             self._hotkey = None
+        if self.pointer_service is not None:
+            self.pointer_service.close()
+        if self.overlay is not None:
+            self.overlay.close()
         self.typebox.close()
         self.w.close()
         self.app.quit()
