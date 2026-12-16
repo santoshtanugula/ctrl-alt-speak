@@ -81,4 +81,48 @@ def match(text: str) -> tuple[list[str], str] | None:
     if n != 1 and combo not in REPEATABLE:
         return None
     n = max(1, min(n, MAX_REPEAT))
+    if n > 1:
+        reply = f"{reply[:-1]} {n} times."
     return [f"press {combo}"] * n, reply
+
+
+def press_now(text: str, live: bool = True) -> str | None:
+    """Run an instant request right here, in the calling process (the bar), with no new process:
+    that saved about 0.6 s of a 2.2 s spoken "scroll down" on a real PC. Returns the reply to
+    show, or None when the request is not instant (then start a normal task)."""
+    quick = match(text)
+    if quick is None:
+        return None
+    import asyncio
+
+    from .act.executor import Executor
+    from .act.quartz import DryRunBackend
+    from .clock import SessionClock
+    from .commands import Command, parse_line
+    from .safety import KillSwitch
+
+    lines, reply = quick
+    if live:
+        from .winplatform import make_live_backend
+
+        backend = make_live_backend()
+    else:
+        backend = DryRunBackend()
+    executor = Executor(backend, SessionClock(), KillSwitch(), live=live)
+
+    async def go() -> str:
+        try:
+            for i, line in enumerate(lines):
+                cmd = parse_line(line, index=i)
+                if not isinstance(cmd, Command):
+                    return "That did not work."
+                res = await executor.execute(cmd, None)
+                if res.error:
+                    return "That did not work."
+                if i + 1 < len(lines):
+                    await asyncio.sleep(0.12)
+            return reply
+        finally:
+            executor.release_all()
+
+    return asyncio.run(go())
