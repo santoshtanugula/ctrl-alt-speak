@@ -14,12 +14,15 @@ import os
 from pathlib import Path
 
 TITLES = {"mail": "Demo Mail", "sheet": "Demo Sheet", "form": "Demo Form",
-          "invoice": "Demo Invoice", "files": "Demo Files"}
+          "invoice": "Demo Invoice", "files": "Demo Files", "notes": "Demo Notes", "calendar": "Demo Calendar"}
 # Where each app opens, in design pixels for a 1280 x 672 desktop (a 1920 x 1080 screen at
 # 150% with the taskbar), scaled to the real screen: they tile without overlapping.
 # (width, height, left, top of the inside; the title bar adds about 30 more)
 PLACES = {"invoice": (400, 270, 10, 10), "sheet": (470, 270, 420, 10), "files": (370, 270, 900, 10),
-          "mail": (760, 310, 10, 320), "form": (480, 310, 780, 320)}
+          "mail": (760, 310, 10, 320), "form": (480, 310, 780, 320),
+          # notes share the form's place, the calendar the file list's (never opened together)
+          "notes": (480, 310, 780, 320), "calendar": (370, 270, 900, 10)}
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
 FONT = ("Segoe UI", 11)
 CITIES = ["Hyderabad", "Pune", "Chennai", "Kochi", "Jaipur", "Indore"]
 PLANS = ["Basic", "Pro", "Team"]
@@ -314,8 +317,172 @@ def build_files(tk, ttk, root, data):
                     "boxes": {"rename": _box(rename_b), "delete": _box(delete_b), "new_name": _box(new)}}
 
 
+def build_notes(tk, ttk, root, data):
+    """A notes app: a list on the left, the chosen note on the right. Edits save as you type,
+    like Sticky Notes. New makes an empty note; Delete removes the chosen one."""
+    notes = [{"title": str(n.get("title", "")), "body": str(n.get("body", ""))} for n in data.get("notes", [])]
+    state = {"deleted": [], "chosen": None}
+    left = tk.Frame(root)
+    left.pack(side="left", fill="y", padx=(10, 4), pady=10)
+    lst = tk.Listbox(left, font=FONT, width=16, exportselection=False)
+    lst.pack(fill="y", expand=True)
+    buttons = tk.Frame(left)
+    buttons.pack(fill="x", pady=(6, 0))
+    right = tk.Frame(root)
+    right.pack(side="left", fill="both", expand=True, padx=(4, 10), pady=10)
+    title = tk.Entry(right, font=("Segoe UI", 12, "bold"))
+    title.pack(fill="x")
+    body = tk.Text(right, font=FONT, wrap="word", height=8)
+    body.pack(fill="both", expand=True, pady=(6, 0))
+    loading = {"on": False}
+
+    def fill(select=None):
+        lst.delete(0, "end")
+        for n in notes:
+            lst.insert("end", n["title"] or "Untitled")
+        if select is not None and 0 <= select < len(notes):
+            lst.selection_set(select)
+            show(select)
+
+    def show(i):
+        loading["on"] = True
+        state["chosen"] = i
+        title.delete(0, "end")
+        title.insert(0, notes[i]["title"])
+        body.delete("1.0", "end")
+        body.insert("1.0", notes[i]["body"])
+        loading["on"] = False
+
+    def chosen(_e=None):
+        if lst.curselection():
+            show(lst.curselection()[0])
+
+    def edited(_e=None):
+        i = state["chosen"]
+        if loading["on"] or i is None or i >= len(notes):
+            return
+        notes[i]["title"] = title.get()
+        notes[i]["body"] = body.get("1.0", "end-1c")
+        lst.delete(i)
+        lst.insert(i, notes[i]["title"] or "Untitled")
+        lst.selection_set(i)
+
+    def new():
+        notes.append({"title": "", "body": ""})
+        fill(len(notes) - 1)
+        title.focus_set()
+
+    def delete():
+        i = state["chosen"]
+        if i is None or i >= len(notes):
+            return
+        state["deleted"].append(notes.pop(i)["title"])
+        state["chosen"] = None
+        title.delete(0, "end")
+        body.delete("1.0", "end")
+        fill()
+
+    lst.bind("<<ListboxSelect>>", chosen)
+    title.bind("<KeyRelease>", edited)
+    body.bind("<KeyRelease>", edited)
+    body.bind("<<Paste>>", lambda e: root.after(10, edited))
+    new_b = tk.Button(buttons, text="New", font=FONT, width=6, command=new)
+    new_b.pack(side="left")
+    del_b = tk.Button(buttons, text="Delete", font=FONT, width=6, command=delete)
+    del_b.pack(side="left", padx=(4, 0))
+    fill()
+
+    def snapshot():
+        edited()
+        return {"notes": [dict(n) for n in notes], "deleted": state["deleted"],
+                "boxes": {"new": _box(new_b), "delete": _box(del_b), "title": _box(title), "body": _box(body)}}
+
+    return snapshot
+
+
+def build_calendar(tk, ttk, root, data):
+    """A week of events as a table. Choose a row to load it into the fields below; Add makes a
+    new event from the fields, Update changes the chosen one, Delete removes it."""
+    events = [{"title": str(e.get("title", "")), "day": str(e.get("day", "")), "time": str(e.get("time", ""))}
+              for e in data.get("events", [])]
+    state = {"deleted": []}
+    table = ttk.Treeview(root, columns=("day", "time", "title"), show="headings", height=4, selectmode="browse")
+    for col, text, w in (("day", "Day", 90), ("time", "Time", 60), ("title", "Event", 160)):
+        table.heading(col, text=text)
+        table.column(col, width=w, anchor="w")
+    style = ttk.Style(root)
+    from tkinter import font as tkfont
+
+    style.configure("Treeview", font=FONT, rowheight=tkfont.Font(root, font=FONT).metrics("linespace") + 6)
+    style.configure("Treeview.Heading", font=FONT)
+    table.pack(fill="both", expand=True, padx=10, pady=(10, 4))
+    form = tk.Frame(root)
+    form.pack(fill="x", padx=10)
+    what = tk.Entry(form, font=FONT, width=24)
+    day = ttk.Combobox(form, font=FONT, width=10, values=DAYS, state="readonly")
+    when = tk.Entry(form, font=FONT, width=7)
+    tk.Label(form, text="Event", font=FONT).grid(row=0, column=0, sticky="w")
+    what.grid(row=0, column=1, columnspan=3, padx=(2, 0), pady=(0, 4), sticky="we")
+    for i, (lab, w) in enumerate((("Day", day), ("Time", when))):
+        tk.Label(form, text=lab, font=FONT).grid(row=1, column=2 * i, sticky="w", padx=(0 if i == 0 else 8, 0))
+        w.grid(row=1, column=2 * i + 1, padx=(2, 0), sticky="w")
+    row = tk.Frame(root)
+    row.pack(fill="x", padx=10, pady=(4, 10))
+
+    def order(e):
+        return (DAYS.index(e["day"]) if e["day"] in DAYS else 9, e["time"])
+
+    def fill():
+        events.sort(key=order)
+        table.delete(*table.get_children())
+        for i, e in enumerate(events):
+            table.insert("", "end", iid=str(i), values=(e["day"], e["time"], e["title"]))
+
+    def chosen(_e=None):
+        sel = table.selection()
+        if not sel:
+            return
+        e = events[int(sel[0])]
+        what.delete(0, "end")
+        what.insert(0, e["title"])
+        day.set(e["day"])
+        when.delete(0, "end")
+        when.insert(0, e["time"])
+
+    def fields():
+        return {"title": what.get().strip(), "day": day.get(), "time": when.get().strip()}
+
+    def add():
+        f = fields()
+        if f["title"] and f["day"]:
+            events.append(f)
+            fill()
+
+    def update():
+        sel = table.selection()
+        if sel and fields()["title"]:
+            events[int(sel[0])] = fields()
+            fill()
+
+    def delete():
+        sel = table.selection()
+        if sel:
+            state["deleted"].append(events.pop(int(sel[0])))
+            fill()
+
+    table.bind("<<TreeviewSelect>>", chosen)
+    add_b = tk.Button(row, text="Add", font=FONT, width=7, command=add)
+    upd_b = tk.Button(row, text="Update", font=FONT, width=7, command=update)
+    del_b = tk.Button(row, text="Delete", font=FONT, width=7, command=delete)
+    for b in (add_b, upd_b, del_b):
+        b.pack(side="left", padx=(0, 4))
+    fill()
+    return lambda: {"events": sorted((dict(e) for e in events), key=order), "deleted": state["deleted"],
+                    "boxes": {"add": _box(add_b), "update": _box(upd_b), "delete": _box(del_b), "table": _box(table)}}
+
+
 BUILDERS = {"invoice": build_invoice, "sheet": build_sheet, "mail": build_mail, "form": build_form,
-            "files": build_files}
+            "files": build_files, "notes": build_notes, "calendar": build_calendar}
 
 
 def run(kind: str, data: dict, state_path: Path, seconds: float = 180.0, focus: bool = False) -> int:
