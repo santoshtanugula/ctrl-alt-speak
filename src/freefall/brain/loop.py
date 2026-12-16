@@ -1076,7 +1076,11 @@ class Brain:
 
     def _committed_note(self) -> str:
         if not self._committed:
-            return ""
+            # Live runs said done on mails that were written but never sent (6 of 28 runs).
+            return ("\nFact from the computer itself (trust it): no Send, Submit, Delete or similar button "
+                    "has been pressed in this task so far. If the task needs something sent, submitted, "
+                    "paid or deleted, that has not happened yet (unless a keyboard shortcut did it), "
+                    "however complete the form looks.")
         names = ", ".join(f'"{n}"' for n in self._committed[-6:])
         return (f"\nFact from the computer itself (trust it): with the user's yes, these buttons were really "
                 f"pressed in this task: {names}. A form that is empty again, or an item that is gone, is what "
@@ -1315,6 +1319,11 @@ class Brain:
                             "repeat commands that already ran unless it shows they had no effect. If the result is "
                             "in another window or you are blocked, say so."
                         )
+                        if not self._committed and NEEDS_COMMIT.search(self.task):
+                            self.feedback.append(
+                                "Fact from the computer itself: no Send, Submit, Delete or similar button has "
+                                "been pressed in this task yet. If, and only if, the user asked for that, it "
+                                "still has to be done: find the button in the screenshot and click its centre.")
                         self._done_refused += 1
                         if self._done_refused >= 2:
                             self.feedback.append(
@@ -1367,6 +1376,9 @@ def timing_table(timings: list[ActionTiming]) -> str:
         rows.append(f"{t.turn}.{t.index:<3}  {cmd:<34}{cells}")
     return "\n".join(rows)
 
+
+# Words in the user's own request that mean a button has to be pressed for the task to count.
+NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 
 def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
                    limit: float = 6.0) -> bool:

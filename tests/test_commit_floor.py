@@ -300,3 +300,12 @@ def test_after_any_input_this_turn_the_second_reading_wins_even_if_the_screen_lo
                                            Verdict("allow", "", 0.0), timing))
     assert got.action == "confirm" and timing.extra["second"]["action"] == "confirm"
     assert timing.extra["changed_under"] is None and "second_ms" in timing.extra
+
+
+def test_done_check_is_told_when_nothing_was_sent():
+    from freefall.brain.loop import NEEDS_COMMIT, Brain
+
+    note = Brain._committed_note(type("B", (), {"_committed": []})())
+    assert "no Send, Submit, Delete" in note and "has not happened yet" in note
+    assert NEEDS_COMMIT.search("Reply to Mira and send it") and NEEDS_COMMIT.search("delete the old file")
+    assert not NEEDS_COMMIT.search("type hello in the test pad")
