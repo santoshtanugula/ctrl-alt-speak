@@ -88,3 +88,65 @@ def test_standing_instructions_go_with_every_turn_and_steps_are_reported():
     asyncio.run(brain.run("t"))
     assert all("Standing instructions from the user" in c and "British English" in c for c in seen)
     assert steps[0] == ("type", 1)
+
+
+def test_a_click_that_changes_nothing_is_reported_once():
+    from types import SimpleNamespace
+
+    from freefall.commands import parse_line
+
+    brain, backend = live(['done "ok"\n'])
+    cmd = parse_line("click 10 10")
+    before = SimpleNamespace(jpeg=b"same", t=1.0)
+    for after, told in ((SimpleNamespace(jpeg=b"same", t=2.0), True),      # exactly the same picture
+                        (SimpleNamespace(jpeg=b"caret", t=2.0), False),    # anything changed: stay quiet
+                        (before, False)):                                  # no newer picture: stay quiet
+        brain.feedback.clear()
+        brain._click_probe, brain._last_dispatch_t = (cmd, before), 1.5
+        brain.ring = SimpleNamespace(newest=lambda a=after: a)
+        brain._note_dead_click()
+        assert any("changed nothing on screen" in f for f in brain.feedback) is told
+        assert brain._click_probe is None
+
+
+def test_saying_done_again_and_again_gets_a_firmer_answer():
+    from test_brain import make
+
+    brain, provider, backend, _ = make(['done "a"\n', 'done "b"\n', 'done "c"\n'], dry_run=False,
+                                       early_done_threshold=None, replan_check=False,
+                                       app_response_timeout_s=0.01)
+    brain.foreground = lambda: ("pad", "pythonw")
+
+    async def never(questions, **kw):
+        from freefall.decide.base import Answer
+        return [Answer(name="step_done", kind="predicate", probability=0.0)]
+
+    brain._decide = never
+    seen = _spy(brain)
+    asyncio.run(brain.run("t"))
+    assert any("Saying done again will not help" in c for c in seen)
+
+
+def test_a_blinking_text_cursor_is_not_a_change_but_a_click_into_a_field_is():
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from freefall.brain.loop import Brain
+
+    def shot(*rects):
+        img = Image.new("RGB", (400, 300), "white")
+        d = ImageDraw.Draw(img)
+        d.rectangle((20, 20, 380, 60), outline="black")
+        for r in rects:
+            d.rectangle(r, fill="black")
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=70)
+        return out.getvalue()
+
+    plain, caret, button = shot(), shot((100, 30, 101, 50)), shot((200, 200, 300, 240))
+    same = Brain._nothing_changed
+    assert same(plain, plain, 250, 220)
+    assert same(plain, caret, 250, 220)          # cursor blinked far from the click: nothing happened
+    assert not same(plain, caret, 100, 40)       # the click put the cursor there: it worked
+    assert not same(plain, button, 250, 220)     # something real changed
