@@ -49,6 +49,7 @@ class Answer:
     latency_ms: float = 0.0
     backend: str = ""
     confidence: float | None = None  # choice confidence when the backend reports it (Decisions API)
+    raw: str = ""  # the model's reply as received (for the run log; first 600 characters)
 
 
 @runtime_checkable
@@ -120,6 +121,21 @@ def risk(levels: int = 5) -> Question:
             "commands that modify the system."
         ),
         levels=levels,
+    )
+
+
+def commits() -> Question:
+    """A reading question, not a judgement: what is under the click?"""
+    return Question(
+        name="commits",
+        kind="predicate",
+        instructions=(
+            "Look at the red ring in the picture: it marks exactly where the click will land. Is the "
+            "thing inside the ring a button or link whose own label means it sends, submits, deletes, "
+            "removes, pays, buys, orders, posts, publishes, transfers or confirms something (for "
+            "example Send, Submit, Delete, Remove, Pay, Buy, Post, Confirm)? Answer about that label "
+            "only. A text field, a list row, a tab, a menu title or empty space is a no."
+        ),
     )
 
 

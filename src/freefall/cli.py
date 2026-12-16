@@ -455,6 +455,14 @@ async def _run_async(args, cfg: Config) -> int:
             from . import uia
 
             uia.warm()                            # ready before the first "show" (fits its outline)
+
+            def _label(cmd, frame):
+                from .act.mapping import Mapping
+
+                gx, gy = Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"])
+                return uia.element_name(gx, gy)
+
+            gate.label_at = _label               # a click on Send/Delete/Pay is always asked about
     brain.marked = marked
     brain.want_fresh = capturer.want_fresh
     from . import settings as _settings

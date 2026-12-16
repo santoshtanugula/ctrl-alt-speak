@@ -169,6 +169,7 @@ class Brain:
         self.on_status: Callable[[Command, str | None, int], None] | None = None  # a step is starting
         self.standing = ""  # the user's standing instructions, sent with every turn
         self._steps = 0
+        self._committed: list[str] = []
         self._done_refused = 0
         self._click_probe = None
         self.marked: tuple[int, int, int, int] | None = None  # area the user circled (screen pixels), see mark.py
@@ -490,7 +491,12 @@ class Brain:
         if assessment is None:
             context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
             assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context))
-        verdict: Verdict = await self.gate.finalize(cmd, await assessment)
+        first: Verdict = await assessment
+        if cmd.verb in ("click", "double"):
+            timing.extra["first"] = _reading_log(first)
+            if first.action == "allow":
+                first = await self._recheck_stale(cmd, frame, first, timing)
+        verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
             timing.extra["risk"] = round(verdict.risk, 3)
@@ -506,6 +512,14 @@ class Brain:
                 # the same thing again and, refused twice, typed "yes" itself. A no ends the task.
                 self.killswitch.trigger("Stopped: that step was not approved.")
             return
+        if getattr(verdict, "label", ""):
+            # The planner and the done check must know this happened: after a real Send the
+            # form cleared, the check said "not done", and the mail was written and sent again.
+            self._committed.append(verdict.label)
+            self.feedback.append(
+                f'The user approved it and "{verdict.label}" has now been pressed ({len(self._committed)} approved '
+                "step(s) so far). The app may clear or change after it: that is the result, not a failure. "
+                "Do not press it again unless the task itself needs another one.")
         if cmd.verb == "setting":
             self._setting(cmd)
             timing.dispatched_t = self.clock.now()
@@ -1038,6 +1052,36 @@ class Brain:
             except Exception:
                 pass
 
+    async def _recheck_stale(self, cmd: Command, frame: Frame | None, first: Verdict, timing) -> Verdict:
+        """A click that comes after another input of the same turn is judged a second time,
+        on a picture taken after that input; a confirm in either reading wins. On a real PC
+        a mail was sent with no question: the turn first clicked the mail window to the
+        front, and its Send was judged on the old picture, where another app was."""
+        last = self._last_dispatch_t
+        if frame is None or self.cfg.dry_run or last is None or last <= frame.t:
+            return first
+        t0 = time.perf_counter()
+        try:
+            fresh = await self.ring.wait_for(lambda f: f.t > last, timeout=0.8)
+        except Exception:
+            fresh = None
+        timing.extra["changed_under"] = (None if fresh is None else
+                                         region_changed(frame, fresh, cmd.args["x"], cmd.args["y"]))
+        context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
+        again = await self.gate.assess(cmd, fresh or frame, context)
+        timing.extra["second"] = _reading_log(again)
+        timing.extra["second_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        timing.extra["rechecked"] = again.action
+        return again if again.action != "allow" else first
+
+    def _committed_note(self) -> str:
+        if not self._committed:
+            return ""
+        names = ", ".join(f'"{n}"' for n in self._committed[-6:])
+        return (f"\nFact from the computer itself (trust it): with the user's yes, these buttons were really "
+                f"pressed in this task: {names}. A form that is empty again, or an item that is gone, is what "
+                "success looks like after such a button.")
+
     def _note_dead_click(self) -> None:
         """Tell the planner when a click changed nothing at all. A real run clicked beside
         the Send button, saw no "Sent", and said done four times. Only an exactly unchanged
@@ -1156,7 +1200,7 @@ class Brain:
             # Judge the task, not the agent's own words: "I cannot find the window"
             # was once accepted as done because the screen agreed with that sentence.
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
-                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}"),
+                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}{self._committed_note()}"),
             images=pictures,
         )
         if not answers:
@@ -1173,6 +1217,10 @@ class Brain:
         self._enter_owed = None
         self._done_refused = 0
         self._click_probe = None
+        self._committed = []
+        if hasattr(self.gate, "pressed"):
+            self.gate.pressed = {}
+            self.gate.pressed_at = []
         self._seen_fronts = {}
         self._noted_fronts = set()
         self._nudged = set()
@@ -1318,3 +1366,29 @@ def timing_table(timings: list[ActionTiming]) -> str:
         cmd = t.command if len(t.command) <= 34 else t.command[:31] + "..."
         rows.append(f"{t.turn}.{t.index:<3}  {cmd:<34}{cells}")
     return "\n".join(rows)
+
+
+def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
+                   limit: float = 6.0) -> bool:
+    """Did the screen around (x, y) change between two frames? (mean grey difference)"""
+    import io
+
+    from PIL import Image, ImageChops, ImageStat
+
+    try:
+        a = Image.open(io.BytesIO(old.jpeg)).convert("L")
+        b = Image.open(io.BytesIO(new.jpeg)).convert("L")
+        if a.size != b.size:
+            return True
+        box = (max(0, int(x) - half_w), max(0, int(y) - half_h), min(a.width, int(x) + half_w),
+               min(a.height, int(y) + half_h))
+        return ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0] > limit
+    except Exception:
+        return True
+
+
+def _reading_log(v) -> dict:
+    out = {"action": v.action, "risk": None if v.risk is None else round(v.risk, 3), "backend": v.backend}
+    if getattr(v, "reading", None):
+        out["reading"] = v.reading
+    return out
