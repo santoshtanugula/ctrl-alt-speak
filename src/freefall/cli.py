@@ -924,6 +924,11 @@ def cmd_showcase(args) -> int:
     from . import scorecard as sc
     from . import showcase as sh
 
+    try:                                  # Hindi and Telugu task names must not crash a cp1252 console
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
+
     tasks = sh.build()
     if args.tasks:
         want = [t.strip() for t in args.tasks.split(",") if t.strip()]
