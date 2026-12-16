@@ -1609,8 +1609,9 @@ class Brain:
         )
         p = answers[0].probability if answers else None
         self._log("fields_check", label=v.label, p=p, closeups=len(close), held=held)
-        if p is None or p > 0.5:
-            return v                                    # live, both p = 0.5 answers were wrong forms
+        if p is None or p >= 0.8:
+            # Live: wrong forms were passed at p 0.5 (twice) and 0.65; right ones came at 0.9-1.0.
+            return v
         self._fields_held[key] = held + 1
         self._commit_waiting = v.label
         # The check saw the values are not there, so typing them again is the fix, not a repeat:
@@ -1620,7 +1621,8 @@ class Brain:
         self.print(f"fields check p={p:.2f}: \"{v.label}\" held back")
         return Verdict("deny", (f'"{v.label}" was not pressed: the form does not show everything the task asks for '
                                 f"yet. Compare each field with the task, fill the empty or wrong one (a drop-down: "
-                                f"click it, then click the option), then press \"{v.label}\" again"),
+                                f"click it, then click the option; a box that already has text: click it, press "
+                                f"ctrl+a, then type), then press \"{v.label}\" again"),
                        v.risk, v.decision_ms, "fields")
 
     async def _early_done(self) -> float | None:

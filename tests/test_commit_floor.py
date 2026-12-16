@@ -615,7 +615,7 @@ def test_no_list_no_hold():
 
 def test_an_even_answer_holds_the_submit():
     script = ['click 100 100\ntype "Asha Rao"\nclick 300 200\n', 'done "ok"\n']
-    brain, gate, decider = _form_brain(0.5, script)
+    brain, gate, decider = _form_brain(0.65, script)
     asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
     assert gate.pressed == {} and brain._fields_held == {"submit": 1}
 
