@@ -70,7 +70,7 @@ def _after_enter_pushes(brain, backend, data):
         res = await real(cmd, f)
         if cmd.verb == "press":
             old = brain.ring.newest()
-            new = Frame(data, old.width, old.height, brain.clock.now() + 0.001, display=old.display)
+            new = Frame(data, old.width, old.height, brain.clock.now() + 1.0, display=old.display)
             brain.ring.push(new)
         return res
 
@@ -79,7 +79,7 @@ def _after_enter_pushes(brain, backend, data):
 
 def test_next_cell_is_clicked_in_the_same_turn():
     brain, backend = live(['click 100 100\ntype "4800"\npress enter\nclick 100 130\ntype "2600"\ndone "ok"\n'],
-                          max_turns=1)
+                          max_turns=1, enter_click_after_s=0.05)
     brain.foreground = lambda: ("Sheet", "pythonw")
     brain.front_id = lambda: 7
     _after_enter_pushes(brain, backend, brain.ring.newest().jpeg)   # same picture: nothing moved
@@ -89,7 +89,7 @@ def test_next_cell_is_clicked_in_the_same_turn():
 
 
 def test_click_still_waits_when_another_window_came_up():
-    brain, backend = live(['click 100 100\ntype "x"\npress enter\nclick 100 130\n', "done\n"], max_turns=1)
+    brain, backend = live(['click 100 100\ntype "x"\npress enter\nclick 100 130\n', "done\n"], max_turns=1, enter_click_after_s=0.05)
     brain.foreground = lambda: ("Sheet", "pythonw")
     ids = iter([7] + [8] * 50)
     brain.front_id = lambda: next(ids)
@@ -100,10 +100,41 @@ def test_click_still_waits_when_another_window_came_up():
 
 
 def test_click_still_waits_when_the_spot_changed():
-    brain, backend = live(['click 100 100\ntype "x"\npress enter\nclick 100 130\n', "done\n"], max_turns=1)
+    brain, backend = live(['click 100 100\ntype "x"\npress enter\nclick 100 130\n', "done\n"], max_turns=1, enter_click_after_s=0.05)
     brain.foreground = lambda: ("Sheet", "pythonw")
     brain.front_id = lambda: 7
     _after_enter_pushes(brain, backend, jpeg(lambda d: d.rectangle((0, 0, 600, 400), fill="black")))
     asyncio.run(brain.run("t"))
     assert sum(1 for e in backend.posted if e.kind == "mouse_down") == 1
     assert any("Stopped before click" in f for f in brain.feedback)
+
+
+def test_click_after_enter_looks_at_a_late_enough_picture():
+    brain, backend = live(['click 100 100\ntype "1"\npress enter\nclick 100 130\ntype "2"\ndone "ok"\n'],
+                          max_turns=1, enter_click_after_s=0.3)
+    brain.foreground = lambda: ("Sheet", "pythonw")
+    brain.front_id = lambda: 7
+    seen = []
+
+    async def go():
+        async def camera():                       # a picture every 50 ms, like the capturer
+            while True:
+                old = brain.ring.newest()
+                brain.ring.push(Frame(old.jpeg, old.width, old.height, brain.clock.now(), display=old.display))
+                await asyncio.sleep(0.05)
+
+        cam = asyncio.create_task(camera())
+        real = brain.executor.execute
+
+        async def execute(cmd, f):
+            if cmd.verb == "click":
+                seen.append(brain.clock.now())
+            return await real(cmd, f)
+
+        brain.executor.execute = execute
+        await brain.run("t")
+        cam.cancel()
+
+    asyncio.run(go())
+    assert typed(backend) == ["1", "2"]
+    assert len(seen) == 2 and 0.3 <= seen[1] - seen[0] < 1.5

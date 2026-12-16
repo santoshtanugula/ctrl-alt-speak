@@ -49,6 +49,7 @@ class BrainConfig:
     app_response_timeout_s: float = 1.5
     settle_quiet_s: float = 0.25  # after the first reaction, wait until the screen holds still this long
     settle_max_s: float = 1.0  # ... but never longer than this
+    enter_click_after_s: float = 0.8  # a click after Enter in the same window looks at a picture this late
     dry_run: bool = True
     verify_done: bool = True
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
@@ -406,7 +407,7 @@ class Brain:
             # once the screen has reacted, the same window is in front and the spot it aims at
             # looks as it did in the picture its position was read from (a selection box moving
             # one cell is a small change; a page, dialog or menu that opened over it is not).
-            await self._settle()
+            await self._settle_after_enter()
             program = self._enter_front.rsplit("|", 1)[-1].lower().removesuffix(".exe")
             newest = self.ring.newest()
             if (self._front_key() == self._enter_front and program not in LAUNCHERS
@@ -1108,6 +1109,27 @@ class Brain:
                     now_seen = self.ring.pushes_changed()
                     if now_seen != seen:
                         seen, still_since = now_seen, loop.time()
+
+    async def _settle_after_enter(self, cap: float = 1.6) -> None:
+        """Before a click that follows Enter in the same window: wait for a picture taken at least
+        enter_click_after_s after the Enter. Probed live at ~23 pictures a second: the first reaction
+        came within 0.065 s and nothing changed later than 0.7 s. The full settle waited 3.5-4 s
+        here, because a selection moving one cell is too small for the change gate."""
+        if self.cfg.dry_run or self._last_dispatch_t is None:
+            return
+        want = self._last_dispatch_t + self.cfg.enter_click_after_s
+        loop = asyncio.get_running_loop()
+        end = loop.time() + cap
+        if self.want_fresh is not None:
+            try:
+                self.want_fresh(want)
+            except Exception:
+                pass
+        while loop.time() < end:
+            newest = self.ring.newest()
+            if newest is not None and newest.t >= want:
+                return
+            await asyncio.sleep(0.03)
 
     def _setting(self, cmd: Command) -> None:
         """Change the assistant's own settings; the outcome goes back to the planner."""
