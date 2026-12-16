@@ -95,6 +95,39 @@ class Desk:
             return self.apps.get(host)
 
 
+# ---------------------------------------------------------------- who may talk to the server
+# Every page in the person's own browser also connects from 127.0.0.1, so "local" proves nothing:
+# registering needs a token only our processes can read, a page may only report its own state, and
+# state is only ever written inside the practice folders.
+TOKEN_HEADER = "X-Desk-Token"
+
+
+def token_file(port: int) -> Path:
+    return Path.home() / ".freefall" / f"webdesk-{port}.token"
+
+
+def _read_token(port: int) -> str:
+    try:
+        return token_file(port).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def state_roots() -> list[Path]:
+    import tempfile
+
+    return [(Path.home() / ".freefall").resolve(), Path(tempfile.gettempdir()).resolve()]
+
+
+def state_allowed(path: str | Path) -> bool:
+    """A practice app's state file: a .json inside ~/.freefall or the temp folder, nowhere else."""
+    try:
+        p = Path(path).resolve()
+    except (OSError, ValueError):
+        return False
+    return p.suffix == ".json" and any(root in p.parents for root in state_roots())
+
+
 class _Exclusive(ThreadingHTTPServer):
     """A server that owns its port: on Windows, address reuse lets a second process bind the same
     port without an error (the second practice app then served nothing); exclusive use refuses it."""
@@ -108,9 +141,22 @@ class _Exclusive(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
+    def server_close(self):
+        super().server_close()
+        try:
+            if _read_token(self.server_address[1]) == getattr(self, "token", None):
+                token_file(self.server_address[1]).unlink()
+        except OSError:
+            pass
+
 
 def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
+    import hmac
+    import secrets
+
     from ..demodesk import sheet_value, write_state
+
+    token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):            # quiet
@@ -147,19 +193,42 @@ def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
                 return self._send(file.read_bytes(), TYPES.get(file.suffix, "application/octet-stream"))
             self._send(b"not found", "text/plain", 404)
 
+        def _refuse(self, code: int = 403):
+            return self._send(b"{}", TYPES[".json"], code)
+
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
+            # Only JSON: another site's page can send text/plain without asking first, but JSON
+            # makes the browser ask (a preflight), and this server never says yes to one.
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                return self._refuse(415)
             try:
                 body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
             except ValueError:
-                return self._send(b"{}", TYPES[".json"], 400)
-            if self.path == "/__register" and self.client_address[0] == "127.0.0.1":
-                desk.add(body["host"], body["kind"], body["data"], body["title"], body["state"])
-            elif self.path == "/__unregister" and self.client_address[0] == "127.0.0.1":
-                desk.drop(body.get("host", ""))
+                return self._refuse(400)
+            if not isinstance(body, dict):
+                return self._refuse(400)
+            if self.path in ("/__register", "/__unregister"):
+                given = self.headers.get(TOKEN_HEADER) or ""
+                if self.client_address[0] != "127.0.0.1" or not hmac.compare_digest(given, token):
+                    return self._refuse()
+                if self.path == "/__unregister":
+                    desk.drop(str(body.get("host", "")))
+                else:
+                    try:
+                        host, state = str(body["host"]).lower(), str(body["state"])
+                        if not host.endswith(".localhost") or not state_allowed(state):
+                            return self._refuse()
+                        desk.add(host, body["kind"], body["data"], body["title"], state)
+                    except (KeyError, TypeError):
+                        return self._refuse(400)
             elif self.path == "/state":
                 app = self._app()
-                if app:
+                name = (self.headers.get("Host") or "").split(":")[0].lower()
+                where = self.headers.get("Origin") or self.headers.get("Referer") or ""
+                if where and not (where == f"http://{name}" or where.startswith(f"http://{name}/")):
+                    return self._refuse()             # a page may only report its own app's state
+                if app and state_allowed(app["state"]):
                     if app["kind"] == "sheet" and isinstance(body.get("formulas"), list):
                         # what each cell shows, worked out exactly as the Tk sheet does
                         f = [[str(v) for v in row] for row in body["formulas"]]
@@ -167,7 +236,13 @@ def make_server(desk: Desk, port: int = PORT) -> ThreadingHTTPServer:
                     write_state(Path(app["state"]), {"kind": app["kind"], **body})
             self._send(b"{}", TYPES[".json"])
 
-    return _Exclusive(("127.0.0.1", port), Handler)
+    server = _Exclusive(("127.0.0.1", port), Handler)
+    server.token = token
+    # only our own processes read this file: it is in the person's own profile folder
+    path = token_file(server.server_address[1])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(token, encoding="utf-8")
+    return server
 
 
 def _post(port: int, path: str, payload: dict) -> bool:
@@ -175,7 +250,7 @@ def _post(port: int, path: str, payload: dict) -> bool:
 
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(payload).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json", TOKEN_HEADER: _read_token(port)})
         with urllib.request.urlopen(req, timeout=3) as r:
             return r.status == 200
     except OSError:
@@ -248,6 +323,7 @@ def run(kind: str, data: dict, state_path: Path, title: str, place: tuple[int, i
         else:
             # Apps that joined this one keep their pages: hand them a moment to finish, then close.
             server.shutdown()
+            server.server_close()
         for _ in range(20):
             shutil.rmtree(profile, ignore_errors=True)
             if not profile.exists():

@@ -1,7 +1,9 @@
 """The practice web apps' local server: pages by address, made-up data, state files (no browser)."""
 import json
 import threading
+import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -164,3 +166,69 @@ def test_saved_frames_count_our_browsers_untitled_helpers_as_ours():
              (r, True, 5, True)]
     # 7: our page and its helper; 9: someone else's untitled window; 5: shows a title not ours
     assert [o for _r, o in own_helpers(found)] == [True, True, False, False, False, True]
+
+
+def _raw_post(port, path, body, host="127.0.0.1", ctype="application/json", headers=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=body.encode("utf-8"),
+                                 headers={"Host": host, "Content-Type": ctype, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def test_register_needs_the_token_and_json(tmp_path):
+    desk, server, port = _server(tmp_path)
+    entry = json.dumps({"host": "evil.localhost", "kind": "notes", "data": {}, "title": "x",
+                        "state": str(tmp_path / "s.json")})
+    try:
+        assert _raw_post(port, "/__register", entry) == 403                       # no token
+        assert _raw_post(port, "/__register", entry, headers={webdesk.TOKEN_HEADER: "guess"}) == 403
+        assert _raw_post(port, "/__register", entry, ctype="text/plain",
+                         headers={webdesk.TOKEN_HEADER: server.token}) == 415      # a cross-site "simple" request
+        assert desk.get("evil.localhost") is None
+        assert _raw_post(port, "/__register", entry, headers={webdesk.TOKEN_HEADER: server.token}) == 200
+        assert desk.get("evil.localhost") is not None
+        assert _raw_post(port, "/__unregister", json.dumps({"host": "evil.localhost"})) == 403
+        assert desk.get("evil.localhost") is not None
+    finally:
+        server.shutdown(); server.server_close()
+
+
+def test_register_refuses_a_state_file_outside_the_practice_folders(tmp_path):
+    desk, server, port = _server(tmp_path)
+    try:
+        for bad in ("C:/Windows/evil.json", str(Path.home() / "Documents" / "x.json"), str(tmp_path / "s.txt")):
+            entry = json.dumps({"host": "n.localhost", "kind": "notes", "data": {}, "title": "x", "state": bad})
+            assert _raw_post(port, "/__register", entry, headers={webdesk.TOKEN_HEADER: server.token}) == 403, bad
+        assert desk.get("n.localhost") is None
+        assert webdesk.state_allowed(tmp_path / "ok.json") and not webdesk.state_allowed(tmp_path / ".." / ".." / "x")
+    finally:
+        server.shutdown(); server.server_close()
+
+
+def test_state_only_from_the_apps_own_page(tmp_path):
+    desk, server, port = _server(tmp_path)
+    state = tmp_path / "notes.json"
+    desk.add("notes.localhost", "notes", {"notes": []}, "Notes", str(state))
+    try:
+        body = json.dumps({"notes": [{"title": "a", "body": ""}]})
+        assert _raw_post(port, "/state", body, host="notes.localhost",
+                         headers={"Origin": "https://evil.example"}) == 403
+        assert _raw_post(port, "/state", body, host="notes.localhost",
+                         headers={"Referer": "http://mail.localhost/"}) == 403
+        assert _raw_post(port, "/state", body, host="notes.localhost", ctype="text/plain") == 415
+        assert not state.exists()
+        assert _raw_post(port, "/state", body, host="notes.localhost",
+                         headers={"Origin": "http://notes.localhost"}) == 200
+        assert json.loads(state.read_text(encoding="utf-8"))["notes"][0]["title"] == "a"
+    finally:
+        server.shutdown(); server.server_close()
+
+
+def test_the_token_file_goes_with_the_server(tmp_path):
+    _desk, server, port = _server(tmp_path)
+    assert webdesk.token_file(port).read_text(encoding="utf-8") == server.token
+    server.shutdown(); server.server_close()
+    assert not webdesk.token_file(port).exists()
