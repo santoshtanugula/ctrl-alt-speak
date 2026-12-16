@@ -26,6 +26,8 @@ GLOW_FADE_S = 0.6
 HIDE_AFTER_S = 6.0      # no new point for this long: the arrow fades away
 POINTER_TITLE = "Ctrl+Alt+Speak pointer"
 GLOW_TITLE = "Ctrl+Alt+Speak glow"
+SHOW_TITLE = "Ctrl+Alt+Speak show"
+SHOW_S = 5.0            # how long a "show me" ring stays before it fades
 CLICK_VERBS = {"click", "double", "drag"}
 
 
@@ -83,6 +85,10 @@ class PointerClient:
         await asyncio.sleep(self.glide_s)
         return time.perf_counter() - t0
 
+    def show(self, x: float, y: float, r: float, label: str = "") -> bool:
+        """Ring (x, y) with radius r and a short label: the user asked where something is."""
+        return self._send({"show": [x, y, r], "label": str(label)[:60]})
+
     def done(self) -> None:
         self._send({"hide": True})
         try:
@@ -124,7 +130,7 @@ def _window_box_at(x: float, y: float) -> list[int] | None:
     u.GetWindowTextW(hwnd, buf, 256)
     from .winplatform import OWN_TITLES
 
-    if buf.value in OWN_TITLES or buf.value in (POINTER_TITLE, GLOW_TITLE, "Ctrl+Alt+Speak settings"):
+    if buf.value in OWN_TITLES or buf.value in (POINTER_TITLE, GLOW_TITLE, SHOW_TITLE, "Ctrl+Alt+Speak settings"):
         return None
     r = wintypes.RECT()
     try:   # the visible frame, without the invisible resize border
@@ -179,6 +185,11 @@ class PointerService:
                 g = msg.get("glow")
                 if isinstance(g, list) and len(g) == 4 and all(isinstance(v, (int, float)) for v in g):
                     clean["glow"] = tuple(int(v) for v in g)
+                sh = msg.get("show")
+                if isinstance(sh, list) and len(sh) == 3 and all(isinstance(v, (int, float)) for v in sh):
+                    clean["show"] = (float(sh[0]), float(sh[1]), max(4.0, min(400.0, float(sh[2]))))
+                    lab = msg.get("label")
+                    clean["label"] = lab[:60] if isinstance(lab, str) and lab.isprintable() else ""
                 if msg.get("hide"):
                     clean["hide"] = True
                 if clean:
@@ -269,7 +280,10 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
         def __init__(self):
             super().__init__()
             self.arrow, self.glow = Picture(POINTER_TITLE), Picture(GLOW_TITLE)
-            for w in (self.arrow, self.glow):
+            self.ring = Picture(SHOW_TITLE)
+            self.ring_t0 = 0.0
+            self.shown: list[tuple] = []          # (box, label) of each ring drawn (for checks)
+            for w in (self.arrow, self.glow, self.ring):
                 w.show()
                 native(w)
                 w.hide()
@@ -305,6 +319,9 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
         def handle(self, msg: dict) -> None:
             if msg.get("hide"):
                 self.hide()
+                return
+            if "show" in msg:
+                self._draw_ring(*msg["show"], msg.get("label", ""))
                 return
             if "point" in msg:
                 x, y = msg["point"]
@@ -349,8 +366,43 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
                 native(self.glow)
             place(self.glow, l - pad, t - pad, w, h)
 
+        def _draw_ring(self, x, y, r, label):
+            from PIL import Image, ImageDraw
+            import math
+
+            s = scale_at(x, y)
+            f = skin.font("Instrument-600", int(14 * s))
+            tw = int(ImageDraw.Draw(Image.new("L", (1, 1))).textlength(label, font=f)) if label else 0
+            pad = int(16 * s)
+            w = int(2 * r + 2 * pad + (tw + 40 * s if label else 0))
+            h = int(2 * r + 2 * pad)
+            cx, cy = pad + r, pad + r
+            pts = [(cx + r * math.cos(a / 48 * 2 * math.pi - math.pi / 2), cy + r * math.sin(a / 48 * 2 * math.pi - math.pi / 2))
+                   for a in range(49)]
+            img = skin.render_ink(pts, (w, h), s)
+            if label:
+                d = ImageDraw.Draw(img)
+                lx, ly = cx + r + 10 * s, cy - 13 * s
+                d.rounded_rectangle((lx, ly, lx + tw + 22 * s, ly + 26 * s), int(13 * s), fill=(*skin.VIOLET, 255))
+                d.text((lx + 11 * s, ly + 13 * s), label, font=f, fill=(255, 255, 255, 255), anchor="lm")
+            self.ring.set_image(img)
+            self.ring.opacity = 1.0
+            if not self.ring.isVisible():
+                self.ring.show()
+                native(self.ring)
+            place(self.ring, x - cx, y - cy, w, h)
+            self.ring_t0 = time.perf_counter()
+            self.shown.append(((round(x - r), round(y - r), round(x + r), round(y + r)), label))
+
         def tick(self):
             now = time.perf_counter()
+            if self.ring.isVisible():
+                age = now - self.ring_t0
+                if age > SHOW_S:
+                    self.ring.opacity = max(0.0, 1 - (age - SHOW_S) / 0.5)
+                    self.ring.update()
+                    if self.ring.opacity <= 0:
+                        self.ring.hide()
             if self.end is not None and self.arrow.isVisible():
                 k = (now - self.t0) / ANIM_S
                 x, y = glide_path(self.start, self.end, k)
@@ -385,5 +437,6 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
             self.timer.stop()
             self.arrow.close()
             self.glow.close()
+            self.ring.close()
 
     return Overlay()

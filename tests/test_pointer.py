@@ -98,3 +98,31 @@ def test_the_glide_eases_out_and_lands_exactly():
     half = pointer.glide_path((0, 0), (100, 0), 0.5)[0]
     assert 80 < half < 95                                  # most of the way by half time
     assert pointer.ANIM_S < pointer.GLIDE_S <= 0.15        # it lands before the click; clicks wait no more
+
+
+def test_show_rings_reach_the_bar_cleaned(tmp_path):
+    got = []
+    svc = pointer.PointerService(got.append, tmp_path / "svc.json")
+    try:
+        c = pointer.connect(tmp_path / "svc.json")
+        assert c.show(100, 200, 51, "Send")
+        assert c.show(1, 2, 99999, "x" * 500)
+        for _ in range(100):
+            if len(got) >= 2:
+                break
+            time.sleep(0.01)
+        assert got[0] == {"show": (100.0, 200.0, 51.0), "label": "Send"}
+        assert got[1]["show"][2] == 400.0 and len(got[1]["label"]) == 60
+    finally:
+        svc.close()
+
+
+def test_the_show_command_is_parsed_and_never_acts():
+    from freefall.commands import MUTATING, parse_all, parse_line
+
+    cmd = parse_line('show 120 340 "Save button"', width=1280, height=720)
+    assert cmd.verb == "show" and cmd.args == {"x": 120, "y": 340, "label": "Save button"}
+    assert "show" not in MUTATING
+    assert parse_line("Show me the way", width=1280, height=720) is None       # prose stays prose
+    grid = parse_all('show 500 500 "Save"', width=1280, height=720, space="norm1000")[0]
+    assert (grid.args["x"], grid.args["y"]) == (640, 360)

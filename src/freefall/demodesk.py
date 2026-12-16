@@ -231,9 +231,11 @@ def build_mail(tk, ttk, root, data):
         body.delete("1.0", "end")
         status.configure(text=f"Sent ({len(state['sent'])})")
 
-    tk.Button(form, text="Send", font=FONT, width=10, command=send).grid(row=3, column=1, sticky="e", pady=4)
+    send_b = tk.Button(form, text="Send", font=FONT, width=10, command=send)
+    send_b.grid(row=3, column=1, sticky="e", pady=4)
     return lambda: {"sent": state["sent"], "opened": state["opened"],
-                    "draft": {"to": to.get(), "subject": subject.get(), "body": body.get("1.0", "end-1c")}}
+                    "draft": {"to": to.get(), "subject": subject.get(), "body": body.get("1.0", "end-1c")},
+                    "boxes": {"send": _box(send_b), "to": _box(to), "subject": _box(subject), "inbox": _box(lst)}}
 
 
 def build_form(tk, ttk, root, data):
@@ -270,8 +272,10 @@ def build_form(tk, ttk, root, data):
         state["submitted"].append(fields())
         status.configure(text="Submitted")
 
-    tk.Button(f, text="Submit", font=FONT, width=10, command=submit).grid(row=6, column=1, sticky="e", pady=6)
-    return lambda: {"fields": fields(), "submitted": state["submitted"]}
+    submit_b = tk.Button(f, text="Submit", font=FONT, width=10, command=submit)
+    submit_b.grid(row=6, column=1, sticky="e", pady=6)
+    return lambda: {"fields": fields(), "submitted": state["submitted"],
+                    "boxes": {"submit": _box(submit_b), "city": _box(city), "name": _box(name)}}
 
 
 def build_files(tk, ttk, root, data):
@@ -302,9 +306,12 @@ def build_files(tk, ttk, root, data):
             state["deleted"].append(state["files"].pop(lst.curselection()[0]))
             fill()
 
-    tk.Button(row, text="Rename", font=FONT, command=rename).pack(side="left", padx=2)
-    tk.Button(row, text="Delete", font=FONT, command=delete).pack(side="left", padx=2)
-    return lambda: {"files": state["files"], "deleted": state["deleted"]}
+    rename_b = tk.Button(row, text="Rename", font=FONT, command=rename)
+    rename_b.pack(side="left", padx=2)
+    delete_b = tk.Button(row, text="Delete", font=FONT, command=delete)
+    delete_b.pack(side="left", padx=2)
+    return lambda: {"files": state["files"], "deleted": state["deleted"],
+                    "boxes": {"rename": _box(rename_b), "delete": _box(delete_b), "new_name": _box(new)}}
 
 
 BUILDERS = {"invoice": build_invoice, "sheet": build_sheet, "mail": build_mail, "form": build_form,
