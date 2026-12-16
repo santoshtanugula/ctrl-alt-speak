@@ -292,13 +292,23 @@ def _top_windows() -> list[tuple[int, str]]:
     return out
 
 
+# The labels last shown to the planner, each with its window. Twins are numbered front to back, and
+# that order changes as soon as another window comes forward: "python (2)" must still mean the window
+# that was second when the planner read the list, not whichever is second when the line runs.
+_SHOWN: dict[str, int] = {}
+
+
 def list_windows(limit: int = 12, task: str = "") -> list[str]:
     """Privacy-trimmed labels of the open windows, front to back (see
     window_labels). Empty off Windows."""
     if not is_windows():
         return []
     try:
-        return window_labels([(t, _app_of(h)) for h, t in _top_windows()], limit, task)
+        windows = _top_windows()
+        labels = window_labels([(t, _app_of(h)) for h, t in windows], len(windows), task)
+        _SHOWN.clear()
+        _SHOWN.update({label.casefold(): hwnd for label, (hwnd, _t) in zip(labels, windows)})
+        return labels[:limit]
     except Exception:
         return []
 
@@ -416,6 +426,9 @@ def find_window(want: str) -> int | None:
     for hwnd, title in windows:
         if title.strip().lower() == w:
             return hwnd
+    shown = _SHOWN.get(want.strip().casefold())
+    if shown is not None and any(h == shown for h, _t in windows):
+        return shown                      # the window this label named when the list was shown
     m = re.fullmatch(r"(.+?)(?: \((\d+)\))?", w)
     app_part, nth = m.group(1).strip(), int(m.group(2) or 1)
     count = 0
