@@ -18,7 +18,9 @@ def test_the_end_card_shows_a_score_only_when_given():
 
 def test_log_questions_become_plain_sentences():
     assert demo.spoken('Press "Send"?') == 'Press "Send"?'
-    assert demo.spoken("click 698 630 left  (risk 1.00: a button that commits)") == "This sends it. Should I go ahead?"
+    assert demo.spoken("click 698 630 left  (risk 1.00: a button that commits)") == "Should I go ahead with this step?"
+    assert demo.spoken("press delete  (risk 1.00 >= 0.6)") == "Should I go ahead with this step?"   # never "sends"
+    assert demo.spoken("Delete the note Groceries?") == "Delete the note Groceries?"            # its own words
     assert demo.spoken("Press that button again? It was already pressed 1x in this task.") == \
         "Press that button again? It was already pressed 1x in this task."
 

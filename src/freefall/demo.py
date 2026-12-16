@@ -360,7 +360,7 @@ def spoken(question: str) -> str:
         return q
     if "again" in q:
         return "That button was already pressed. Press it again?"
-    return "This sends it. Should I go ahead?"
+    return "Should I go ahead with this step?"          # neutral: never claims what the step does
 
 
 def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=print,
@@ -442,8 +442,8 @@ def record_scenes(folder: Path, out: Path, model: str | None, live: bool, say=pr
         scene, task = plan[idx]
         frames.append((t, caption(pic, [scene.shows, f"“{task.prompt}”"], idx + 1, len(plan))))
     if frames:
-        card = end_card(frames[-1][1].size, score, ["Every task checked exactly · practice apps, made-up data",
-                                                    "Run the test yourself: python -m freefall showcase --live"])
+        card = end_card(frames[-1][1].size, score, ["Every task checked exactly, in practice apps with made-up data",
+                                                    "Run the same tasks yourself: python -m freefall opentest"])
         frames.append((end, card))
         end += 4.0
     audio = speech_track(speech, end, out.with_suffix(".wav")) if (voice and live and frames) else None
