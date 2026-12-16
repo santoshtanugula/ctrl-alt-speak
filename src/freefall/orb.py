@@ -76,10 +76,13 @@ class Controller:
     def __init__(self, wake: WakeWords, stt, mic: Callable, runner: Callable[[str], object],
                  show: Callable[[View], None], heard_show_s: float = HEARD_SHOW_S, poll_s: float = 0.2,
                  confirm_dir: Path | None = None, marker: Callable[[], object] | None = None,
-                 take_mark: Callable[[], tuple | None] | None = None):
+                 take_mark: Callable[[], tuple | None] | None = None,
+                 instant: Callable[[str], str | None] | None = None):
         self.wake, self.stt, self.mic, self.runner, self.show = wake, stt, mic, runner, show
         self.heard_show_s, self.poll_s, self.confirm_dir = heard_show_s, poll_s, confirm_dir
         self.marker, self.take_mark = marker, take_mark
+        self.instant = instant                # instant.press_now: one key press here, no new process
+        self.mark_pending = None              # () -> bool: a circle is waiting for the next task
         self.state = ASLEEP
         self.wire_dir = None                  # taskwire's folder (tests set their own)
         self._told_until = 0.0
@@ -234,6 +237,19 @@ class Controller:
                 self.acknowledge("Got it.")
             return
         self._set(HEARD, f"“{text}”")
+        if self.instant is not None and not (self.mark_pending and self.mark_pending()):
+            # (a circled thing makes it a task about that thing: "make it bigger" there is no zoom key)
+            # "scroll down", "next tab": pressed right here. Starting a task process for it cost
+            # ~0.6 s and the 0.5 s "heard" pause another 0.5 s of a 2.2 s spoken scroll on a real PC.
+            try:
+                reply = await asyncio.get_running_loop().run_in_executor(None, self.instant, text)
+            except Exception:
+                reply = "That did not work."
+            if reply is not None:
+                if self.say:
+                    self.say(reply)
+                self._set(LISTENING if self._listening else ASLEEP, reply)
+                return
         self.acknowledge("On it.")             # heard: say so at once (cached, ~0 ms); the task's words come later
         await asyncio.sleep(self.heard_show_s)
         if self.state != HEARD:               # tapped asleep meanwhile
@@ -731,8 +747,12 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
 
     def mic():
         return metered(raw_mic(), level)
+    from .instant import press_now
+
     control = box["c"] = Controller(wake, stt, mic, runner, icon.views.put,
-                                    marker=marker, take_mark=mark.take)
+                                    marker=marker, take_mark=mark.take,
+                                    instant=lambda text: press_now(text, live=live))
+    control.mark_pending = mark.pending
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))

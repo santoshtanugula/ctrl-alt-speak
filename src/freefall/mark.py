@@ -40,6 +40,15 @@ def save(box: Box, path: Path | None = None) -> None:
     path.write_text(json.dumps({"box": list(box), "t": time.time()}), encoding="utf-8")
 
 
+def pending(path: Path | None = None, fresh_s: float = FRESH_S) -> bool:
+    """A fresh mark is waiting for the next task (it is not taken)."""
+    path = path or store_path()
+    try:
+        return time.time() - float(json.loads(path.read_text(encoding="utf-8"))["t"]) <= fresh_s
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def take(path: Path | None = None, fresh_s: float = FRESH_S) -> Box | None:
     """The saved mark, once: it is removed so it never sticks to a later task."""
     path = path or store_path()

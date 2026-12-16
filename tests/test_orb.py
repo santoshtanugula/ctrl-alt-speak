@@ -391,3 +391,34 @@ def test_the_listening_caption_names_every_wake_word():
     assert orb.say_caption(["chotu"]) == 'Say "chotu"'
     assert orb.say_caption(["chotu", "mama", "chiccha"]) == 'Say "chotu" or "mama" or "chiccha"'
     assert orb.say_caption(["a", "b", "c", "d"]) == 'Say "a" or "b" or "c" ...'
+
+
+def test_an_instant_request_is_pressed_in_the_bar_with_no_task():
+    from freefall import instant
+    c, views, tasks, started = setup("Chotu, scroll down", "Chotu, open notepad")
+    pressed = []
+    c.instant = lambda text: (pressed.append(text), instant.press_now(text, live=False))[1]
+
+    async def go():
+        async def finish():
+            for _ in range(400):
+                await asyncio.sleep(0.01)
+                if tasks:
+                    tasks[0].ended = True
+                    return
+        await drive(c, during=finish)
+
+    asyncio.run(go())
+    assert pressed == ["scroll down", "open notepad"]        # both asked; only the first is instant
+    assert started == ["open notepad"]                       # no task process for "scroll down"
+    assert any(v.caption == "Scrolled down." for v in views)
+    assert not any(v.caption == "Done." and v.state == orb.LISTENING for v in views[:4])
+
+
+def test_a_waiting_circle_makes_it_a_task_not_a_key():
+    c, views, tasks, started = setup("Chotu, make it bigger")
+    c.instant = lambda text: "Zoomed in."
+    c.mark_pending = lambda: True
+    c.take_mark = lambda: None
+    asyncio.run(drive(c))
+    assert started == ["make it bigger"]
