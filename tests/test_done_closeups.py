@@ -1,0 +1,73 @@
+"""The final done check reads exact values: close-ups of the windows the agent worked in, and a
+self-check wording, go with it."""
+import asyncio
+import io
+
+from PIL import Image
+
+from freefall.brain import loop as L
+from freefall.capture.capturer import Capturer
+from freefall.types import DisplayGeometry, Frame
+
+
+def _jpeg(w, h):
+    b = io.BytesIO(); Image.new("RGB", (w, h), (200, 200, 200)).save(b, "JPEG"); return b.getvalue()
+
+
+class _Backend:
+    name = "fake"
+
+    def __init__(self):
+        self.asked = []
+
+    def grab(self, display, max_edge):
+        self.asked.append(max_edge)
+        return Image.new("RGB", (1920, 1080), (255, 255, 255))
+
+
+class _Clock:
+    def now(self):
+        return 1.0
+
+
+def test_closeups_are_full_resolution_crops_of_the_boxes():
+    disp = DisplayGeometry(display_id=0, x=0, y=0, width_pt=1920, height_pt=1080, scale=1.0, is_main=True)
+    be = _Backend()
+    cap = Capturer(be, disp, _Clock())
+    out = cap.closeups([(100, 100, 700, 500), (1900, 1060, 2400, 1400), (5, 5, 5, 9)])
+    assert be.asked and be.asked[0] >= 1920          # not shrunk to the 1280 px screen picture
+    assert [(f.width, f.height) for f in out] == [(600, 400)]   # off-screen and empty boxes left out
+    assert out[0].label == "close-up"
+
+
+def test_the_final_done_check_gets_closeups_and_the_self_check():
+    from test_brain import make  # the suite's own fake brain
+    brain, *_ = make(["done\n"], dry_run=False)
+    brain.task = "Copy the invoice lines into the sheet."
+    brain.front_id = lambda: 42
+    brain.foreground = lambda: ("Demo Sheet", "python")
+    asked = []
+    brain.closeups = lambda ids: asked.append(ids) or [Frame(_jpeg(600, 400), 600, 400, 0.0, label="close-up")]
+    brain._worked_in()
+    seen = {}
+
+    async def decide(questions, *, text, images=()):
+        seen["text"], seen["images"] = text, list(images)
+        return None
+    brain._decide = decide
+    brain.ring.newest = lambda: Frame(_jpeg(1280, 720), 1280, 720, 0.0)
+    brain._settle = lambda: asyncio.sleep(0)
+    asyncio.run(brain._verify_done("Done."))
+    assert asked == [[42]]
+    assert seen["images"][-1].label == "close-up"
+    assert "character by character" in seen["text"]
+    assert "Demo Sheet" not in seen["text"]          # no window titles go to the judge
+
+
+def test_no_closeups_without_a_provider_or_any_work():
+    from test_brain import make
+    brain, *_ = make(["done\n"], dry_run=False)
+    assert brain._closeup_pictures() == []
+    brain.closeups = lambda ids: (_ for _ in ()).throw(RuntimeError("boom"))
+    brain._worked_ids = {"x": 1}
+    assert brain._closeup_pictures() == []           # a failed grab never blocks the done check

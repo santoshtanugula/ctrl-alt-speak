@@ -65,6 +65,12 @@ class BrainConfig:
 
 
 MAX_TURN_COMMANDS = 12  # a garbled reply once sent about 30 lines in one turn
+# Final done check: read every copied or written value, not the gist. Offline on 39 end screens this
+# caught a misread number the plain question passed, with no wrong "not done" on good ones.
+SELF_CHECK = ("\nBefore you answer: list every value this task copies or writes (numbers, names, titles, lines). "
+              "For each one, read it in the pictures, character by character, where it came from (or in the "
+              "task text) and where it was put. Answer yes only if every value is exactly right and in exactly "
+              "the right place (the right cell, the title versus the body).")
 
 
 @dataclass
@@ -186,6 +192,10 @@ class Brain:
         self.want_fresh: Callable[[float], None] | None = None  # ask capture for a frame after an input
         self._seen_fronts: dict[str, Frame] = {}  # window in front -> newest frame taken with it in front
         self._noted_fronts: set[str] = set()  # windows in front while the agent wrote a note
+        self._worked_ids: dict[str, int] = {}  # window the agent sent input to or noted in -> handle
+        # Full-resolution close-ups of those windows for the final done check: (handles) -> pictures.
+        # The caller crops them from a never-look-masked grab; the judge gets no titles.
+        self.closeups: Callable[[list[int]], list[Frame]] | None = None
         self._enter_front: str | None = None  # window in front when a plain Enter went out
         self._enter_front_id: int | None = None  # ... and its handle
         self.front_id: Callable[[], int | None] | None = None  # handle of the window in front
@@ -488,6 +498,7 @@ class Brain:
             key = None if self.cfg.dry_run else self._front_key()
             if key:
                 self._noted_fronts.add(key)
+                self._worked_in(key)
         elif cmd.verb == "task":
             self._task_cmd(cmd)
         elif cmd.verb == "say":
@@ -860,6 +871,7 @@ class Brain:
                 if cmd.verb in MUTATING and timing.extra.get("verdict") not in ("deny", "skipped"):
                     # only something that really went out can have finished the task
                     self._turn_mutated = True
+                    self._worked_in()
                 if not self.cfg.dry_run and cmd.verb in MUTATING:
                     w = asyncio.create_task(self._watch_app_response(timing))
                     watchers.append(w)
@@ -1188,6 +1200,30 @@ class Brain:
         if key:
             self._seen_fronts[key] = frame
 
+    def _worked_in(self, key: str | None = None) -> None:
+        """Remember the window in front as one the agent worked in (sent input to, or noted in)."""
+        if self.cfg.dry_run or self.closeups is None:
+            return
+        key = key or self._front_key()
+        hwnd = self._front_id()
+        if key and hwnd:
+            self._worked_ids[key] = hwnd
+
+    def _closeup_pictures(self) -> list[Frame]:
+        """Full-resolution close-ups of the windows the agent worked in, newest last, at most 3.
+
+        The screen picture is shrunk to about 1280 px wide: offline, the done check passed
+        "4555" typed for "4550" from it (p=1.00) and caught it from close-ups (p=0.00), with no
+        wrong "not done" on 26 good end screens."""
+        if self.closeups is None or not self._worked_ids:
+            return []
+        ids = list(dict.fromkeys(self._worked_ids.values()))[-3:]
+        try:
+            return list(self.closeups(ids))[:3]
+        except Exception as exc:
+            self.print(f"close-ups failed: {type(exc).__name__}: {str(exc)[:120]}")
+            return []
+
     def _judge_pictures(self, frame: Frame) -> tuple[list[Frame], str]:
         """Pictures for the done check: the screen now, and, when the task went through
         another window, the newest picture of that one.
@@ -1240,13 +1276,18 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
+        close = self._closeup_pictures()
+        if close:
+            note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
+                     "exact values.")
         answers = await self._decide(
             [dq.step_done()],
             # Judge the task, not the agent's own words: "I cannot find the window"
             # was once accepted as done because the screen agreed with that sentence.
             text=(f"Task: {self.task}\nExpected effect: everything the task asks for is complete and visible "
-                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}{self._committed_note()}"),
-            images=pictures,
+                  f"on screen.\nThe agent's own summary (do not take its word): {summary}{note}{self._committed_note()}"
+                  f"{SELF_CHECK}"),
+            images=pictures + close,
         )
         if not answers:
             return None
@@ -1268,6 +1309,7 @@ class Brain:
             self.gate.pressed_at = []
         self._seen_fronts = {}
         self._noted_fronts = set()
+        self._worked_ids = {}
         self._nudged = set()
         start = self.clock.now()
         active = self.tasks.active()

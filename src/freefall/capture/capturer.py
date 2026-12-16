@@ -9,7 +9,7 @@ from PIL import Image
 
 from ..clock import SessionClock
 from ..types import DisplayGeometry, Frame
-from .gate import ChangeGate, encode_jpeg, thumbnail
+from .gate import ChangeGate, downscale, encode_jpeg, thumbnail
 from .ring import FrameRing
 
 
@@ -106,6 +106,25 @@ class Capturer:
         if self.on_frame:
             self.on_frame(frame)
         return frame
+
+    def closeups(self, boxes: list[tuple[int, int, int, int]], max_edge: int = 1600, quality: int = 85) -> list[Frame]:
+        """Full-resolution crops of these screen boxes from one fresh grab. The grab goes through
+        the same backend as every frame, so never-look apps are painted over before cropping."""
+        boxes = [b for b in boxes if b[2] > b[0] and b[3] > b[1]]
+        if not boxes:
+            return []
+        img: Image.Image = self.backend.grab(self.display, 1 << 16)
+        ox, oy = int(self.display.x), int(self.display.y)
+        t = self.clock.now()
+        out = []
+        for left, top, right, bottom in boxes:
+            box = (max(0, left - ox), max(0, top - oy), min(img.width, right - ox), min(img.height, bottom - oy))
+            if box[2] - box[0] < 40 or box[3] - box[1] < 40:
+                continue                     # off this display, or nothing to read
+            crop = downscale(img.crop(box), max_edge)
+            out.append(Frame(jpeg=encode_jpeg(crop, quality), width=crop.width, height=crop.height, t=t,
+                             display=self.display, label="close-up"))
+        return out
 
     def _windows_now(self):
         if self.windows_at_grab is None:
