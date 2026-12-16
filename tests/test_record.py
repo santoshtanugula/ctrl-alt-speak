@@ -45,3 +45,19 @@ def test_the_picture_stays_inside_the_window_edge():
 
     assert inset((100, 100, 500, 400)) == (110, 110, 490, 390)
     assert inset((0, 0, 50, 50)) is None  # too small to show anything
+
+
+def test_a_spooled_recording_keeps_pictures_on_disk_not_in_memory(tmp_path):
+    box = (0, 0, 80, 40)
+    clock = {"t": 0.0}
+    colours = ["white", "white", "red"]
+    rec = WindowRecorder("pad", box_of=lambda title: box, clock=lambda: clock["t"], spool=tmp_path / "raw",
+                         grab=lambda b: Image.new("RGB", (80, 40), colours.pop(0)))
+    rec._t0 = 0.0
+    for t in (0.0, 0.1, 0.2):
+        clock["t"] = t
+        rec.snap()
+    from pathlib import Path
+    assert all(isinstance(p, Path) and p.exists() for _, p in rec.frames)
+    assert len(rec.frames) == 2                                # the repeat still merges
+    assert Image.open(rec.frames[1][1]).getpixel((0, 0)) == (255, 0, 0)

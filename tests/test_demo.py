@@ -47,3 +47,18 @@ def test_write_video_makes_a_gif_and_an_mp4_when_ffmpeg_is_there(tmp_path):
     if shutil.which("ffmpeg"):
         assert "clip.mp4" in names and (tmp_path / "clip.mp4").stat().st_size > 1000
     assert not (tmp_path / "clip-frames").exists()
+
+
+def test_write_video_takes_pictures_on_disk_and_thins_the_gif(tmp_path):
+    from PIL import Image
+
+    paths = []
+    for i in range(40):                                   # 40 pictures at 12 a second
+        p = tmp_path / f"{i:03d}.png"
+        Image.new("RGB", (320, 180), (i * 6, 80, 120)).save(p)
+        paths.append((i / 12, p))
+    written = demo.write_video(paths, 40 / 12, tmp_path / "clip.mp4")
+    gif = Image.open(tmp_path / "clip.gif")
+    assert "clip.gif" in sorted(w.name for w in written)
+    assert gif.n_frames <= 15                             # about 4 a second, not all 40
+    assert all(p.exists() for _, p in paths)              # the caller's pictures are left alone
