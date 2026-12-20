@@ -125,3 +125,9 @@ def test_the_walk_stops_at_a_null_pointer_like_comtypes_gives():
         uia._state.clear()
         uia._state.update(old)
     assert [(c.role, c.name) for c in got] == [("button", "Send"), ("text box", "To")]
+
+
+def test_rows_read_left_to_right_even_when_heights_differ():
+    cs = [Control("button", "Inbox", (30, 300, 200, 340)), Control("list item", "Mail from Asha", (300, 296, 1200, 352)),
+          Control("button", "New", (30, 200, 200, 250))]
+    assert [c.name for c in number(cs, screen())] == ["New", "Inbox", "Mail from Asha"]

@@ -25,6 +25,10 @@ class Control:
     role: str
     name: str
     box: tuple[float, float, float, float]      # screen pixels: left, top, right, bottom
+    in_page: bool = False                       # inside a document (a web page), not the browser's own bar
+
+
+DOCUMENT, TITLE_BAR = 50030, 50037
 
 
 @dataclass(frozen=True)
@@ -51,16 +55,19 @@ def _walk(hwnd: int, deadline: float) -> list[Control]:
     root = a.ElementFromHandleBuildCache(hwnd, req)
     walker = a.ControlViewWalker
     found: list[Control] = []
-    stack, seen = [(root, 0)], 0
+    stack, seen = [(root, 0, False)], 0
     while stack and seen < MAX_WALK and time.perf_counter() < deadline:
-        el, depth = stack.pop()
+        el, depth, in_page = stack.pop()
         seen += 1
         try:
             kind = el.CachedControlType
+            if kind == TITLE_BAR:
+                continue                               # Minimize / Maximize / Close: never the planner's to press
+            in_page = in_page or kind == DOCUMENT
             if (kind in ROLES and el.CachedIsEnabled and not el.CachedIsOffscreen and not el.CachedIsPassword):
                 r = el.CachedBoundingRectangle
                 found.append(Control(ROLES[kind], " ".join(str(el.CachedName or "").split())[:60],
-                                     (r.left, r.top, r.right, r.bottom)))
+                                     (r.left, r.top, r.right, r.bottom), in_page))
             if depth >= MAX_DEPTH:
                 continue
             kids = []
@@ -72,8 +79,11 @@ def _walk(hwnd: int, deadline: float) -> list[Control]:
                 child = walker.GetNextSiblingElementBuildCache(child, req)
         except Exception:
             continue                                   # an element that went away mid-walk
-        stack.extend((k, depth + 1) for k in reversed(kids))
-    return found
+        stack.extend((k, depth + 1, in_page) for k in reversed(kids))
+    # A browser: only the page's controls get numbers. Probed live, Chrome's own tabs, address bar
+    # and Close buttons took numbers 1-13, and "click #7" would have closed the window.
+    page = [c for c in found if c.in_page]
+    return page or found
 
 
 def front_controls(budget_s: float = BUDGET_S) -> list[Control]:
@@ -117,7 +127,16 @@ def number(controls: list[Control], frame) -> list[Numbered]:
                                         and abs((k[2][0] + k[2][2]) // 2 - cx) <= 4
                                         and abs((k[2][1] + k[2][3]) // 2 - cy) <= 4)]
         kept.append((c.role, c.name, box))
-    kept.sort(key=lambda k: (k[2][1] // 12, k[2][0]))
+    # Reading order: rows by the controls' middles (within 8 px is one row), then left to right.
+    kept.sort(key=lambda k: (k[2][1] + k[2][3], k[2][0]))
+    rows: list[list] = []
+    for k in kept:
+        mid = (k[2][1] + k[2][3]) / 2
+        if rows and abs(mid - rows[-1][0]) <= 8:
+            rows[-1][1].append(k)
+        else:
+            rows.append([mid, [k]])
+    kept = [k for _mid, row in rows for k in sorted(row, key=lambda k: k[2][0])]
     return [Numbered(i + 1, role, name, box, ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
             for i, (role, name, box) in enumerate(kept[:MAX_SHOWN])]
 
@@ -138,8 +157,9 @@ def draw(frame, numbered: list[Numbered]):
         d.rectangle(c.box, outline=(107, 77, 255), width=1)
         label = str(c.n)
         w = int(d.textlength(label, font=font)) + 8
-        x = max(0, min(c.box[0] - 2, frame.width - w))
-        y = max(0, c.box[1] - 9)
+        # Inside the control's own top-left corner: above it, badges of stacked rows ran into each other.
+        x = max(0, min(c.box[0], frame.width - w))
+        y = max(0, min(c.box[1], frame.height - 17))
         d.rounded_rectangle((x, y, x + w, y + 17), radius=5, fill=(107, 77, 255))
         d.text((x + 4, y + 1), label, fill=(255, 255, 255), font=font)
     buf = BytesIO()
