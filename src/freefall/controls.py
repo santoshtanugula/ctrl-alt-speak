@@ -148,15 +148,19 @@ def _hits(a, b) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _badge_spot(box, w, h, width, height, others, placed):
+def _badge_spot(box, w, h, width, height, others, placed, bounds=None, busy=None):
     """Where a control's badge goes: beside it when that spot is free, so the badge never hides the
     control's own first letters. Left of it first, then above, then below; inside only as a last resort."""
     left, top, right, bottom = box
+    bl, bt, br, bb = bounds or (0, 0, width, height)
+    bl, bt, br, bb = max(0, bl), max(0, bt), min(width, br), min(height, bb)
     tries = [(left - w - 1, top), (left, top - h - 1), (left, bottom + 1), (right + 1, top)]
     for x, y in tries:
         spot = (x, y, x + w, y + h)
-        if x < 0 or y < 0 or x + w > width or y + h > height:
-            continue
+        if x < bl or y < bt or x + w > br or y + h > bb:
+            continue                                    # off the window: it would be cut off
+        if busy is not None and busy(spot):
+            continue                                    # words or a picture there (a field's label)
         if any(_hits(spot, o) for o in others) or any(_hits(spot, p) for p in placed):
             continue
         return spot
@@ -165,7 +169,27 @@ def _badge_spot(box, w, h, width, height, others, placed):
     return (x, y, x + w, y + h)
 
 
-def draw(frame, numbered: list[Numbered]):
+def front_bounds(frame):
+    """The window in front as a rectangle on this screenshot, a little inside its frame, or None."""
+    if sys.platform != "win32":
+        return None
+    try:
+        from .act.mapping import Mapping
+        from .winplatform import foreground_hwnd, window_rect
+
+        r = window_rect(foreground_hwnd())
+        if not r:
+            return None
+        m = Mapping.for_frame(frame)
+        a, b = m.to_shot(int(r[0]) + 8, int(r[1]) + 8), m.to_shot(int(r[2]) - 9, int(r[3]) - 9)
+        if a is None or b is None:
+            return None
+        return (a[0], a[1], b[0], b[1])
+    except Exception:
+        return None
+
+
+def draw(frame, numbered: list[Numbered], bounds=None):
     """The same screenshot with a small numbered badge at each control's top-left corner."""
     from PIL import Image, ImageDraw, ImageFont
 
@@ -177,6 +201,14 @@ def draw(frame, numbered: list[Numbered]):
         font = ImageFont.load_default(size=13)
     except TypeError:                                   # Pillow < 10.1
         font = ImageFont.load_default()
+    from PIL import ImageStat
+
+    clean = img.convert("L")
+
+    def busy(spot) -> bool:
+        # Flat background only: a badge on a field's label hid the label's last letters.
+        return ImageStat.Stat(clean.crop(spot)).stddev[0] > 6
+
     placed: list[tuple[int, int, int, int]] = []
     for c in numbered:
         d.rectangle(c.box, outline=(107, 77, 255), width=1)
@@ -184,7 +216,7 @@ def draw(frame, numbered: list[Numbered]):
         label = str(c.n)
         w = int(d.textlength(label, font=font)) + 8
         spot = _badge_spot(c.box, w, BADGE_H, frame.width, frame.height,
-                           [o.box for o in numbered if o is not c], placed)
+                           [o.box for o in numbered if o is not c], placed, bounds=bounds, busy=busy)
         placed.append(spot)
         d.rounded_rectangle(spot, radius=5, fill=(107, 77, 255))
         d.text((spot[0] + 4, spot[1] + 1), label, fill=(255, 255, 255), font=font)

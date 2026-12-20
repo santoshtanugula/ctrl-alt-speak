@@ -1432,14 +1432,14 @@ class Brain:
         if self.controls is None or self.cfg.dry_run:
             return None
         try:
-            from ..controls import describe, draw, number
+            from ..controls import describe, draw, front_bounds, number
 
             numbered = number(self.controls(), frame)
             if not numbered:
                 return None
             self._numbers = {c.n: c.at for c in numbered}
             self._log("numbered", count=len(numbered))
-            return draw(frame, numbered), describe(numbered)
+            return draw(frame, numbered, front_bounds(frame)), describe(numbered)
         except Exception as exc:
             self._numbers = {}
             self.print(f"numbered controls failed: {type(exc).__name__}: {str(exc)[:120]}")

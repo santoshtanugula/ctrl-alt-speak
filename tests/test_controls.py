@@ -148,3 +148,10 @@ def test_badge_sits_beside_the_control_not_on_its_letters():
     # Two badges never share a spot.
     first = _badge_spot(box, 16, 17, 800, 600, [], [])
     assert _badge_spot(box, 16, 17, 800, 600, [], [first]) != first
+
+    # Never off the window in front (it was cut off at the window's left edge) ...
+    spot = _badge_spot((12, 100, 48, 130), 16, 17, 800, 600, [], [], bounds=(8, 8, 792, 592))
+    assert spot[0] >= 8 and spot[3] <= 100
+    # ... and never on words: a field's label sits left of the field.
+    spot = _badge_spot(box, 16, 17, 800, 600, [], [], busy=lambda s: s[2] <= box[0])
+    assert spot[3] <= box[1]
