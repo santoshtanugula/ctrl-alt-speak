@@ -156,6 +156,12 @@ def _badge_spot(box, w, h, width, height, others, placed, bounds=None, busy=None
     bl, bt, br, bb = max(0, bl), max(0, bt), min(width, br), min(height, bb)
     tries = [(left - w - 1, top), (left, top - h - 1), (left, bottom + 1), (right + 1, top),
              (right - w, top - h - 1), (right - w, bottom + 1), (left - w - 1, bottom - h), (right + 1, bottom - h)]
+    if role not in ("text box", "drop-down") and right - left >= 6 * w and bottom - top >= 2.5 * h:
+        # A big row or card: its own top-left corner is padding, and every row then reads the same way
+        # (beside the row, a badge looked like it belonged to the neighbour).
+        corner = (left + 1, top + 1, left + 1 + w, top + 1 + h)
+        if not (busy is not None and busy(corner)) and not any(_hits(corner, p) for p in placed):
+            return corner
     inside_end = (right - w - 1, top + 1)
     if role in ("text box", "drop-down") and right - left >= 4 * w:
         # A box you type in has its label on the left and its words at the left: the far end is free.

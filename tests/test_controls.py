@@ -158,3 +158,5 @@ def test_badge_sits_beside_the_control_not_on_its_letters():
     # A box you type in: at its far end, inside (its label and its words are on the left).
     spot = _badge_spot((400, 300, 800, 340), 16, 17, 900, 600, [], [], role="text box")
     assert spot == (783, 301, 799, 318)
+    # A big row: inside its own top-left corner, so it cannot be read as a neighbour's number.
+    assert _badge_spot((69, 188, 351, 270), 16, 17, 900, 600, [], [], role="list item") == (70, 189, 86, 206)
