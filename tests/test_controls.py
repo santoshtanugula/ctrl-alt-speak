@@ -1,0 +1,83 @@
+"""Numbered controls: the planner clicks `#7` instead of guessing pixels."""
+import asyncio
+import io
+
+from PIL import Image
+
+from freefall.commands import NORM1000, Command, LineParser, Rejected
+from freefall.controls import Control, describe, draw, number
+from freefall.types import DisplayGeometry, Frame
+
+
+def screen():
+    buf = io.BytesIO()
+    Image.new("RGB", (1280, 832), (240, 240, 240)).save(buf, "JPEG")
+    # a 1920x1248 screen at 150%: screenshot pixel = screen pixel / 1.5
+    return Frame(buf.getvalue(), 1280, 832, 0.0, display=DisplayGeometry(0, 0.0, 0.0, 1920.0, 1248.0, 1.5))
+
+
+FORM = [
+    Control("radio", "Team", (1200, 700, 1290, 744)),
+    Control("radio", "Basic", (1000, 700, 1080, 744)),
+    Control("radio", "Pro", (1080, 700, 1145, 744)),
+    Control("button", "Submit", (1580, 919, 1747, 969)),
+    Control("button", "Submit", (1584, 923, 1743, 965)),       # the same button, wrapped
+    Control("text box", "Full name", (1000, 600, 1700, 640)),
+    Control("button", "", (0, 0, 1920, 1248)),                  # a pane posing as a button
+    Control("link", "", (100, 100, 200, 120)),                  # nothing to call it by
+    Control("button", "Elsewhere", (2500, 100, 2600, 140)),     # on the other screen
+]
+
+
+def test_controls_are_numbered_in_reading_order_one_per_spot():
+    got = number(FORM, screen())
+    assert [(c.n, c.role, c.name) for c in got] == [
+        (1, "text box", "Full name"), (2, "radio", "Basic"), (3, "radio", "Pro"), (4, "radio", "Team"),
+        (5, "button", "Submit")]
+    team = got[3]
+    assert team.at == ((800 + 859) // 2, (466 + 495) // 2)       # its centre, in screenshot pixels
+
+
+def test_the_picture_gets_badges_and_keeps_its_size():
+    f = screen()
+    marked = draw(f, number(FORM, f))
+    assert (marked.width, marked.height, marked.display) == (f.width, f.height, f.display)
+    img = Image.open(io.BytesIO(marked.jpeg))
+    assert marked.jpeg != f.jpeg and img.size == (1280, 832)
+
+
+def test_the_planner_is_told_names_never_contents():
+    text = describe(number(FORM, screen()))
+    assert '#4 radio "Team"' in text and "click #3" in text and describe([]) == ""
+
+
+def test_click_by_number_lands_on_the_control():
+    p = LineParser(width=1280, height=832, numbers={4: (829, 480)})
+    (cmd,) = p.feed("click #4\n")
+    assert isinstance(cmd, Command) and (cmd.args["x"], cmd.args["y"]) == (829, 480)
+    (cmd,) = p.feed("double #4\n")
+    assert cmd.verb == "double"
+
+
+def test_click_by_number_on_the_grid_lands_within_a_pixel():
+    p = LineParser(width=1280, height=832, space=NORM1000, numbers={4: (829, 480)})
+    (cmd,) = p.feed("click #4\n")
+    assert abs(cmd.args["x"] - 829) <= 1 and abs(cmd.args["y"] - 480) <= 1
+
+
+def test_a_number_that_is_not_shown_is_refused_with_a_reason():
+    p = LineParser(width=1280, height=832, numbers={4: (829, 480)})
+    (r,) = p.feed("click #9\n")
+    assert isinstance(r, Rejected) and "no control #9" in r.reason
+
+
+def test_the_brain_numbers_the_planners_picture_and_runs_the_click():
+    from test_commit_floor import _live_form
+
+    brain, gate, decider = _live_form(0.9, ["click #2\n", 'done "ok"\n'])
+    brain.controls = lambda: [Control("radio", "Basic", (600, 400, 680, 440)), Control("radio", "Pro", (700, 400, 760, 440))]
+    asyncio.run(brain.run("choose plan Pro"))
+    ctx = brain.provider.calls[0]["messages"][1].content
+    assert '#2 radio "Pro"' in ctx
+    assert any(abs(getattr(e, "x", 0) - 730) <= 2 for e in brain.executor.backend.posted), \
+        [(getattr(e, "kind", ""), getattr(e, "x", None)) for e in brain.executor.backend.posted][:6]

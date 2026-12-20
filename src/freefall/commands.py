@@ -379,6 +379,10 @@ def grid_to_frame(cmd: Command, width: int, height: int) -> Command:
     return out
 
 
+# `click #7`: a numbered control (see controls.py) instead of coordinates.
+_BY_NUMBER = re.compile(r"^\s*(?:[-*•>]+\s*|`+)?(click|double|doubleclick|rightclick|move|hover|show)\s+#(\d{1,3})\b(.*)$", re.I)
+
+
 @dataclass
 class LineParser:
     """Feed streamed text; get complete, validated commands back immediately.
@@ -394,6 +398,8 @@ class LineParser:
     in_fence: bool = False
     prose: list[str] = field(default_factory=list)
     space: str = PIXELS
+    # Numbered controls of this turn: number -> the screenshot pixel a click on it lands on.
+    numbers: dict[int, tuple[int, int]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.space not in COORDINATE_SPACES:
@@ -424,6 +430,17 @@ class LineParser:
             if not rest or re.fullmatch(r"[A-Za-z0-9_-]+", rest) and rest.lower() not in VERBS:
                 return []
             line = rest
+        by_number = _BY_NUMBER.match(line)
+        if by_number:
+            n = int(by_number.group(2))
+            if n not in self.numbers:
+                self.count += 1
+                return [Rejected(stripped, f"there is no control #{n} in this screenshot: use a number that is "
+                                           "shown, or coordinates", self.count - 1)]
+            x, y = self.numbers[n]
+            if self.space == NORM1000:
+                x, y = round(x * GRID / self.width), round(y * GRID / self.height)
+            line = f"{by_number.group(1)} {x} {y}{by_number.group(3)}"
         if self.space == NORM1000:
             # Validate on the grid (0..1000 inclusive), then convert.
             p = parse_line(line, width=GRID + 1, height=GRID + 1, index=self.count)

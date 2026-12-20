@@ -467,6 +467,10 @@ async def _run_async(args, cfg: Config) -> int:
         from . import uia as _uia
 
         brain.choice_at = _uia.choice_state
+        if os.environ.get("FREEFALL_NUMBERS", "1") != "0":
+            from .controls import front_controls
+
+            brain.controls = front_controls
         brain.executor.front_id = foreground_hwnd
         brain.closeups = _closeups(capturer, brain.never_look)
         if live:

@@ -1,0 +1,157 @@
+"""Numbered controls: the buttons, links and boxes of the window in front, each with a number.
+
+The planner clicks `#7` instead of guessing pixels. Live, most failed runs were a click one
+option or one row off, read from a shrunk screenshot. The approach is OpenSky's `show numbers`
+(github.com/saadkamal/opensky, MIT: app/controls/windows.js): walk the front window's UI
+Automation tree with a cache request, keep enabled on-screen controls that have a role we know,
+never passwords, within a time budget. Ours differs: the numbers are drawn on the planner's
+screenshot, and form boxes are kept (by their label only, never their contents).
+"""
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from io import BytesIO
+
+ROLES = {50000: "button", 50031: "button", 50005: "link", 50002: "checkbox", 50019: "tab",
+         50013: "radio", 50011: "menu item", 50004: "text box", 50003: "drop-down", 50007: "list item"}
+P_RECT, P_TYPE, P_NAME, P_ENABLED, P_PASSWORD, P_OFFSCREEN = 30001, 30003, 30005, 30010, 30019, 30022
+MAX_WALK, MAX_DEPTH, MAX_SHOWN, BUDGET_S = 600, 32, 60, 1.5
+MIN_SIDE, MAX_SHARE = 8, 0.35
+
+
+@dataclass(frozen=True)
+class Control:
+    role: str
+    name: str
+    box: tuple[float, float, float, float]      # screen pixels: left, top, right, bottom
+
+
+@dataclass(frozen=True)
+class Numbered:
+    n: int
+    role: str
+    name: str
+    box: tuple[int, int, int, int]              # screenshot pixels
+    at: tuple[int, int]                         # screenshot pixels: where a click on it lands
+
+
+def _walk(hwnd: int, deadline: float) -> list[Control]:
+    import time
+
+    from . import uia
+
+    st = uia._state
+    if "uia" not in st:
+        return []
+    a = st["uia"]
+    req = a.CreateCacheRequest()
+    for p in (P_RECT, P_TYPE, P_NAME, P_ENABLED, P_PASSWORD, P_OFFSCREEN):
+        req.AddProperty(p)
+    root = a.ElementFromHandleBuildCache(hwnd, req)
+    walker = a.ControlViewWalker
+    found: list[Control] = []
+    stack, seen = [(root, 0)], 0
+    while stack and seen < MAX_WALK and time.perf_counter() < deadline:
+        el, depth = stack.pop()
+        seen += 1
+        try:
+            kind = el.CachedControlType
+            if (kind in ROLES and el.CachedIsEnabled and not el.CachedIsOffscreen and not el.CachedIsPassword):
+                r = el.CachedBoundingRectangle
+                found.append(Control(ROLES[kind], " ".join(str(el.CachedName or "").split())[:60],
+                                     (r.left, r.top, r.right, r.bottom)))
+            if depth >= MAX_DEPTH:
+                continue
+            kids = []
+            child = walker.GetFirstChildElementBuildCache(el, req)
+            while child is not None and len(kids) < 200:
+                kids.append(child)
+                child = walker.GetNextSiblingElementBuildCache(child, req)
+        except Exception:
+            continue                                   # an element that went away mid-walk
+        stack.extend((k, depth + 1) for k in reversed(kids))
+    return found
+
+
+def front_controls(budget_s: float = BUDGET_S) -> list[Control]:
+    """Controls of the window in front, or [] when not known in time (never raises)."""
+    if sys.platform != "win32":
+        return []
+    import time
+
+    from . import uia
+    from .winplatform import foreground_hwnd
+
+    hwnd = foreground_hwnd()
+    if not hwnd:
+        return []
+    uia.warm()
+    try:
+        return uia._pool.submit(_walk, hwnd, time.perf_counter() + budget_s).result(timeout=budget_s + 0.5)
+    except Exception:
+        return []
+
+
+def number(controls: list[Control], frame) -> list[Numbered]:
+    """The controls that are on this screenshot, in reading order, numbered from 1."""
+    from .act.mapping import Mapping
+
+    m = Mapping.for_frame(frame)
+    kept: list[tuple[str, str, tuple[int, int, int, int]]] = []
+    for c in controls:
+        a, b = m.to_shot(c.box[0], c.box[1]), m.to_shot(c.box[2] - 1, c.box[3] - 1)
+        if a is None or b is None:
+            continue
+        w, h = b[0] - a[0], b[1] - a[1]
+        if w < MIN_SIDE or h < MIN_SIDE or w * h > MAX_SHARE * frame.width * frame.height:
+            continue
+        if not c.name and c.role in ("list item", "link"):
+            continue                                   # nothing to call it by: the picture is enough
+        box = (a[0], a[1], b[0], b[1])
+        cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+        # One number per spot: apps often wrap a button in a button (the inner one comes later).
+        kept = [k for k in kept if not (k[2][0] <= cx <= k[2][2] and k[2][1] <= cy <= k[2][3]
+                                        and abs((k[2][0] + k[2][2]) // 2 - cx) <= 4
+                                        and abs((k[2][1] + k[2][3]) // 2 - cy) <= 4)]
+        kept.append((c.role, c.name, box))
+    kept.sort(key=lambda k: (k[2][1] // 12, k[2][0]))
+    return [Numbered(i + 1, role, name, box, ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+            for i, (role, name, box) in enumerate(kept[:MAX_SHOWN])]
+
+
+def draw(frame, numbered: list[Numbered]):
+    """The same screenshot with a small numbered badge at each control's top-left corner."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    if not numbered:
+        return frame
+    img = Image.open(BytesIO(frame.jpeg)).convert("RGB")
+    d = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.load_default(size=13)
+    except TypeError:                                   # Pillow < 10.1
+        font = ImageFont.load_default()
+    for c in numbered:
+        d.rectangle(c.box, outline=(107, 77, 255), width=1)
+        label = str(c.n)
+        w = int(d.textlength(label, font=font)) + 8
+        x = max(0, min(c.box[0] - 2, frame.width - w))
+        y = max(0, c.box[1] - 9)
+        d.rounded_rectangle((x, y, x + w, y + 17), radius=5, fill=(107, 77, 255))
+        d.text((x + 4, y + 1), label, fill=(255, 255, 255), font=font)
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=88)
+    import dataclasses
+
+    return dataclasses.replace(frame, jpeg=buf.getvalue())
+
+
+def describe(numbered: list[Numbered]) -> str:
+    """One line per control for the planner. Names are what the app calls them, never contents."""
+    if not numbered:
+        return ""
+    rows = "; ".join(f'#{c.n} {c.role}' + (f' "{c.name}"' if c.name else "") for c in numbered)
+    return ("\nNumbered controls in the window in front (violet badges in the screenshot): " + rows +
+            ".\nClick one by its number, e.g. `click #3`: that lands exactly on it. Use coordinates only for "
+            "things that have no number.")
