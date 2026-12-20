@@ -160,7 +160,8 @@ def _badge_spot(box, w, h, width, height, others, placed, bounds=None, busy=None
         # A big row or card: its own top-left corner is padding, and every row then reads the same way
         # (beside the row, a badge looked like it belonged to the neighbour).
         corner = (left + 1, top + 1, left + 1 + w, top + 1 + h)
-        if not (busy is not None and busy(corner)) and not any(_hits(corner, p) for p in placed):
+        # The corner of a row's round picture under the badge is fine; its words are not.
+        if not (busy is not None and busy(corner, 0.15)) and not any(_hits(corner, p) for p in placed):
             return corner
     inside_end = (right - w - 1, top + 1)
     if role in ("text box", "drop-down") and right - left >= 4 * w:
@@ -220,13 +221,15 @@ def draw(frame, numbered: list[Numbered], bounds=None):
 
     clean = img.convert("L")
 
-    def busy(spot) -> bool:
-        # Flat background only (a thin divider line is fine): a badge on a field's label hid its letters.
-        hist = clean.crop(spot).histogram()
+    def busy(spot, most: float = 0.02) -> bool:
+        # Flat background only: a badge on a field's label hid its letters. A thin grey line (a divider,
+        # a button's own soft edge) is not words: the spot's outer pixel is left out and only strong
+        # contrast counts.
+        hist = clean.crop((spot[0] + 1, spot[1] + 1, spot[2] - 1, spot[3] - 1)).histogram()
         total = sum(hist) or 1
         mode = max(range(256), key=hist.__getitem__)
-        off = sum(n for v, n in enumerate(hist) if abs(v - mode) > 40)
-        return off / total > 0.02
+        off = sum(n for v, n in enumerate(hist) if abs(v - mode) > 70)
+        return off / total > most
 
     placed: list[tuple[int, int, int, int]] = []
     for c in numbered:

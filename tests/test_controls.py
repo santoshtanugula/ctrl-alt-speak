@@ -153,7 +153,7 @@ def test_badge_sits_beside_the_control_not_on_its_letters():
     spot = _badge_spot((12, 100, 48, 130), 16, 17, 800, 600, [], [], bounds=(8, 8, 792, 592))
     assert spot[0] >= 8 and spot[3] <= 100
     # ... and never on words: a field's label sits left of the field.
-    spot = _badge_spot(box, 16, 17, 800, 600, [], [], busy=lambda s: s[2] <= box[0])
+    spot = _badge_spot(box, 16, 17, 800, 600, [], [], busy=lambda s, most=0.02: s[2] <= box[0])
     assert spot[3] <= box[1]
     # A box you type in: at its far end, inside (its label and its words are on the left).
     spot = _badge_spot((400, 300, 800, 340), 16, 17, 900, 600, [], [], role="text box")
