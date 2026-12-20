@@ -295,7 +295,11 @@ def browser_command(url: str, profile: Path, place: tuple[int, int, int, int], a
     name, path = browser()
     quiet = ["--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions",
              "--disable-component-update", "--disable-background-networking", "--hide-crash-restore-bubble",
-             "--no-pings", "--disable-session-crashed-bubble", "--password-store=basic"]
+             "--no-pings", "--disable-session-crashed-bubble", "--password-store=basic",
+             # The page's controls in UI Automation from the first look: without it Chrome and Edge
+             # build that tree only after a first query, and numbered controls saw just the browser's
+             # own buttons for about a second (measured on Windows 11).
+             "--force-renderer-accessibility"]
     if name == "edge":
         quiet.append("--disable-features=msEdgeSidebarV2,msHubApps,msUndersideButton,EdgeCollections,"
                      "msEdgeShopping,Translate,msImplicitSignin,msEdgeWelcomePage")
