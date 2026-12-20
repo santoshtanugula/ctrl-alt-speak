@@ -141,6 +141,30 @@ def number(controls: list[Control], frame) -> list[Numbered]:
             for i, (role, name, box) in enumerate(kept[:MAX_SHOWN])]
 
 
+BADGE_H = 17
+
+
+def _hits(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _badge_spot(box, w, h, width, height, others, placed):
+    """Where a control's badge goes: beside it when that spot is free, so the badge never hides the
+    control's own first letters. Left of it first, then above, then below; inside only as a last resort."""
+    left, top, right, bottom = box
+    tries = [(left - w - 1, top), (left, top - h - 1), (left, bottom + 1), (right + 1, top)]
+    for x, y in tries:
+        spot = (x, y, x + w, y + h)
+        if x < 0 or y < 0 or x + w > width or y + h > height:
+            continue
+        if any(_hits(spot, o) for o in others) or any(_hits(spot, p) for p in placed):
+            continue
+        return spot
+    x = max(0, min(left, width - w))
+    y = max(0, min(top, height - h))
+    return (x, y, x + w, y + h)
+
+
 def draw(frame, numbered: list[Numbered]):
     """The same screenshot with a small numbered badge at each control's top-left corner."""
     from PIL import Image, ImageDraw, ImageFont
@@ -153,15 +177,17 @@ def draw(frame, numbered: list[Numbered]):
         font = ImageFont.load_default(size=13)
     except TypeError:                                   # Pillow < 10.1
         font = ImageFont.load_default()
+    placed: list[tuple[int, int, int, int]] = []
     for c in numbered:
         d.rectangle(c.box, outline=(107, 77, 255), width=1)
+    for c in numbered:
         label = str(c.n)
         w = int(d.textlength(label, font=font)) + 8
-        # Inside the control's own top-left corner: above it, badges of stacked rows ran into each other.
-        x = max(0, min(c.box[0], frame.width - w))
-        y = max(0, min(c.box[1], frame.height - 17))
-        d.rounded_rectangle((x, y, x + w, y + 17), radius=5, fill=(107, 77, 255))
-        d.text((x + 4, y + 1), label, fill=(255, 255, 255), font=font)
+        spot = _badge_spot(c.box, w, BADGE_H, frame.width, frame.height,
+                           [o.box for o in numbered if o is not c], placed)
+        placed.append(spot)
+        d.rounded_rectangle(spot, radius=5, fill=(107, 77, 255))
+        d.text((spot[0] + 4, spot[1] + 1), label, fill=(255, 255, 255), font=font)
     buf = BytesIO()
     img.save(buf, "JPEG", quality=88)
     import dataclasses

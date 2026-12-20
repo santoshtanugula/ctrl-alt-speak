@@ -131,3 +131,20 @@ def test_rows_read_left_to_right_even_when_heights_differ():
     cs = [Control("button", "Inbox", (30, 300, 200, 340)), Control("list item", "Mail from Asha", (300, 296, 1200, 352)),
           Control("button", "New", (30, 200, 200, 250))]
     assert [c.name for c in number(cs, screen())] == ["New", "Inbox", "Mail from Asha"]
+
+
+def test_badge_sits_beside_the_control_not_on_its_letters():
+    from freefall.controls import _badge_spot
+
+    box = (100, 100, 220, 130)
+    spot = _badge_spot(box, 16, 17, 800, 600, [], [])
+    assert spot[2] <= box[0]                             # wholly left of the control
+    # A neighbour on the left takes that room: the badge goes above instead.
+    spot = _badge_spot(box, 16, 17, 800, 600, [(40, 100, 98, 130)], [])
+    assert spot[3] <= box[1]
+    # Boxed in on every side: inside the corner, as before.
+    walls = [(40, 100, 98, 130), (100, 60, 220, 98), (100, 132, 220, 160), (222, 100, 300, 130)]
+    assert _badge_spot(box, 16, 17, 800, 600, walls, [])[:2] == (100, 100)
+    # Two badges never share a spot.
+    first = _badge_spot(box, 16, 17, 800, 600, [], [])
+    assert _badge_spot(box, 16, 17, 800, 600, [], [first]) != first
