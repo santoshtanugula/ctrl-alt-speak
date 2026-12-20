@@ -65,7 +65,9 @@ def _walk(hwnd: int, deadline: float) -> list[Control]:
                 continue
             kids = []
             child = walker.GetFirstChildElementBuildCache(el, req)
-            while child is not None and len(kids) < 200:
+            # comtypes gives a NULL pointer (falsy, not None) after the last child: passing
+            # that back raises "Invalid pointer" and the whole walk came back empty on Windows.
+            while child and len(kids) < 200:
                 kids.append(child)
                 child = walker.GetNextSiblingElementBuildCache(child, req)
         except Exception:

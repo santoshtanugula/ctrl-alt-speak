@@ -81,3 +81,47 @@ def test_the_brain_numbers_the_planners_picture_and_runs_the_click():
     assert '#2 radio "Pro"' in ctx
     assert any(abs(getattr(e, "x", 0) - 730) <= 2 for e in brain.executor.backend.posted), \
         [(getattr(e, "kind", ""), getattr(e, "x", None)) for e in brain.executor.backend.posted][:6]
+
+
+def test_the_walk_stops_at_a_null_pointer_like_comtypes_gives():
+    """comtypes ends a sibling list with a NULL pointer (falsy, not None); passing it back raised
+    "Invalid pointer" and the walk came back empty on a real Windows PC."""
+    import time
+    from types import SimpleNamespace
+
+    from freefall import controls, uia
+
+    class Null:                                         # what comtypes returns past the last child
+        def __bool__(self):
+            return False
+
+    rect = SimpleNamespace(left=10, top=10, right=60, bottom=40)
+
+    def el(kind, name, kids=()):
+        return SimpleNamespace(CachedControlType=kind, CachedIsEnabled=True, CachedIsOffscreen=False,
+                               CachedIsPassword=False, CachedBoundingRectangle=rect, CachedName=name, kids=list(kids))
+
+    a, b = el(50000, "Send"), el(50004, "To")
+    root = el(50032, "Mail", [a, b])
+
+    class Walker:
+        def GetFirstChildElementBuildCache(self, e, req):
+            return e.kids[0] if e.kids else Null()
+
+        def GetNextSiblingElementBuildCache(self, e, req):
+            if isinstance(e, Null):
+                raise OSError("Invalid pointer")
+            sibs = root.kids
+            i = sibs.index(e) if e in sibs else -1
+            return sibs[i + 1] if 0 <= i < len(sibs) - 1 else Null()
+
+    fake = SimpleNamespace(CreateCacheRequest=lambda: SimpleNamespace(AddProperty=lambda p: None),
+                           ElementFromHandleBuildCache=lambda h, r: root, ControlViewWalker=Walker())
+    old = dict(uia._state)
+    uia._state["uia"] = fake
+    try:
+        got = controls._walk(1, time.perf_counter() + 5)
+    finally:
+        uia._state.clear()
+        uia._state.update(old)
+    assert [(c.role, c.name) for c in got] == [("button", "Send"), ("text box", "To")]
