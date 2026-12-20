@@ -148,20 +148,29 @@ def _hits(a, b) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _badge_spot(box, w, h, width, height, others, placed, bounds=None, busy=None):
+def _badge_spot(box, w, h, width, height, others, placed, bounds=None, busy=None, role=""):
     """Where a control's badge goes: beside it when that spot is free, so the badge never hides the
     control's own first letters. Left of it first, then above, then below; inside only as a last resort."""
     left, top, right, bottom = box
     bl, bt, br, bb = bounds or (0, 0, width, height)
     bl, bt, br, bb = max(0, bl), max(0, bt), min(width, br), min(height, bb)
-    tries = [(left - w - 1, top), (left, top - h - 1), (left, bottom + 1), (right + 1, top)]
+    tries = [(left - w - 1, top), (left, top - h - 1), (left, bottom + 1), (right + 1, top),
+             (right - w, top - h - 1), (right - w, bottom + 1), (left - w - 1, bottom - h), (right + 1, bottom - h)]
+    inside_end = (right - w - 1, top + 1)
+    if role in ("text box", "drop-down") and right - left >= 4 * w:
+        # A box you type in has its label on the left and its words at the left: the far end is free.
+        if not any(_hits((*inside_end, inside_end[0] + w, inside_end[1] + h), p) for p in placed):
+            return (*inside_end, inside_end[0] + w, inside_end[1] + h)
     for x, y in tries:
         spot = (x, y, x + w, y + h)
         if x < bl or y < bt or x + w > br or y + h > bb:
             continue                                    # off the window: it would be cut off
         if busy is not None and busy(spot):
             continue                                    # words or a picture there (a field's label)
-        if any(_hits(spot, o) for o in others) or any(_hits(spot, p) for p in placed):
+        # A few pixels over a neighbour's edge hide nothing of it.
+        if any(_hits(spot, (o[0] + 4, o[1] + 4, o[2] - 4, o[3] - 4)) for o in others):
+            continue
+        if any(_hits(spot, p) for p in placed):
             continue
         return spot
     x = max(0, min(left, width - w))
@@ -206,8 +215,12 @@ def draw(frame, numbered: list[Numbered], bounds=None):
     clean = img.convert("L")
 
     def busy(spot) -> bool:
-        # Flat background only: a badge on a field's label hid the label's last letters.
-        return ImageStat.Stat(clean.crop(spot)).stddev[0] > 6
+        # Flat background only (a thin divider line is fine): a badge on a field's label hid its letters.
+        hist = clean.crop(spot).histogram()
+        total = sum(hist) or 1
+        mode = max(range(256), key=hist.__getitem__)
+        off = sum(n for v, n in enumerate(hist) if abs(v - mode) > 40)
+        return off / total > 0.02
 
     placed: list[tuple[int, int, int, int]] = []
     for c in numbered:
@@ -216,7 +229,7 @@ def draw(frame, numbered: list[Numbered], bounds=None):
         label = str(c.n)
         w = int(d.textlength(label, font=font)) + 8
         spot = _badge_spot(c.box, w, BADGE_H, frame.width, frame.height,
-                           [o.box for o in numbered if o is not c], placed, bounds=bounds, busy=busy)
+                           [o.box for o in numbered if o is not c], placed, bounds=bounds, busy=busy, role=c.role)
         placed.append(spot)
         d.rounded_rectangle(spot, radius=5, fill=(107, 77, 255))
         d.text((spot[0] + 4, spot[1] + 1), label, fill=(255, 255, 255), font=font)
