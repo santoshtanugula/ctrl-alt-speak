@@ -222,6 +222,9 @@ class Brain:
         self.popups: Callable[[], frozenset[int]] | None = None
         self._popups_before: frozenset[int] | None = None
         self._popup_click_t = 0.0
+        # Controls of the window in front (controls.front_controls), numbered for the planner.
+        self.controls: Callable[[], list] | None = None
+        self._numbers: dict[int, tuple[int, int]] = {}
         self.popup_rect: Callable[[int], tuple[float, float, float, float] | None] | None = None
         self._open_list: tuple[float, float, float, float] | None = None
         self._zoom_at: tuple[float, float] | None = None
@@ -957,6 +960,9 @@ class Brain:
                 context += "\n" + got[1]
         self._zoom_at = None
         context += self._choices_now()
+        marked = self._number_controls(frames[-1]) if frames else None
+        if marked is not None:
+            context += marked[1]
         if self._commit_waiting:
             # Live: after a held Submit the model fixed the field, then never pressed Submit again
             # (10 turns of other clicks). The hold note was shown once only.
@@ -967,6 +973,8 @@ class Brain:
         if self.keep_frame is not None and frames:
             self.keep_frame(frames[-1], turn)   # practice runs: our own windows only, for replay
         images = list(frames) + self.extra_images
+        if marked is not None:
+            images[len(frames) - 1] = marked[0]         # the planner's copy only: checks keep the clean frame
         if self.square:
             images = [square_picture(f) for f in images]   # Qwen: pixels and its 0-1000 grid agree
         self.extra_images = []
@@ -979,7 +987,7 @@ class Brain:
         )
         self._log("turn", turn=turn, frame_seq=frame.seq, frame_t=frame.t, request_t=request_t, context=context)
 
-        parser = LineParser(width=frame.width, height=frame.height, space=self.space)
+        parser = LineParser(width=frame.width, height=frame.height, space=self.space, numbers=dict(self._numbers))
         queue: asyncio.Queue = asyncio.Queue()
         n_cmds = 0
         watchers: list[asyncio.Task] = []
@@ -1414,6 +1422,28 @@ class Brain:
         if right - left > 6 or bottom - top > 48:
             return False                       # more than a text cursor changed
         return not (isinstance(y, (int, float)) and top - 4 <= y <= bottom + 4)
+
+    def _number_controls(self, frame: Frame):
+        """(screenshot with number badges, context text) for this turn, or None.
+
+        Live, most failed form and mail runs were a click one option or one row off, read from a
+        shrunk screenshot. A number names the control itself."""
+        self._numbers = {}
+        if self.controls is None or self.cfg.dry_run:
+            return None
+        try:
+            from ..controls import describe, draw, front_bounds, number
+
+            numbered = number(self.controls(), frame)
+            if not numbered:
+                return None
+            self._numbers = {c.n: c.at for c in numbered}
+            self._log("numbered", count=len(numbered))
+            return draw(frame, numbered, front_bounds(frame)), describe(numbered)
+        except Exception as exc:
+            self._numbers = {}
+            self.print(f"numbered controls failed: {type(exc).__name__}: {str(exc)[:120]}")
+            return None
 
     def _choices_now(self) -> str:
         """What the radio buttons and check boxes clicked last turn show now, read from the app."""
