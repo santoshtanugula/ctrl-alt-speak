@@ -64,3 +64,14 @@ On the Wikipedia Hyderabad article, with a 2 s pause between phrases:
 - No task was started and no model was called (cost $0.00).
 - The take is trimmed at 21.5 s, because nothing happens after the last line.
 - The bar's own lines came back merged into the next phrase ("Here is history. Chotu jumped to demographics."). The bar dropped them (jump-fix).
+
+## real-jump-2/: the jump scene with the polished bar
+
+This is the same Wikipedia scene as `real-jump/`, re-recorded with the polished bar (#113). The take is trimmed to the first 19 s; the scene itself is about 15 s.
+
+The user says "Chotu, scroll down to the History section", then "Chotu, jump to Demographics", then "Chotu, scroll to the top".
+- No model is used: each reply comes from the jump path.
+- The bar shows what it understood ("Jump to History", "Got it"), then a check with "Here is History."
+- A mint glow shows round each heading after the jump. It is the `flash` entries in `overlay_frames`, each with its screen rect, the same as the pointer and ring frames.
+
+Audio is in `user-speech.wav`, `mic-as-heard.wav` and `bar-voice.wav`. The timeline is `timeline.json`.
