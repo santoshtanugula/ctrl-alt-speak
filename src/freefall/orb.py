@@ -40,7 +40,7 @@ HEARD_SHOW_S = 0.5  # how long "heard you" shows before work starts ("On it." is
 
 ECHO_S = 8.0  # how long a line the bar said can come back through the microphone
 ECHO_TAIL_S = 2.5  # a phrase heard this long after the voice went quiet cannot be the voice
-FOLLOW_S, FOLLOW_ASKED_S = 5.0, 15.0  # after a task: how long the next phrase needs no wake word
+FOLLOW_S, FOLLOW_ASKED_S = 8.0, 15.0  # after a task: how long the next phrase needs no wake word
 
 
 def _plain(line: str) -> str:
@@ -328,6 +328,9 @@ class Controller:
             if reply is not None:
                 if self.say:
                     self.say(reply)
+                # Live: "go back" (instant), then "now open the talk page" 6 s later was dropped:
+                # only a task's end opened the no-wake-word window.
+                self._follow_until = time.monotonic() + FOLLOW_S
                 self._set(LISTENING if self._listening else ASLEEP, reply)
                 return
         self.acknowledge("On it.")             # heard: say so at once (cached, ~0 ms); the task's words come later

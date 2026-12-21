@@ -14,6 +14,7 @@ move X Y
 click X Y [left|right|middle] [xN]
 double X Y
 drag X1 Y1 X2 Y2
+scroll down | scroll up    (moves the page about one screen; to reach a part further down a long page, repeat scroll down, never go back up before the end)
 scroll X Y DX DY          (DY > 0 scrolls down by about DY pixels)
 type "text"               (types into the focused field; \\n for newline)
 press KEY[+KEY]           (e.g. press cmd+l, press return, press cmd+shift+t)

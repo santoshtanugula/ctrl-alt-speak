@@ -380,6 +380,7 @@ def grid_to_frame(cmd: Command, width: int, height: int) -> Command:
 
 
 # `click #7`: a numbered control (see controls.py) instead of coordinates.
+_SCROLL_WAY = re.compile(r"^\s*(?:[-*•>]+\s*|`+)?scroll\s+(down|up)(?:\s+(\d{1,5}))?\s*`*\s*$", re.I)
 _BY_NUMBER = re.compile(r"^\s*(?:[-*•>]+\s*|`+)?(click|double|doubleclick|rightclick|move|hover|show)\s+#(\d{1,3})\b(.*)$", re.I)
 
 
@@ -441,6 +442,13 @@ class LineParser:
             if self.space == NORM1000:
                 x, y = round(x * GRID / self.width), round(y * GRID / self.height)
             line = f"{by_number.group(1)} {x} {y}{by_number.group(3)}"
+        by_way = _SCROLL_WAY.match(line)
+        if by_way:
+            # "scroll down": live on a real page the model wrote a negative DY to go down, got told
+            # the page had not moved, and still flipped the sign back and forth for 12 turns.
+            amount = min(int(by_way.group(2) or 600), 3000) * (1 if by_way.group(1).lower() == "down" else -1)
+            mid = (GRID // 2, GRID // 2) if self.space == NORM1000 else ((self.width or 2) // 2, (self.height or 2) // 2)
+            line = f"scroll {mid[0]} {mid[1]} 0 {amount}"
         if self.space == NORM1000:
             # Validate on the grid (0..1000 inclusive), then convert.
             p = parse_line(line, width=GRID + 1, height=GRID + 1, index=self.count)

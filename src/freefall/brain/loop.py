@@ -669,6 +669,8 @@ class Brain:
                 self._turn_clicks.append([cmd.args.get("x"), cmd.args.get("y"), True, True])
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
+            if cmd.verb != "wait":
+                self._last_click_dead = False
             self._click_probe = (cmd, before) if before is not None else None
             if self.want_fresh is not None:
                 try:
@@ -1391,7 +1393,8 @@ class Brain:
                 self.feedback.append(
                     f"Your last scroll ({cmd.as_written}) did not move the page: it is already as far {way} as it "
                     f"goes, or the pointer was not over the part that scrolls. To see what is further {('down' if dy < 0 else 'up')} "
-                    f"the page, scroll {other}. Do not send the same scroll again.")
+                    f"the page, scroll {other}, or simply write: scroll {'down' if dy < 0 else 'up'}. "
+                    "Do not send the same scroll again.")
                 self._log("dead_scroll", raw=cmd.raw)
             return
         if self._nothing_changed(before.jpeg, newest.jpeg, cmd.args.get("x"), cmd.args.get("y")):
@@ -1399,6 +1402,7 @@ class Brain:
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+            self._last_click_dead = True
             x, y = cmd.args.get("x"), cmd.args.get("y")
             if isinstance(x, (int, float)) and isinstance(y, (int, float)):
                 spot = next((s for s in self._dead_spots if abs(s[0] - x) <= DEAD_NEAR and abs(s[1] - y) <= DEAD_NEAR), None)
@@ -1720,6 +1724,7 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
+        note += self._dead_click_note()
         # The same exact-values reading as the final check: live, the 4555-for-4550 sheet was
         # ended right here, by this overlapped check, with p=1.00.
         close = await self._steady_closeups() if self._writes_values() else []
@@ -1739,12 +1744,23 @@ class Brain:
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
         return answers[0].probability
 
+    def _dead_click_note(self) -> str:
+        """Live on a search page: "open the first result" clicked twice, the page never changed, and
+        the done check still said p=0.95 and p=1.00: a results page looks like an opened result."""
+        self._note_dead_click()
+        if not getattr(self, "_last_click_dead", False):
+            return ""
+        return ("\nFact from the computer itself: the agent's last click changed nothing on screen (it missed, "
+                "or the thing clicked does nothing). Whatever the task needed that click for, such as opening "
+                "a page or a result, pressing a button or choosing something, has NOT happened.")
+
     async def _verify_done(self, summary: str) -> float | None:
         await self._settle()  # the done turn may have acted: judge the frame that shows it
         frame = self.ring.newest()
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
+        note += self._dead_click_note()
         close = await self._steady_closeups() if self._writes_values() else []
         if close:
             note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
@@ -1781,6 +1797,7 @@ class Brain:
         self._enter_owed = None
         self._done_refused = 0
         self._click_probe = None
+        self._last_click_dead = False
         self._committed = []
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
         self._showed, self._acted = False, False
