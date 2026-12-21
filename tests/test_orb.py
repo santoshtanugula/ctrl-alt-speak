@@ -500,3 +500,23 @@ def test_an_echo_does_not_close_the_follow_up_window_and_a_garbled_echo_is_still
     c.state = orb.LISTENING
     asyncio.run(c.heard("Done."))
     assert c._follow_until > 0                          # still open for the user
+
+
+def test_follow_up_window_is_counted_from_when_the_bar_stops_talking():
+    import time as _t
+    c, views, tasks, started = setup("Chotu, open notepad")
+    c._follow_until = _t.monotonic() - 1               # 5 s after the task: over by the clock
+    c.voice_quiet = lambda: 2.0                         # but the bar only stopped talking 2 s ago
+    assert c._follow_open()
+    c.voice_quiet = lambda: 20.0
+    assert not c._follow_open() and c._follow_until == 0.0
+
+
+def test_a_task_does_not_wait_for_a_voice_the_bar_owns():
+    from freefall.speak import Speaker
+
+    class Lent:
+        outlives_task = True
+        def Speak(self, text, flags=1): pass
+        def WaitUntilDone(self, ms): raise AssertionError("waited")
+    sp = Speaker(Lent()); sp.say("Done."); sp.finish()

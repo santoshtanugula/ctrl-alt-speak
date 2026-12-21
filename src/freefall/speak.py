@@ -46,7 +46,13 @@ class Speaker:
                 pass
 
     def finish(self, seconds: float = 12.0) -> None:
-        """Let the last line end before the program closes."""
+        """Let the last line end before the program closes.
+
+        Not when the bar lends its voice: the bar outlives the task and goes on speaking, so
+        waiting only held the task open. Live, a 2-second task took 13 s to end: 3.8 s for
+        the voice to make the line, 3.5 s to say it, and the task waited for both."""
+        if getattr(self.voice, "outlives_task", False):
+            return
         if self.voice is not None:
             try:
                 self.voice.WaitUntilDone(int(seconds * 1000))

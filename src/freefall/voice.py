@@ -405,6 +405,8 @@ class VoiceService:
 class RemoteVoice:
     """The task's side: the same Speak / WaitUntilDone, sent to the bar's voice."""
 
+    outlives_task = True                      # the bar keeps speaking after this process ends
+
     def __init__(self, port: int, token: str, timeout: float = 1.0):
         import socket
 

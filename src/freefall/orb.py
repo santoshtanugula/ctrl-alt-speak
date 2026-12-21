@@ -125,6 +125,22 @@ class Controller:
         if key:
             self._echo.append((key, now + ECHO_S + 0.06 * len(key)))   # a long line takes longer to say
 
+    def _follow_open(self) -> bool:
+        """Just after a task: the next phrase needs no wake word. The window is counted from when
+        the bar stops talking, since it may still be saying the task's last line."""
+        if not self._follow_until:
+            return False
+        now = time.monotonic()
+        if now <= self._follow_until:
+            return True
+        try:
+            still = self.voice_quiet is not None and self.voice_quiet() <= FOLLOW_S
+        except Exception:
+            still = False
+        if not still or now > self._follow_until + 30:
+            self._follow_until = 0.0
+        return still
+
     def _is_echo(self, words: str) -> bool:
         """The microphone picking up the bar's own voice from the speakers, not the user."""
         key, now = _plain(words), time.monotonic()
@@ -265,8 +281,7 @@ class Controller:
         if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
         self._waiting = None
-        if (hit is None and time.monotonic() <= self._follow_until and len(text.split()) >= 2
-                and not self._is_echo(text)):
+        if hit is None and self._follow_open() and len(text.split()) >= 2 and not self._is_echo(text):
             # Live: the task asked "could you clarify?" and ended; the user's answer, said without
             # the wake word, was dropped. Right after a task the conversation is still open.
             hit = Hit("", text.strip(), text, 1.0)

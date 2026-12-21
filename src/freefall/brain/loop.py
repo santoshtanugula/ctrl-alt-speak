@@ -605,6 +605,7 @@ class Brain:
                 first = await self._recheck_stale(cmd, frame, first, timing)
         if first.action == "confirm" and getattr(first, "label", "") and getattr(self.gate, "live", False):
             first = await self._fields_before_commit(cmd, first)
+            first = self._say_what_goes_out(first)
         verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
@@ -1601,6 +1602,27 @@ class Brain:
         return [other, frame], ("\nPictures: the first is from earlier in this task, when another window was "
                                 "in front (it shows what was there to read). The last is the screen now: "
                                 "judge whether the task is complete by the screen now.")
+
+    def _say_what_goes_out(self, v: Verdict) -> Verdict:
+        """"Press Send?" also says what this task wrote, so a yes is a yes to those words.
+
+        Live, twice, the question was asked over an empty message and got a yes: it said nothing
+        about what would go out. Only what the agent itself typed in this task is quoted (the
+        computer knows that for a fact); the recipient is not read here."""
+        if v.action != "confirm" or not v.question or not SENDS.search(v.label or ""):
+            return v
+        wrote = [t for t in self._wrote if t != "<paste>" and t.strip()]
+        if wrote:
+            text = " ".join(max(wrote, key=len).split())
+            text = text if len(text) <= 70 else text[:69].rstrip() + "…"
+            extra = f" It says: “{text}”"
+        elif "<paste>" in self._wrote:
+            extra = " It has the text that was pasted."
+        else:
+            extra = " Nothing was typed in this task."
+        import dataclasses
+
+        return dataclasses.replace(v, question=v.question + extra)
 
     async def _fields_before_commit(self, cmd: Command, v: Verdict) -> Verdict:
         """Before Send/Submit/Save is put to the user: is what the task asked to fill in there?
