@@ -1,342 +1,961 @@
-{"wall": 1797858416.2468445, "file": "00000.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.3111715, "file": "00000.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.3972874, "file": "00000.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.51417, "file": "00000.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.6294043, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.7264912, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.838388, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858416.9508822, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.0522077, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.1631012, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.2696183, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.3953602, "file": "00001.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.5046394, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.5966344, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.7081234, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.8194942, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858417.924969, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.0380912, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.1502564, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.2600598, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.363178, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.4760182, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.5833287, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.6959126, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.8066368, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858418.9171197, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858419.0191486, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858419.1311705, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858419.2546208, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858419.3504713, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858419.4794464, "file": "00003.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858419.5945346, "file": "00004.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858419.6969457, "file": "00005.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858419.811014, "file": "00006.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858419.9117198, "file": "00007.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.0072331, "file": "00007.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.135853, "file": "00008.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.250315, "file": "00009.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.3610377, "file": "00010.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.4706075, "file": "00011.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.5664082, "file": "00012.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.6785023, "file": "00013.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.7991877, "file": "00014.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858420.90529, "file": "00015.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.025702, "file": "00016.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.1197622, "file": "00017.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.2365625, "file": "00018.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.3420732, "file": "00019.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.4513993, "file": "00020.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.5555315, "file": "00021.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.6661086, "file": "00022.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.7884598, "file": "00023.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.8656116, "file": "00013.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858421.9913795, "file": "00024.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.105578, "file": "00025.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.214254, "file": "00026.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.3072622, "file": "00006.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.418586, "file": "00007.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.5253003, "file": "00008.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.6592999, "file": "00027.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.742422, "file": "00009.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.8551376, "file": "00010.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858422.978678, "file": "00028.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.091175, "file": "00029.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.1979165, "file": "00030.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.3017151, "file": "00031.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.4204683, "file": "00032.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.5144377, "file": "00032.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.6343312, "file": "00033.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.7459083, "file": "00034.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.8344471, "file": "00034.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858423.9434383, "file": "00034.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.0565104, "file": "00034.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.184699, "file": "00035.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.292626, "file": "00036.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.383981, "file": "00036.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.5107849, "file": "00037.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.629839, "file": "00038.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.7317781, "file": "00039.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.8468058, "file": "00040.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858424.9413064, "file": "00041.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.0522716, "file": "00042.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.1719701, "file": "00043.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.2774856, "file": "00044.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.3905318, "file": "00045.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.507618, "file": "00046.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.6102302, "file": "00047.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.7224784, "file": "00048.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.8286078, "file": "00049.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858425.9387121, "file": "00050.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.0616324, "file": "00051.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.1315312, "file": "00041.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.263965, "file": "00052.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.3705235, "file": "00053.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.4624317, "file": "00044.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.5672047, "file": "00045.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.69543, "file": "00054.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.789252, "file": "00047.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858426.9028044, "file": "00048.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.011058, "file": "00049.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.1376781, "file": "00055.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.2426486, "file": "00056.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.355237, "file": "00057.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.468092, "file": "00058.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.5710297, "file": "00059.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.6792114, "file": "00060.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.7927845, "file": "00061.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858427.8796394, "file": "00061.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.0116878, "file": "00062.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.1291468, "file": "00063.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.2407677, "file": "00064.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.332827, "file": "00065.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.450891, "file": "00066.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.5425174, "file": "00066.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.6647542, "file": "00067.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.75858, "file": "00067.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858428.8849587, "file": "00068.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.0045903, "file": "00069.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.0998013, "file": "00070.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.214198, "file": "00071.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.321146, "file": "00072.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.4342906, "file": "00073.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.5498798, "file": "00074.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.6452641, "file": "00075.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.7659175, "file": "00076.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.8754964, "file": "00077.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858429.9599025, "file": "00067.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.0876362, "file": "00078.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.1869183, "file": "00069.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.2862012, "file": "00070.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.3972092, "file": "00071.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.519169, "file": "00072.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.6163435, "file": "00073.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.7554102, "file": "00079.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.8391037, "file": "00075.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858430.950329, "file": "00066.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.0755138, "file": "00080.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.196686, "file": "00081.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.3117576, "file": "00082.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.4137669, "file": "00083.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.6402893, "file": "00084.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.7122955, "file": "00084.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.8549287, "file": "00085.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858431.9485953, "file": "00086.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.0595043, "file": "00087.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.187584, "file": "00088.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.3433313, "file": "00089.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.3878403, "file": "00090.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.4937828, "file": "00090.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.6063988, "file": "00091.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.6973584, "file": "00091.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.864132, "file": "00092.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858432.9486535, "file": "00093.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.0445404, "file": "00094.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.1641088, "file": "00095.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.2636306, "file": "00096.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.3534718, "file": "00088.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.4652233, "file": "00089.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.581083, "file": "00090.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.6854656, "file": "00091.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.7922955, "file": "00092.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858433.9210792, "file": "00097.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.0128622, "file": "00093.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.1234643, "file": "00094.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.2309892, "file": "00095.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.3326018, "file": "00096.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.4764876, "file": "00098.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.552921, "file": "00087.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.6649375, "file": "00089.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.8062377, "file": "00099.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858434.8902457, "file": "00099.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.0201528, "file": "00100.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.1295302, "file": "00101.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.249568, "file": "00102.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.3484557, "file": "00103.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.4654481, "file": "00104.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.5730698, "file": "00105.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.6802692, "file": "00106.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.7817047, "file": "00107.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.8872197, "file": "00108.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858435.9958963, "file": "00109.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.1373165, "file": "00110.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.1955884, "file": "00100.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.306047, "file": "00101.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.4162247, "file": "00102.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.52245, "file": "00104.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.6321309, "file": "00104.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.7422714, "file": "00105.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.8569188, "file": "00106.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858436.9740875, "file": "00111.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.081956, "file": "00112.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.2137616, "file": "00113.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.2888038, "file": "00113.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.415551, "file": "00114.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.5269513, "file": "00115.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.6412659, "file": "00116.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.7474072, "file": "00117.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.8610826, "file": "00118.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858437.9638207, "file": "00119.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.0807242, "file": "00120.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.1872077, "file": "00121.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.3097203, "file": "00122.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.3852265, "file": "00122.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.5157883, "file": "00123.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.6228366, "file": "00124.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.7358131, "file": "00125.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.847113, "file": "00126.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858438.946914, "file": "00127.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.0596457, "file": "00128.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.1823845, "file": "00129.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.2556803, "file": "00129.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.3692482, "file": "00121.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.51296, "file": "00130.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.6522603, "file": "00131.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.7026997, "file": "00123.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.8282607, "file": "00132.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858439.9125073, "file": "00125.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.0250535, "file": "00126.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.1378913, "file": "00127.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.2611842, "file": "00133.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.3501906, "file": "00128.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.4835212, "file": "00134.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.5674736, "file": "00121.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.7034483, "file": "00135.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.7940693, "file": "00122.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858440.8997097, "file": "00123.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.0047188, "file": "00123.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.1211026, "file": "00124.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.2235568, "file": "00125.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.3361557, "file": "00127.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.4662192, "file": "00136.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.5643992, "file": "00128.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.6635408, "file": "00129.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.7781115, "file": "00121.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.879192, "file": "00121.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858441.9898825, "file": "00130.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.106238, "file": "00131.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.220036, "file": "00123.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.3324366, "file": "00132.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.432307, "file": "00132.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.536191, "file": "00132.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.6667223, "file": "00137.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.778267, "file": "00138.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.9047008, "file": "00139.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858442.9881518, "file": "00140.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.1191745, "file": "00141.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.2201169, "file": "00142.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.318282, "file": "00143.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.4183657, "file": "00142.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.5241983, "file": "00141.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.6318772, "file": "00140.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.7422373, "file": "00139.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.848822, "file": "00138.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858443.9622767, "file": "00138.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.091926, "file": "00144.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.1831403, "file": "00139.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.289874, "file": "00141.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.4041317, "file": "00142.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.5054953, "file": "00143.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.6161382, "file": "00143.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.7301505, "file": "00142.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.8407135, "file": "00140.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858444.9527411, "file": "00139.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.054626, "file": "00144.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.1699948, "file": "00137.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.3070133, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.3830988, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.5110369, "file": "00146.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.6183503, "file": "00147.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.7398262, "file": "00148.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.838784, "file": "00149.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858445.9475193, "file": "00150.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.065533, "file": "00151.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.1836753, "file": "00152.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.2603357, "file": "00152.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.3853238, "file": "00153.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.5021539, "file": "00154.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.5856612, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.7134442, "file": "00155.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.8085127, "file": "00147.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858446.9365056, "file": "00156.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.0248654, "file": "00149.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.1584983, "file": "00157.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.2449787, "file": "00151.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.3755262, "file": "00158.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.4634018, "file": "00152.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.602267, "file": "00159.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.697618, "file": "00160.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.7929604, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858447.899661, "file": "00155.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.0106294, "file": "00146.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.1256955, "file": "00147.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.2335122, "file": "00148.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.339109, "file": "00157.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.4516277, "file": "00150.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.555734, "file": "00151.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.6640391, "file": "00152.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.7770946, "file": "00159.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.8888965, "file": "00153.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858448.9880393, "file": "00154.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858449.1031728, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858449.208274, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858449.3220649, "file": "00145.png", "shown": true, "rect": [448, 0, 1468, 180]}
-{"wall": 1797858449.4461288, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858449.5453026, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858449.645437, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858449.7646086, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858449.866849, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858449.9780915, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.0891166, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.1997564, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.3051882, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.4185932, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.5278358, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.6300404, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.746401, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.8549604, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858450.9601045, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.0735302, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.1854007, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.290186, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.4016762, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.5131829, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.614628, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.7278264, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.83809, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858451.9461005, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.0573092, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.169198, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.27312, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.386311, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.4954762, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.5991702, "file": "00161.png", "shown": true, "rect": [524, 0, 1394, 180]}
-{"wall": 1797858452.7121887, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858452.8210807, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858452.9302287, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858453.0378568, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858453.1510203, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858453.2556536, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858453.3681848, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858453.4785185, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
-{"wall": 1797858453.588141, "file": "00002.png", "shown": true, "rect": [688, 0, 1228, 180]}
+{"wall": 1797859431.165852, "kind": "bar", "file": "frames/bar/00000.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.2079103, "kind": "bar", "file": "frames/bar/00000.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.3066986, "kind": "bar", "file": "frames/bar/00000.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.460866, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.5190923, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.632205, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.7426949, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.8527324, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859431.9628377, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.0689101, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.1822724, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.285363, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.4254391, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.5098774, "kind": "bar", "file": "frames/bar/00001.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.6285186, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.7249444, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.8418252, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859432.94313, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.0542572, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.1671312, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.2771926, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.3827205, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.4916742, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.5976152, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.7118921, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.822507, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859433.934531, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.0370688, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.1461732, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.2532463, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.3656616, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.476522, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.5846672, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859434.7106893, "kind": "bar", "file": "frames/bar/00003.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859434.8252192, "kind": "bar", "file": "frames/bar/00004.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859434.931487, "kind": "bar", "file": "frames/bar/00005.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.0400076, "kind": "bar", "file": "frames/bar/00006.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.1545012, "kind": "bar", "file": "frames/bar/00007.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.2670405, "kind": "bar", "file": "frames/bar/00008.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.3615558, "kind": "bar", "file": "frames/bar/00004.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.4874582, "kind": "bar", "file": "frames/bar/00009.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.5838728, "kind": "bar", "file": "frames/bar/00010.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.6957743, "kind": "bar", "file": "frames/bar/00011.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.8239589, "kind": "bar", "file": "frames/bar/00012.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859435.9024792, "kind": "bar", "file": "frames/bar/00012.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.0074186, "kind": "bar", "file": "frames/bar/00009.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.1437624, "kind": "bar", "file": "frames/bar/00013.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.245764, "kind": "bar", "file": "frames/bar/00014.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.3559284, "kind": "bar", "file": "frames/bar/00015.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.4672906, "kind": "bar", "file": "frames/bar/00016.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.5724769, "kind": "bar", "file": "frames/bar/00017.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.6694143, "kind": "bar", "file": "frames/bar/00009.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.777931, "kind": "bar", "file": "frames/bar/00009.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859436.894198, "kind": "bar", "file": "frames/bar/00018.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.0117784, "kind": "bar", "file": "frames/bar/00019.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.1195393, "kind": "bar", "file": "frames/bar/00020.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.2166445, "kind": "bar", "file": "frames/bar/00003.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.317816, "kind": "bar", "file": "frames/bar/00004.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.4336483, "kind": "bar", "file": "frames/bar/00005.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.5510416, "kind": "bar", "file": "frames/bar/00021.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.649864, "kind": "bar", "file": "frames/bar/00007.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.7715125, "kind": "bar", "file": "frames/bar/00022.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859437.8861394, "kind": "bar", "file": "frames/bar/00023.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.0012596, "kind": "bar", "file": "frames/bar/00024.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.1031375, "kind": "bar", "file": "frames/bar/00025.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.2138584, "kind": "bar", "file": "frames/bar/00026.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.3176906, "kind": "bar", "file": "frames/bar/00027.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.41846, "kind": "bar", "file": "frames/bar/00027.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.527528, "kind": "bar", "file": "frames/bar/00027.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.6528919, "kind": "bar", "file": "frames/bar/00028.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.758977, "kind": "bar", "file": "frames/bar/00029.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.8728414, "kind": "bar", "file": "frames/bar/00030.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859438.977399, "kind": "bar", "file": "frames/bar/00031.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.0920882, "kind": "bar", "file": "frames/bar/00032.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.2092812, "kind": "bar", "file": "frames/bar/00033.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.3080618, "kind": "bar", "file": "frames/bar/00034.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.415079, "kind": "bar", "file": "frames/bar/00035.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.5229151, "kind": "bar", "file": "frames/bar/00036.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.6374013, "kind": "bar", "file": "frames/bar/00037.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.7474232, "kind": "bar", "file": "frames/bar/00038.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.8343794, "kind": "bar", "file": "frames/bar/00038.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859439.966201, "kind": "bar", "file": "frames/bar/00039.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.072351, "kind": "bar", "file": "frames/bar/00040.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.1962674, "kind": "bar", "file": "frames/bar/00041.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.2730863, "kind": "bar", "file": "frames/bar/00041.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.4019988, "kind": "bar", "file": "frames/bar/00042.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.5158987, "kind": "bar", "file": "frames/bar/00043.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.617097, "kind": "bar", "file": "frames/bar/00044.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.726609, "kind": "bar", "file": "frames/bar/00045.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.8229468, "kind": "bar", "file": "frames/bar/00037.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859440.9466934, "kind": "bar", "file": "frames/bar/00046.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.0384693, "kind": "bar", "file": "frames/bar/00038.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.163271, "kind": "bar", "file": "frames/bar/00047.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.271419, "kind": "bar", "file": "frames/bar/00048.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.3692331, "kind": "bar", "file": "frames/bar/00041.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.499955, "kind": "bar", "file": "frames/bar/00049.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.5991483, "kind": "bar", "file": "frames/bar/00050.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.6920002, "kind": "bar", "file": "frames/bar/00043.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.823122, "kind": "bar", "file": "frames/bar/00051.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859441.9133208, "kind": "bar", "file": "frames/bar/00045.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.0366957, "kind": "bar", "file": "frames/bar/00052.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.1356168, "kind": "bar", "file": "frames/bar/00037.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.2551131, "kind": "bar", "file": "frames/bar/00053.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.371214, "kind": "bar", "file": "frames/bar/00054.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.4844332, "kind": "bar", "file": "frames/bar/00055.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.5925002, "kind": "bar", "file": "frames/bar/00056.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.705956, "kind": "bar", "file": "frames/bar/00057.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.8154082, "kind": "bar", "file": "frames/bar/00058.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859442.9124389, "kind": "bar", "file": "frames/bar/00059.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.0088124, "kind": "bar", "file": "frames/bar/00059.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.136076, "kind": "bar", "file": "frames/bar/00060.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.2420068, "kind": "bar", "file": "frames/bar/00061.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.344771, "kind": "bar", "file": "frames/bar/00061.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.4646049, "kind": "bar", "file": "frames/bar/00062.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.5716372, "kind": "bar", "file": "frames/bar/00063.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.6837473, "kind": "bar", "file": "frames/bar/00064.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.7923281, "kind": "bar", "file": "frames/bar/00065.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859443.9750395, "kind": "glow", "file": "frames/overlay/glow-00066.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.052686, "kind": "pointer", "file": "frames/overlay/pointer-00067.png", "rect": [480, 144, 1440, 864]}
+{"wall": 1797859444.0781066, "kind": "bar", "file": "frames/bar/00068.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.1938596, "kind": "glow", "file": "frames/overlay/glow-00069.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.1989658, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.20424, "kind": "bar", "file": "frames/bar/00068.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.313159, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.3141649, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.3401577, "kind": "bar", "file": "frames/bar/00072.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.468389, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.4693882, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.4886384, "kind": "bar", "file": "frames/bar/00073.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.5661173, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.567127, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.588222, "kind": "bar", "file": "frames/bar/00074.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.6858938, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.6878946, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.6898944, "kind": "bar", "file": "frames/bar/00062.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.7889845, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.789895, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.792992, "kind": "bar", "file": "frames/bar/00063.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859444.897723, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859444.8987243, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859444.9237394, "kind": "bar", "file": "frames/bar/00075.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.0124137, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.013521, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.0154111, "kind": "bar", "file": "frames/bar/00065.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.1211934, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.1221056, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.1242085, "kind": "bar", "file": "frames/bar/00068.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.2307992, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.2317564, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.2337015, "kind": "bar", "file": "frames/bar/00068.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.3359864, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.3368871, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.3609014, "kind": "bar", "file": "frames/bar/00076.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.4458447, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.4468534, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.478055, "kind": "bar", "file": "frames/bar/00077.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.5609272, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.5619292, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.5870273, "kind": "bar", "file": "frames/bar/00078.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.663619, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.664629, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.6676235, "kind": "bar", "file": "frames/bar/00060.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.7803721, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.7803721, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.78337, "kind": "bar", "file": "frames/bar/00061.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859445.8903596, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859445.892361, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859445.8953638, "kind": "bar", "file": "frames/bar/00074.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.0019834, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.0039873, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.006987, "kind": "bar", "file": "frames/bar/00063.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.1187878, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.1197865, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.1228771, "kind": "bar", "file": "frames/bar/00063.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.2334085, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.2343874, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.2374158, "kind": "bar", "file": "frames/bar/00075.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.3197906, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.3207953, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.3387945, "kind": "bar", "file": "frames/bar/00079.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.4305792, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.431584, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.454176, "kind": "bar", "file": "frames/bar/00080.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.5408978, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.5419087, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.5678082, "kind": "bar", "file": "frames/bar/00081.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.6514494, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.652456, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.6745532, "kind": "bar", "file": "frames/bar/00082.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.7616568, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.7626605, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.7838495, "kind": "bar", "file": "frames/bar/00083.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.8680274, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.8700275, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.8902082, "kind": "bar", "file": "frames/bar/00084.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859446.9734144, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859446.9744196, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859446.9978638, "kind": "bar", "file": "frames/bar/00085.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.0856, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.0866024, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.103058, "kind": "bar", "file": "frames/bar/00086.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.201295, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.202295, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.2248125, "kind": "bar", "file": "frames/bar/00087.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.3054817, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.3064897, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.3359914, "kind": "bar", "file": "frames/bar/00088.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.4163425, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.417365, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.4193542, "kind": "bar", "file": "frames/bar/00088.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.530674, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.530674, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.5326653, "kind": "bar", "file": "frames/bar/00079.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.629757, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.629757, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.631678, "kind": "bar", "file": "frames/bar/00080.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.7489681, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.7499642, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.7519712, "kind": "bar", "file": "frames/bar/00081.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.855663, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.8565843, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.8606732, "kind": "bar", "file": "frames/bar/00082.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859447.9594996, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859447.9605005, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859447.963501, "kind": "bar", "file": "frames/bar/00083.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.0743382, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.0753496, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.097569, "kind": "bar", "file": "frames/bar/00089.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.1814418, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.1824527, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.1886482, "kind": "bar", "file": "frames/bar/00085.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.28732, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.2882202, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.2902186, "kind": "bar", "file": "frames/bar/00086.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.4014447, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.4014447, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.4265485, "kind": "bar", "file": "frames/bar/00090.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.512018, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.5140228, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.5310416, "kind": "bar", "file": "frames/bar/00091.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.6175332, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.6195276, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.6226258, "kind": "bar", "file": "frames/bar/00088.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.7263684, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.727278, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.7512782, "kind": "bar", "file": "frames/bar/00092.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.8365893, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.837604, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.869659, "kind": "bar", "file": "frames/bar/00093.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859448.9426126, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859448.9426126, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859448.9456217, "kind": "bar", "file": "frames/bar/00080.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.0616162, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.063626, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.081711, "kind": "bar", "file": "frames/bar/00094.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.1666846, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.167691, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.1916323, "kind": "bar", "file": "frames/bar/00095.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.273578, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.2745774, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.2775762, "kind": "bar", "file": "frames/bar/00095.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.3858693, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.3868692, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.4025586, "kind": "bar", "file": "frames/bar/00096.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.4925854, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.493526, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.5130343, "kind": "bar", "file": "frames/bar/00097.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.5992534, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.5992534, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.6022546, "kind": "bar", "file": "frames/bar/00097.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.7098634, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.7108648, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.7259653, "kind": "bar", "file": "frames/bar/00098.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.820571, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.820571, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859449.8405704, "kind": "bar", "file": "frames/bar/00099.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859449.9754133, "kind": "glow", "file": "frames/overlay/glow-00100.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859449.9789324, "kind": "pointer", "file": "frames/overlay/pointer-00101.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859450.0034504, "kind": "bar", "file": "frames/bar/00102.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.0946395, "kind": "glow", "file": "frames/overlay/glow-00103.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.0985508, "kind": "pointer", "file": "frames/overlay/pointer-00104.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859450.1263053, "kind": "bar", "file": "frames/bar/00105.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.1997273, "kind": "glow", "file": "frames/overlay/glow-00106.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.2055886, "kind": "pointer", "file": "frames/overlay/pointer-00107.png", "rect": [602, 512, 766, 602]}
+{"wall": 1797859450.2383184, "kind": "bar", "file": "frames/bar/00108.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.4060738, "kind": "glow", "file": "frames/overlay/glow-00109.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.4129803, "kind": "bar", "file": "frames/bar/00095.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.5255482, "kind": "glow", "file": "frames/overlay/glow-00110.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.529547, "kind": "bar", "file": "frames/bar/00095.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.6383321, "kind": "glow", "file": "frames/overlay/glow-00111.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.6392524, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [818, 396, 982, 486]}
+{"wall": 1797859450.666253, "kind": "bar", "file": "frames/bar/00112.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.7413924, "kind": "glow", "file": "frames/overlay/glow-00113.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.7423706, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859450.7453208, "kind": "bar", "file": "frames/bar/00096.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.8573616, "kind": "glow", "file": "frames/overlay/glow-00114.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.8582597, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859450.8833551, "kind": "bar", "file": "frames/bar/00115.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859450.909076, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859450.9100764, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859450.913081, "kind": "bar", "file": "frames/bar/00115.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.0327218, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.0337234, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.0559282, "kind": "bar", "file": "frames/bar/00116.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.133641, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.1346455, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.1366377, "kind": "bar", "file": "frames/bar/00116.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.2586405, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.2606523, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.27579, "kind": "bar", "file": "frames/bar/00117.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.3535855, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.3545852, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.375684, "kind": "bar", "file": "frames/bar/00118.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.4706385, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.4716413, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.4873805, "kind": "bar", "file": "frames/bar/00119.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.5773308, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.5787446, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.6097815, "kind": "bar", "file": "frames/bar/00120.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.6927707, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.6937668, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.7112758, "kind": "bar", "file": "frames/bar/00121.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.8088205, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.8098214, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.8341076, "kind": "bar", "file": "frames/bar/00122.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859451.9078789, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859451.9088852, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859451.9339802, "kind": "bar", "file": "frames/bar/00123.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.0135257, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.0155258, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.0413325, "kind": "bar", "file": "frames/bar/00124.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.1296039, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.1316047, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.1602917, "kind": "bar", "file": "frames/bar/00125.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.2300055, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.232006, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.2570171, "kind": "bar", "file": "frames/bar/00126.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.341958, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.3429534, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.3659697, "kind": "bar", "file": "frames/bar/00127.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.4568937, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.4578772, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.4834387, "kind": "bar", "file": "frames/bar/00128.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.5584986, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.5604923, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.5859506, "kind": "bar", "file": "frames/bar/00129.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.67648, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.677481, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.7015555, "kind": "bar", "file": "frames/bar/00130.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.7807267, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.782726, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.8087516, "kind": "bar", "file": "frames/bar/00131.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.8877873, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.8907766, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859452.9164014, "kind": "bar", "file": "frames/bar/00132.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859452.9971428, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859452.999499, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.023951, "kind": "bar", "file": "frames/bar/00133.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.110555, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.1115546, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.114555, "kind": "bar", "file": "frames/bar/00123.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.22033, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.2218344, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.2250729, "kind": "bar", "file": "frames/bar/00124.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.3317828, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.3327827, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.3347833, "kind": "bar", "file": "frames/bar/00126.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.4411905, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.4421895, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.4661946, "kind": "bar", "file": "frames/bar/00134.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.5486774, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.549677, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.553677, "kind": "bar", "file": "frames/bar/00127.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.6544685, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.6564589, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.681668, "kind": "bar", "file": "frames/bar/00135.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.7636888, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.7646868, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.7706711, "kind": "bar", "file": "frames/bar/00129.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.880609, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.8816147, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.8856359, "kind": "bar", "file": "frames/bar/00131.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859453.9862235, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859453.9872222, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859453.9912307, "kind": "bar", "file": "frames/bar/00131.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.0925548, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.0925548, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.0946567, "kind": "bar", "file": "frames/bar/00132.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.2039876, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.2049758, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.207977, "kind": "bar", "file": "frames/bar/00133.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.3066137, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.3085678, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.3126175, "kind": "bar", "file": "frames/bar/00123.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.423617, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.4246254, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.4446158, "kind": "bar", "file": "frames/bar/00136.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.5317056, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.5327063, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.5357058, "kind": "bar", "file": "frames/bar/00125.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.6329434, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.6339462, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.6369421, "kind": "bar", "file": "frames/bar/00126.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.7464132, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.7484305, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.7514188, "kind": "bar", "file": "frames/bar/00127.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.8692257, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.8702252, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.8752244, "kind": "bar", "file": "frames/bar/00127.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859454.965871, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859454.9678621, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859454.96986, "kind": "bar", "file": "frames/bar/00135.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.0783486, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.0803585, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.0833526, "kind": "bar", "file": "frames/bar/00130.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.1877966, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.1888087, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.1928022, "kind": "bar", "file": "frames/bar/00131.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.2860975, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.2870948, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.3091805, "kind": "bar", "file": "frames/bar/00137.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.402684, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.4036858, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.422276, "kind": "bar", "file": "frames/bar/00138.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.522087, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.5230258, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.5284572, "kind": "bar", "file": "frames/bar/00133.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.618788, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.618788, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.6220577, "kind": "bar", "file": "frames/bar/00136.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.733103, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.7341118, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.7371027, "kind": "bar", "file": "frames/bar/00124.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.8443542, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.8453515, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.8473513, "kind": "bar", "file": "frames/bar/00126.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859455.9523575, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859455.9533558, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [917, 342, 1081, 432]}
+{"wall": 1797859455.9552593, "kind": "bar", "file": "frames/bar/00134.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.0718722, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.0728683, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1070, 534, 1234, 624]}
+{"wall": 1797859456.0768726, "kind": "bar", "file": "frames/bar/00127.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.1695719, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.1705732, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.1735845, "kind": "bar", "file": "frames/bar/00128.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.2771575, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.2791538, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.2822487, "kind": "bar", "file": "frames/bar/00129.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.3811514, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.383275, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.41322, "kind": "bar", "file": "frames/bar/00139.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.500149, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.501152, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.5256596, "kind": "bar", "file": "frames/bar/00140.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.6054287, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.6074276, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.6285934, "kind": "bar", "file": "frames/bar/00141.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.711574, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.712574, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.7375329, "kind": "bar", "file": "frames/bar/00142.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.8288975, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.8299112, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.8554716, "kind": "bar", "file": "frames/bar/00143.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859456.9324422, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859456.934442, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859456.9565558, "kind": "bar", "file": "frames/bar/00144.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.0422227, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.0440638, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.067799, "kind": "bar", "file": "frames/bar/00145.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.1579976, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.1600022, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.1644185, "kind": "bar", "file": "frames/bar/00145.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.270067, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.2720666, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.2920656, "kind": "bar", "file": "frames/bar/00146.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.3732288, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.3756335, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.4005823, "kind": "bar", "file": "frames/bar/00147.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.4806316, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.4816525, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.5049288, "kind": "bar", "file": "frames/bar/00148.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.5840988, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.5860844, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.6085515, "kind": "bar", "file": "frames/bar/00149.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.6979766, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.6989737, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.7207973, "kind": "bar", "file": "frames/bar/00150.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.8106592, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.8116653, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.815351, "kind": "bar", "file": "frames/bar/00141.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859457.9208233, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859457.9217434, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859457.9238248, "kind": "bar", "file": "frames/bar/00142.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.023503, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.024499, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.0465024, "kind": "bar", "file": "frames/bar/00151.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.1313994, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.1334007, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.1364026, "kind": "bar", "file": "frames/bar/00144.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.2427232, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.2443907, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.2464552, "kind": "bar", "file": "frames/bar/00145.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.3495927, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.350531, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.3565028, "kind": "bar", "file": "frames/bar/00145.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.469505, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.469505, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.4735281, "kind": "bar", "file": "frames/bar/00146.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.5740812, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.5759935, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.5971391, "kind": "bar", "file": "frames/bar/00152.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.6835942, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.6845257, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.6864903, "kind": "bar", "file": "frames/bar/00148.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.7946625, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.7967162, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.8006895, "kind": "bar", "file": "frames/bar/00149.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859458.8943815, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859458.8953886, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859458.8983824, "kind": "bar", "file": "frames/bar/00150.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.0270247, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.028025, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.073025, "kind": "bar", "file": "frames/bar/00153.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.1171794, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.1180925, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.124476, "kind": "bar", "file": "frames/bar/00142.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.244628, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.2456121, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.2486193, "kind": "bar", "file": "frames/bar/00142.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.3440955, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.345067, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.3479903, "kind": "bar", "file": "frames/bar/00151.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.4555776, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.456575, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.4775798, "kind": "bar", "file": "frames/bar/00154.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.5626414, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.563673, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.578653, "kind": "bar", "file": "frames/bar/00155.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.6713977, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.6723194, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.6754198, "kind": "bar", "file": "frames/bar/00155.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.779924, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.780926, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.786936, "kind": "bar", "file": "frames/bar/00147.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.8894203, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.8904223, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.8934207, "kind": "bar", "file": "frames/bar/00152.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859459.9873703, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859459.988377, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859459.9909623, "kind": "bar", "file": "frames/bar/00149.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.1060095, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.1070378, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.1277678, "kind": "bar", "file": "frames/bar/00156.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.2063274, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.2073548, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.2103717, "kind": "bar", "file": "frames/bar/00153.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.3270338, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.3280635, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.3310745, "kind": "bar", "file": "frames/bar/00141.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.435938, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.435938, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.438891, "kind": "bar", "file": "frames/bar/00142.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.552352, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.5534348, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.5554426, "kind": "bar", "file": "frames/bar/00143.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.6579213, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.658916, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.6619356, "kind": "bar", "file": "frames/bar/00144.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.7622762, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.763281, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.7852724, "kind": "bar", "file": "frames/bar/00157.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.8747427, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.8757446, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859460.9018629, "kind": "bar", "file": "frames/bar/00158.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859460.9827437, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859460.9837449, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.0022483, "kind": "bar", "file": "frames/bar/00159.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.0947576, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.09576, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.1139386, "kind": "bar", "file": "frames/bar/00160.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.1989732, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.199973, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.2238033, "kind": "bar", "file": "frames/bar/00161.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.305044, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.306044, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.3286574, "kind": "bar", "file": "frames/bar/00162.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.424997, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.4260044, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.4505107, "kind": "bar", "file": "frames/bar/00163.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.530625, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.531627, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.5336268, "kind": "bar", "file": "frames/bar/00163.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.6348162, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.6358194, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.6568704, "kind": "bar", "file": "frames/bar/00164.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.7455695, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.7465708, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.769255, "kind": "bar", "file": "frames/bar/00165.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.8634171, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.8645127, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.8865206, "kind": "bar", "file": "frames/bar/00166.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859461.960327, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859461.9613411, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859461.9794364, "kind": "bar", "file": "frames/bar/00167.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.1204357, "kind": "glow", "file": "frames/overlay/glow-00168.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859462.1264625, "kind": "pointer", "file": "frames/overlay/pointer-00169.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859462.1322114, "kind": "bar", "file": "frames/bar/00158.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.2365606, "kind": "glow", "file": "frames/overlay/glow-00170.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859462.2424808, "kind": "pointer", "file": "frames/overlay/pointer-00171.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859462.2455754, "kind": "bar", "file": "frames/bar/00160.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.3296196, "kind": "glow", "file": "frames/overlay/glow-00172.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859462.3346202, "kind": "pointer", "file": "frames/overlay/pointer-00173.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859462.3366215, "kind": "bar", "file": "frames/bar/00160.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.4552233, "kind": "glow", "file": "frames/overlay/glow-00174.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859462.4612353, "kind": "pointer", "file": "frames/overlay/pointer-00175.png", "rect": [1278, 792, 1442, 882]}
+{"wall": 1797859462.4813292, "kind": "bar", "file": "frames/bar/00176.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.553986, "kind": "glow", "file": "frames/overlay/glow-00177.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859462.5569675, "kind": "bar", "file": "frames/bar/00176.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.687166, "kind": "glow", "file": "frames/overlay/glow-00178.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859462.6910923, "kind": "bar", "file": "frames/bar/00163.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.7213964, "kind": "bar", "file": "frames/bar/00163.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.8436177, "kind": "bar", "file": "frames/bar/00179.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859462.927419, "kind": "bar", "file": "frames/bar/00164.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.0432348, "kind": "bar", "file": "frames/bar/00166.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.153502, "kind": "bar", "file": "frames/bar/00167.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.256547, "kind": "bar", "file": "frames/bar/00157.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.369709, "kind": "bar", "file": "frames/bar/00158.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.47933, "kind": "bar", "file": "frames/bar/00160.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.5870807, "kind": "bar", "file": "frames/bar/00160.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.695978, "kind": "bar", "file": "frames/bar/00176.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.8104973, "kind": "bar", "file": "frames/bar/00162.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859463.911601, "kind": "bar", "file": "frames/bar/00163.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.0453055, "kind": "bar", "file": "frames/bar/00180.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.1371324, "kind": "bar", "file": "frames/bar/00164.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.2393312, "kind": "bar", "file": "frames/bar/00165.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.3512475, "kind": "bar", "file": "frames/bar/00166.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.4634454, "kind": "bar", "file": "frames/bar/00166.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.5710008, "kind": "bar", "file": "frames/bar/00166.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.700175, "kind": "bar", "file": "frames/bar/00181.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.8231244, "kind": "bar", "file": "frames/bar/00182.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859464.8953664, "kind": "bar", "file": "frames/bar/00182.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.0232983, "kind": "bar", "file": "frames/bar/00183.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.1228929, "kind": "bar", "file": "frames/bar/00183.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.2458568, "kind": "bar", "file": "frames/bar/00184.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.366011, "kind": "bar", "file": "frames/bar/00185.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.4490817, "kind": "bar", "file": "frames/bar/00181.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.5727074, "kind": "bar", "file": "frames/bar/00186.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.6819437, "kind": "bar", "file": "frames/bar/00187.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.8004014, "kind": "bar", "file": "frames/bar/00188.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.880823, "kind": "bar", "file": "frames/bar/00181.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859465.9917548, "kind": "bar", "file": "frames/bar/00182.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.1056397, "kind": "bar", "file": "frames/bar/00185.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.211345, "kind": "bar", "file": "frames/bar/00184.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.3411374, "kind": "bar", "file": "frames/bar/00189.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.4338295, "kind": "bar", "file": "frames/bar/00183.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.5342836, "kind": "bar", "file": "frames/bar/00185.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.6577036, "kind": "bar", "file": "frames/bar/00182.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.7600195, "kind": "bar", "file": "frames/bar/00181.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.8646345, "kind": "bar", "file": "frames/bar/00188.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859466.9754572, "kind": "bar", "file": "frames/bar/00188.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.0876918, "kind": "bar", "file": "frames/bar/00188.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.2675574, "kind": "glow", "file": "frames/overlay/glow-00190.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.2685635, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1430, 855, 1594, 945]}
+{"wall": 1797859467.2915561, "kind": "bar", "file": "frames/bar/00191.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.3676004, "kind": "glow", "file": "frames/overlay/glow-00192.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.3685567, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.38491, "kind": "bar", "file": "frames/bar/00193.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.4828618, "kind": "glow", "file": "frames/overlay/glow-00194.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.4837768, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.5085204, "kind": "bar", "file": "frames/bar/00195.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.540853, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.5428636, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.565369, "kind": "bar", "file": "frames/bar/00196.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.649253, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.649253, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.6672611, "kind": "bar", "file": "frames/bar/00197.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.7535143, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.7544243, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.7785172, "kind": "bar", "file": "frames/bar/00198.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.876127, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.8770416, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.9001515, "kind": "bar", "file": "frames/bar/00199.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859467.9788377, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859467.9798415, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859467.9818404, "kind": "bar", "file": "frames/bar/00199.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.088487, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.089399, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.1134088, "kind": "bar", "file": "frames/bar/00200.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.1949399, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.1949399, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.2108588, "kind": "bar", "file": "frames/bar/00201.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.3092232, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.3122334, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.3262208, "kind": "bar", "file": "frames/bar/00202.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.4203897, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.421391, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.446258, "kind": "bar", "file": "frames/bar/00203.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.5279632, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.5289652, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.551748, "kind": "bar", "file": "frames/bar/00204.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.6339216, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.6348999, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.655647, "kind": "bar", "file": "frames/bar/00205.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.746906, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.7479057, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.772016, "kind": "bar", "file": "frames/bar/00206.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.8512218, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.8521461, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.8696728, "kind": "bar", "file": "frames/bar/00207.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859468.9707026, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859468.9716136, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859468.9956095, "kind": "bar", "file": "frames/bar/00208.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.0710406, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.0720506, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.0920439, "kind": "bar", "file": "frames/bar/00209.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.187451, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.188393, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.2118888, "kind": "bar", "file": "frames/bar/00210.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.2845306, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.2854617, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.304402, "kind": "bar", "file": "frames/bar/00211.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.3971102, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.3981152, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.4181328, "kind": "bar", "file": "frames/bar/00212.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.5137477, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.5147476, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.5367625, "kind": "bar", "file": "frames/bar/00213.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.6205947, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.6225736, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.6420987, "kind": "bar", "file": "frames/bar/00214.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.7275329, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.7285368, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.7539663, "kind": "bar", "file": "frames/bar/00215.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.8361695, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.8370852, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.840071, "kind": "bar", "file": "frames/bar/00205.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859469.9515617, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859469.9515617, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859469.9666424, "kind": "bar", "file": "frames/bar/00216.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.0519562, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.0519562, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.054051, "kind": "bar", "file": "frames/bar/00207.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.1816747, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.1826775, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.1848557, "kind": "bar", "file": "frames/bar/00208.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.2758312, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.2768295, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.295917, "kind": "bar", "file": "frames/bar/00217.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.3933635, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.3933635, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.3983498, "kind": "bar", "file": "frames/bar/00210.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.493104, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.4941225, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.4971046, "kind": "bar", "file": "frames/bar/00211.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.615114, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.6160989, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.6190894, "kind": "bar", "file": "frames/bar/00212.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.708174, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.709197, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.727281, "kind": "bar", "file": "frames/bar/00218.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.82421, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.8251312, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.8272152, "kind": "bar", "file": "frames/bar/00214.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859470.933143, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859470.9342222, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859470.9361608, "kind": "bar", "file": "frames/bar/00215.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.03909, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.0400913, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.0420947, "kind": "bar", "file": "frames/bar/00205.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.1571922, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.1571922, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.187904, "kind": "bar", "file": "frames/bar/00219.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.2682996, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.2702994, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.2732823, "kind": "bar", "file": "frames/bar/00207.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.3664443, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.3674402, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.3703606, "kind": "bar", "file": "frames/bar/00208.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.4921818, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.493256, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.4950883, "kind": "bar", "file": "frames/bar/00208.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.5860941, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.5880735, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.591089, "kind": "bar", "file": "frames/bar/00217.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.6964006, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.69732, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.7008364, "kind": "bar", "file": "frames/bar/00210.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.812544, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.8134544, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.8174503, "kind": "bar", "file": "frames/bar/00212.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859471.9135048, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859471.9145224, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859471.943751, "kind": "bar", "file": "frames/bar/00220.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.0268502, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.0278502, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.0298347, "kind": "bar", "file": "frames/bar/00213.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.1318188, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.1328232, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.1358209, "kind": "bar", "file": "frames/bar/00214.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.2434597, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.244461, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.2464638, "kind": "bar", "file": "frames/bar/00205.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.3469827, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.3479812, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.350063, "kind": "bar", "file": "frames/bar/00205.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.4653387, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.4662566, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.4693418, "kind": "bar", "file": "frames/bar/00216.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.5699453, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.5699453, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.5749435, "kind": "bar", "file": "frames/bar/00207.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.6821477, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.683067, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.6872685, "kind": "bar", "file": "frames/bar/00208.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.785987, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.786904, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.7889862, "kind": "bar", "file": "frames/bar/00209.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859472.8932898, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859472.8942912, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859472.8962896, "kind": "bar", "file": "frames/bar/00210.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.0115294, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.0125318, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859473.0145319, "kind": "bar", "file": "frames/bar/00211.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.1259725, "kind": "glow", "file": "frames/overlay/glow-00071.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.126974, "kind": "pointer", "file": "frames/overlay/pointer-00070.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859473.1299763, "kind": "bar", "file": "frames/bar/00220.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.2681468, "kind": "glow", "file": "frames/overlay/glow-00221.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.271148, "kind": "pointer", "file": "frames/overlay/pointer-00222.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859473.2742527, "kind": "bar", "file": "frames/bar/00218.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.3960366, "kind": "glow", "file": "frames/overlay/glow-00223.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.4000428, "kind": "pointer", "file": "frames/overlay/pointer-00224.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859473.4021327, "kind": "bar", "file": "frames/bar/00213.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.494625, "kind": "glow", "file": "frames/overlay/glow-00225.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.4966245, "kind": "pointer", "file": "frames/overlay/pointer-00226.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859473.4997225, "kind": "bar", "file": "frames/bar/00214.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.607656, "kind": "glow", "file": "frames/overlay/glow-00227.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.6136935, "kind": "pointer", "file": "frames/overlay/pointer-00228.png", "rect": [1493, 881, 1657, 971]}
+{"wall": 1797859473.6175687, "kind": "bar", "file": "frames/bar/00219.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.7069783, "kind": "glow", "file": "frames/overlay/glow-00229.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.7088947, "kind": "bar", "file": "frames/bar/00219.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.7767076, "kind": "glow", "file": "frames/overlay/glow-00066.png", "rect": [269, 153, 1654, 986]}
+{"wall": 1797859473.779708, "kind": "bar", "file": "frames/bar/00216.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.8715048, "kind": "bar", "file": "frames/bar/00208.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859473.980477, "kind": "bar", "file": "frames/bar/00209.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.0878882, "kind": "bar", "file": "frames/bar/00217.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.1915548, "kind": "bar", "file": "frames/bar/00210.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.3083131, "kind": "bar", "file": "frames/bar/00212.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.4352329, "kind": "bar", "file": "frames/bar/00230.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.5383217, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.6465654, "kind": "bar", "file": "frames/bar/00232.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.7566497, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.8705716, "kind": "bar", "file": "frames/bar/00234.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859474.9730709, "kind": "bar", "file": "frames/bar/00235.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.0839381, "kind": "bar", "file": "frames/bar/00236.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.1996014, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.3085082, "kind": "bar", "file": "frames/bar/00238.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.4183652, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.5107634, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.6374896, "kind": "bar", "file": "frames/bar/00240.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.7282326, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.8391662, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859475.9607155, "kind": "bar", "file": "frames/bar/00241.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.0548568, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.167159, "kind": "bar", "file": "frames/bar/00235.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.2858498, "kind": "bar", "file": "frames/bar/00242.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.387324, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.5116513, "kind": "bar", "file": "frames/bar/00243.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.6002483, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.7089734, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.83792, "kind": "bar", "file": "frames/bar/00244.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859476.926838, "kind": "bar", "file": "frames/bar/00230.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.0359857, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.1451201, "kind": "bar", "file": "frames/bar/00232.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.2624857, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.368228, "kind": "bar", "file": "frames/bar/00234.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.4740129, "kind": "bar", "file": "frames/bar/00242.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.583726, "kind": "bar", "file": "frames/bar/00236.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.694246, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.807769, "kind": "bar", "file": "frames/bar/00238.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859477.9105947, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.0397356, "kind": "bar", "file": "frames/bar/00245.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.1351447, "kind": "bar", "file": "frames/bar/00240.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.239303, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.3485212, "kind": "bar", "file": "frames/bar/00232.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.4582648, "kind": "bar", "file": "frames/bar/00241.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.5677683, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.679505, "kind": "bar", "file": "frames/bar/00235.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.792291, "kind": "bar", "file": "frames/bar/00236.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859478.8956084, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.007351, "kind": "bar", "file": "frames/bar/00243.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.1220455, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.2223904, "kind": "bar", "file": "frames/bar/00245.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.3418643, "kind": "bar", "file": "frames/bar/00244.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.4473863, "kind": "bar", "file": "frames/bar/00230.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.5512884, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.664012, "kind": "bar", "file": "frames/bar/00241.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.7744768, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.890153, "kind": "bar", "file": "frames/bar/00234.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859479.9912484, "kind": "bar", "file": "frames/bar/00242.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.0998085, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.2082112, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.3185127, "kind": "bar", "file": "frames/bar/00238.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.434331, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.5441298, "kind": "bar", "file": "frames/bar/00244.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.6547232, "kind": "bar", "file": "frames/bar/00240.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.7604864, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.863748, "kind": "bar", "file": "frames/bar/00232.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859480.9758427, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.0864315, "kind": "bar", "file": "frames/bar/00233.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.2021494, "kind": "bar", "file": "frames/bar/00235.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.3031604, "kind": "bar", "file": "frames/bar/00236.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.415774, "kind": "bar", "file": "frames/bar/00237.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.5254662, "kind": "bar", "file": "frames/bar/00243.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.6335435, "kind": "bar", "file": "frames/bar/00239.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.7425644, "kind": "bar", "file": "frames/bar/00245.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.8577085, "kind": "bar", "file": "frames/bar/00240.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859481.96281, "kind": "bar", "file": "frames/bar/00230.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859482.071509, "kind": "bar", "file": "frames/bar/00231.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859482.1851132, "kind": "bar", "file": "frames/bar/00241.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859482.2877142, "kind": "bar", "file": "frames/bar/00241.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859482.4007716, "kind": "bar", "file": "frames/bar/00241.png", "shown": true, "rect": [449, 0, 1469, 180]}
+{"wall": 1797859482.5302632, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859482.6265848, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859482.7289023, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859482.846474, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859482.9424753, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.0545971, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.1689825, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.269298, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.382105, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.4962635, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.603378, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.71399, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.8230114, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859483.9354944, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.0380967, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.157576, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.2535493, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.3695755, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.4803894, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.593928, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.6946476, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.8048198, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859484.9135714, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.021432, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.13435, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.249469, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.3593674, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.4695058, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.567585, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.6794918, "kind": "bar", "file": "frames/bar/00246.png", "shown": true, "rect": [524, 0, 1394, 180]}
+{"wall": 1797859485.789456, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859485.9023273, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.0063744, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.1173587, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.2214372, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.3330991, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.4466372, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.5601885, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.6607318, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
+{"wall": 1797859486.773082, "kind": "bar", "file": "frames/bar/00002.png", "shown": true, "rect": [689, 0, 1229, 180]}
