@@ -520,3 +520,8 @@ def test_a_task_does_not_wait_for_a_voice_the_bar_owns():
         def Speak(self, text, flags=1): pass
         def WaitUntilDone(self, ms): raise AssertionError("waited")
     sp = Speaker(Lent()); sp.say("Done."); sp.finish()
+
+
+def test_go_back_here_is_one_key_not_a_task():
+    from freefall import instant
+    assert instant.match("Go back here.")[0] == ["press alt+left"] or "alt+left" in str(instant.match("Go back here."))

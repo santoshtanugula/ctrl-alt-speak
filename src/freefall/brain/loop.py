@@ -644,7 +644,7 @@ class Brain:
         if enter and not self.cfg.dry_run:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
-        before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
+        before = self.ring.newest() if cmd.verb in ("click", "double", "scroll") and not self.cfg.dry_run else None
         if before is not None and self.popups is not None:
             try:
                 self._popups_before = self.popups()
@@ -1380,6 +1380,19 @@ class Brain:
         cmd, before = probe
         newest = self.ring.newest()
         if newest is None or newest is before or newest.t <= (self._last_dispatch_t or 0):
+            return
+        if cmd.verb == "scroll":
+            # Live on a real page: "scroll 640 360 0 -500" (up) 12 turns in a row with the page already
+            # at its top; nothing told the model the page had not moved.
+            if self._nothing_changed(before.jpeg, newest.jpeg):
+                dy = cmd.args.get("dy") or 0
+                way, other = ("up", "down: a positive DY") if dy < 0 else ("down", "up: a negative DY")
+                self._dead_scrolls = getattr(self, "_dead_scrolls", 0) + 1
+                self.feedback.append(
+                    f"Your last scroll ({cmd.as_written}) did not move the page: it is already as far {way} as it "
+                    f"goes, or the pointer was not over the part that scrolls. To see what is further {('down' if dy < 0 else 'up')} "
+                    f"the page, scroll {other}. Do not send the same scroll again.")
+                self._log("dead_scroll", raw=cmd.raw)
             return
         if self._nothing_changed(before.jpeg, newest.jpeg, cmd.args.get("x"), cmd.args.get("y")):
             self.feedback.append(

@@ -27,7 +27,8 @@ _add("ctrl+end", "At the bottom.", "scroll to the bottom", "go to the bottom", "
 _add("ctrl+tab", "Next tab.", "next tab", "go to the next tab", "switch to the next tab")
 _add("ctrl+shift+tab", "Previous tab.", "previous tab", "last tab", "go to the previous tab", "tab back")
 _add("ctrl+t", "New tab.", "new tab", "open a new tab")
-_add("alt+left", "Went back.", "go back", "go back a page")
+_add("alt+left", "Went back.", "go back", "go back a page", "back", "go back one page", "take me back",
+     "go to the previous page", "previous page")
 _add("alt+right", "Went forward.", "go forward", "go forward a page")
 _add("f5", "Reloaded.", "refresh", "reload", "refresh the page", "reload the page", "refresh this page")
 _add("ctrl+z", "Undone.", "undo", "undo that")
@@ -48,7 +49,7 @@ COUNTS = {"once": 1, "twice": 2, "thrice": 3, "one time": 1, "two times": 2, "th
           "five times": 5, "2 times": 2, "3 times": 3, "4 times": 4, "5 times": 5, "a bit": 1, "a little": 1,
           "a lot": 3, "again": 1}
 MAX_REPEAT = 5
-_POLITE = re.compile(r"^(?:please |can you |could you |just |now |and |then |ok |okay )+|(?: please| now| for me)+$")
+_POLITE = re.compile(r"^(?:please |can you |could you |just |now |and |then |ok |okay )+|(?: please| now| for me| here| there)+$")
 
 
 def tidy(text: str) -> str:
