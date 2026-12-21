@@ -53,3 +53,14 @@ The tab reads "Web · Practice" in both. The test holds the page title at that n
   - 20.5 s to done, 2 turns.
 
 Same capture and timeline as above. The tab reads "Web · Practice" for the same reason as in real-r1 and real-r2.
+
+## real-jump/: jump to a named part of a real page, no model (#109 at a3ef2b9 + jump-fix 9d2dfcc)
+
+On the Wikipedia Hyderabad article, with a 2 s pause between phrases:
+1. "chotu, scroll down to the History section" → "Here is History."
+2. "chotu, jump to Demographics" → "Here is Demographics."
+3. "chotu, scroll to the top" → "At the top."
+
+- No task was started and no model was called (cost $0.00).
+- The take is trimmed at 21.5 s, because nothing happens after the last line.
+- The bar's own lines came back merged into the next phrase ("Here is history. Chotu jumped to demographics."). The bar dropped them (jump-fix).
