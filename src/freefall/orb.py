@@ -326,6 +326,7 @@ class Controller:
             except Exception:
                 reply = "That did not work."
             if reply is not None:
+                self._own_words(reply)       # live: its own "Went back." was heard back and became a task
                 if self.say:
                     self.say(reply)
                 # Live: "go back" (instant), then "now open the talk page" 6 s later was dropped:

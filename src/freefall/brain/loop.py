@@ -644,6 +644,12 @@ class Brain:
         if enter and not self.cfg.dry_run:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
+        if cmd.verb == "scroll" and (cmd.args.get("dy") or 0) * getattr(self, "_scroll_end", 0) > 0:
+            # The page is known to be at that end (the same way just did nothing). Live, the model
+            # kept writing a negative DY for "down" at the top of a page, told or not: there the
+            # only way the page can move is the other one.
+            cmd.args["dy"] = -cmd.args["dy"]
+            self._log("scroll_flipped", raw=cmd.raw)
         before = self.ring.newest() if cmd.verb in ("click", "double", "scroll") and not self.cfg.dry_run else None
         if before is not None and self.popups is not None:
             try:
@@ -1383,6 +1389,10 @@ class Brain:
         newest = self.ring.newest()
         if newest is None or newest is before or newest.t <= (self._last_dispatch_t or 0):
             return
+        if cmd.verb == "scroll" and (cmd.args.get("dy") or 0):
+            moved = not self._nothing_changed(before.jpeg, newest.jpeg)
+            # -1: at the top (up did nothing), +1: at the bottom; a scroll that moved the page clears it
+            self._scroll_end = 0 if moved else (1 if cmd.args["dy"] > 0 else -1)
         if cmd.verb == "scroll":
             # Live on a real page: "scroll 640 360 0 -500" (up) 12 turns in a row with the page already
             # at its top; nothing told the model the page had not moved.
@@ -1798,6 +1808,7 @@ class Brain:
         self._done_refused = 0
         self._click_probe = None
         self._last_click_dead = False
+        self._scroll_end = 0
         self._committed = []
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
         self._showed, self._acted = False, False
