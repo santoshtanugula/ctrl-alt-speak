@@ -342,6 +342,7 @@ class VoiceService:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"port": self.port, "token": self.token}), encoding="utf-8")
         self._stop = False
+        self.on_say = None                    # told each line a task speaks (the bar's echo filter)
         threading.Thread(target=self._accept, daemon=True, name="voice-service").start()
 
     def _accept(self) -> None:
@@ -363,6 +364,11 @@ class VoiceService:
                     return
                 if "say" in msg:
                     self.voice.Speak(str(msg["say"])[:2000], 1)
+                    if self.on_say is not None:
+                        try:
+                            self.on_say(str(msg["say"])[:2000])
+                        except Exception:
+                            pass
                     reply = {"ok": True}
                 elif "wait" in msg:
                     reply = {"done": bool(self.voice.WaitUntilDone(int(msg["wait"])))}

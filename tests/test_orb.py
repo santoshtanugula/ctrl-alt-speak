@@ -439,3 +439,13 @@ def test_the_bars_own_voice_coming_back_through_the_mic_is_not_a_step(monkeypatc
     monkeypatch.setattr(c, "tell_task", told.append)
     asyncio.run(drive(c))
     assert started == ["open notepad"] and told == []
+
+
+def test_a_tasks_spoken_line_coming_back_is_not_a_step_but_the_users_short_words_are(monkeypatch):
+    told = []
+    c, views, tasks, started = setup("Chotu, open notepad", "I typed green tea in the test pad.", "typed green tea in",
+                                     "send it")
+    monkeypatch.setattr(c, "tell_task", told.append)
+    c._own_words("I typed green tea in the test pad. I will send it now.")
+    asyncio.run(drive(c))
+    assert told == ["send it"]

@@ -108,15 +108,18 @@ class Controller:
     def _own_words(self, line: str) -> None:
         """Remember what the bar itself just showed or said (its voice reads these lines out)."""
         now = time.monotonic()
-        self._echo = [(w, t) for w, t in getattr(self, "_echo", []) if now - t <= ECHO_S]
+        self._echo = [(w, t) for w, t in getattr(self, "_echo", []) if now <= t]
         key = _plain(line)
         if key:
-            self._echo.append((key, now))
+            self._echo.append((key, now + ECHO_S + 0.06 * len(key)))   # a long line takes longer to say
 
     def _is_echo(self, words: str) -> bool:
         """The microphone picking up the bar's own voice from the speakers, not the user."""
         key, now = _plain(words), time.monotonic()
-        return bool(key) and any(now - t <= ECHO_S and (key in w or w in key) for w, t in getattr(self, "_echo", []))
+        if not key:
+            return False
+        part = len(key.split()) >= 3          # a sentence of a longer spoken line; "send it" alone is the user
+        return any(now <= t and (key == w or w in key or (part and key in w)) for w, t in getattr(self, "_echo", []))
 
     # ---- called from the icon (any thread) ----
     def tap(self) -> None:
@@ -784,6 +787,9 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
         icon.views.put(View(ASLEEP, "Loading…"))
         if speak:
             start_voice()
+            if getattr(start_voice, "service", None) is not None:
+                # What a task says comes out of the bar's speakers too: not the user speaking.
+                start_voice.service.on_say = control._own_words
             control.say = lambda line: (getattr(start_voice, "service", None) and
                                         start_voice.service.voice.Speak(line, 1))
             control.change_voice = change_voice
