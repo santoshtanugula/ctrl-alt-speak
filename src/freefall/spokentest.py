@@ -785,8 +785,6 @@ class Capture:
                 rect = window_rect(title)
                 if rect:
                     frame[f"{kind}_rect"] = rect
-                    if kind == "pointer":
-                        frame["pointer_at"] = [(rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2]
         except Exception:
             self.skipped += 1
             return
@@ -851,9 +849,28 @@ def bar_voice_wav(bar: list[dict], start_wall: float, wav_path: Path) -> list[di
     return [{"ms": round((e["wall"] - start_wall) * 1000), "seconds": e["seconds"]} for e in bar if e["kind"] == "played"]
 
 
+def drawn_at(out: Path, frame: dict, cache: dict) -> list[int] | None:
+    """Where the overlay's drawing is on screen: the middle of its painted (non-clear) pixels,
+    since the window itself is much bigger than the arrow it draws."""
+    from PIL import Image
+
+    box = cache.get(frame["file"])
+    if box is None:
+        image = Image.open(out / frame["file"])
+        box = cache[frame["file"]] = (image.getchannel("A").getbbox() if image.mode == "RGBA" else None,
+                                      image.size)
+    painted, size = box
+    if not painted:
+        return None
+    left, top, right, bottom = frame["rect"]
+    kx, ky = (right - left) / size[0], (bottom - top) / size[1]
+    return [round(left + (painted[0] + painted[2]) / 2 * kx), round(top + (painted[1] + painted[3]) / 2 * ky)]
+
+
 def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -> dict:
     """timeline.json: frames, phrases said and heard, bar captions, spoken lines; ms from the first frame."""
     t0 = cap.t0
+    cache: dict = {}
 
     def ms(wall):
         return round((wall - t0) * 1000)
@@ -892,11 +909,10 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
         "bar_frames": [{"ms": ms(e["wall"]), "file": e["file"], "rect": e["rect"]}
                        for e in events(out / "frames" / "bar" / "index.jsonl")
                        if e.get("kind", "bar") == "bar" and e.get("shown")],
-        # our pointer, glow and show-me ring, each its own picture with its screen rect, when shown;
-        # "at" is the pointer's position (the middle of its window)
+        # our pointer, glow and show-me ring, each its own picture (the whole window, mostly clear)
+        # with its screen rect, when shown; "at" is the middle of what is painted in it
         "overlay_frames": [{"ms": ms(e["wall"]), "kind": e["kind"], "file": e["file"], "rect": e["rect"],
-                            **({"at": [(e["rect"][0] + e["rect"][2]) // 2, (e["rect"][1] + e["rect"][3]) // 2]}
-                               if e["kind"] == "pointer" else {})}
+                            "at": drawn_at(out, e, cache)}
                            for e in events(out / "frames" / "bar" / "index.jsonl") if e.get("kind") in
                            ("pointer", "ring", "glow")],
     }
