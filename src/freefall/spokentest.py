@@ -78,10 +78,9 @@ def scenarios() -> list[Scenario]:
         Scenario("s7-time", "what time is it (Windows voice, Zira)",
                  [say("Chotu, what time is it?", "cmd", w)], window="pad", check="time", voice=w, timeout=60),
         # only lines the bar really says out loud ("Stopped." is a stop): all must be ignored
-        Scenario("s8-echo", "the bar's own spoken lines played back while it works",
-                 [say("Chotu, type the words green tea.", "cmd"), until("working", 20), quiet(0.3),
-                  say("On it.", "echo", "bar"), quiet(0.8), say("Got it.", "echo", "bar"), quiet(0.8),
-                  say("I typed green tea in the test pad.", "echo", "bar")], check="green"),
+        # run with --voice: "On it." and the task's own spoken line reach the mic from the bar's voice
+        Scenario("s8-echo", "the bar's and the task's spoken lines fed back while it works",
+                 [say("Chotu, type the words green tea, then tell me what you typed.", "cmd")], check="green"),
         Scenario("s9-real-stop", "a real stop 1 s after the Working caption",
                  [say("Chotu, type a long paragraph about coffee.", "cmd"), until("working", 20), quiet(1.0),
                   say("Stop.", "stop")], check="stopped", timeout=60),
@@ -153,9 +152,13 @@ class BarLog:
             self.fh.flush()
 
 
-def bar_main(script_path: str, log_path: str, live: bool = True) -> int:
+def bar_main(script_path: str, log_path: str, live: bool = True, voice_dir: str | None = None) -> int:
     """The real bar (orb.run) with its microphone replaced by the mic script; every
-    phrase heard, state shown, step passed on and task started is logged."""
+    phrase heard, state shown, step passed on and task started is logged.
+
+    With `voice_dir` the bar's voice is ON but goes to WAV files there, never to the speakers:
+    each line is "played" in real time and also fed back into the microphone (quieter), the way
+    speakers reach a real mic. What the person says and what the bar hears are kept as raw PCM."""
     from . import orb
     from .audio import wake_cli
     from .audio.sources import read_wav
@@ -163,6 +166,13 @@ def bar_main(script_path: str, log_path: str, live: bool = True) -> int:
     log = BarLog(Path(log_path))
     script = json.loads(Path(script_path).read_text(encoding="utf-8"))
     box: dict = {}
+    echo = bytearray()
+    echo_lock = threading.Lock()
+    rec = {}
+    if voice_dir:
+        out = Path(voice_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        rec = {"user": open(out / "user.pcm", "wb"), "mic": open(out / "mic.pcm", "wb")}  # noqa: SIM115
 
     original_init = orb.Controller.__init__
 
@@ -197,8 +207,56 @@ def bar_main(script_path: str, log_path: str, live: bool = True) -> int:
 
     wake_cli.start_task = start_task
 
+    if voice_dir:
+        import numpy as np
+
+        from . import voice as kv
+
+        played = {"n": 0}
+
+        def player(samples, rate):
+            """In place of the speakers: a WAV file, real-time pacing, and the echo into the mic."""
+            a = np.asarray(samples, dtype="float32").reshape(-1)
+            seconds = len(a) / rate
+            n = played["n"] = played["n"] + 1
+            path = Path(voice_dir) / f"bar-{n:03d}.wav"
+            kv.write_wav(path, [(a, rate)])
+            log("played", file=str(path), seconds=seconds)
+            b = np.interp(np.linspace(0, len(a) - 1, int(len(a) * RATE / rate)), np.arange(len(a)), a) * 0.6
+            with echo_lock:
+                echo.extend((np.clip(b, -1, 1) * 32767).astype("<i2").tobytes())
+            time.sleep(seconds)
+
+        kv.sounddevice_player = player
+        original_speak = kv.NaturalVoice.Speak
+
+        def speak(self, text, flags=1):
+            log("speak", text=text)
+            return original_speak(self, text, flags)
+
+        kv.NaturalVoice.Speak = speak
+
+    def with_echo(pcm: bytes) -> bytes:
+        if voice_dir:
+            rec["user"].write(pcm)
+        with echo_lock:
+            take = bytes(echo[:len(pcm)])
+            del echo[:len(pcm)]
+        if take:
+            import numpy as np
+
+            a = np.frombuffer(pcm, "<i2").astype("int32")
+            e = np.frombuffer(take.ljust(len(pcm), b"\x00"), "<i2").astype("int32")
+            pcm = np.clip(a + e, -32768, 32767).astype("<i2").tobytes()
+        if voice_dir:
+            rec["mic"].write(pcm)
+            rec["user"].flush()
+            rec["mic"].flush()
+        return pcm
+
     async def scripted(_path, quiet_s=None):
         silence = b"\x00\x00" * (RATE * CHUNK_MS // 1000)
+        log("mic_start")
         for step in script:
             if "say" in step:
                 pcm, rate = read_wav(step["file"])
@@ -206,12 +264,12 @@ def bar_main(script_path: str, log_path: str, live: bool = True) -> int:
                 log("say_start", text=step["say"], tag=step.get("tag", ""))
                 for i in range(0, len(pcm), frame):
                     await asyncio.sleep(CHUNK_MS / 1000)
-                    yield pcm[i:i + frame], rate
+                    yield with_echo(pcm[i:i + frame].ljust(frame, b"\x00")), rate
                 log("say_end", text=step["say"], tag=step.get("tag", ""))
             elif "quiet" in step:
                 for _ in range(int(step["quiet"] * 1000 / CHUNK_MS)):
                     await asyncio.sleep(CHUNK_MS / 1000)
-                    yield silence, RATE
+                    yield with_echo(silence), RATE
             elif "until" in step:
                 end, seen_task, left = time.monotonic() + step.get("max", 120), False, False
                 while time.monotonic() < end:
@@ -224,7 +282,7 @@ def bar_main(script_path: str, log_path: str, live: bool = True) -> int:
                     if step["until"] == "asking" and seen_task and c is not None and c.task is None:
                         break                       # the task ended without asking (again)
                     await asyncio.sleep(CHUNK_MS / 1000)
-                    yield silence, RATE
+                    yield with_echo(silence), RATE
                 c = box.get("c")
                 if c is None or c.state != step["until"]:
                     log("until_skipped", state=step["until"])
@@ -233,11 +291,11 @@ def bar_main(script_path: str, log_path: str, live: bool = True) -> int:
         log("script_end")
         while True:
             await asyncio.sleep(CHUNK_MS / 1000)
-            yield silence, RATE
+            yield with_echo(silence), RATE
 
     orb.file_then_silence = scripted
-    log("bar_start", live=live)
-    return orb.run(live=live, mic_file=script_path, speak=False)
+    log("bar_start", live=live, voice=bool(voice_dir))
+    return orb.run(live=live, mic_file=script_path, speak=bool(voice_dir))
 
 
 # ------------------------------------------------------------------ one run
@@ -256,6 +314,7 @@ class Result:
     cost: float | None = None
     asked: int = 0
     asks: list = field(default_factory=list)
+    spoken: list = field(default_factory=list)
     interrupts: int = 0
     folder: str = ""
 
@@ -390,7 +449,8 @@ def bar_running() -> bool:
     return (out.stdout.strip() or "0") != "0"
 
 
-def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Result:
+def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: bool = False,
+            clip: Path | None = None) -> Result:
     from . import scorecard as score
 
     folder = root / f"{sc.key}-{rep}"
@@ -398,6 +458,12 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
     script = [{**s, "file": str(voice_file(voices, s["say"], s["voice"]))} if "say" in s else s for s in sc.script]
     (folder / "script.json").write_text(json.dumps(script, indent=1), encoding="utf-8")
     bar_log = folder / "bar.jsonl"
+    stage = cap = None
+    if clip is not None:                    # our backdrop first: the practice window opens above it
+        pyw = Path(sys.executable).with_name("pythonw.exe")
+        stage = subprocess.Popen([str(pyw if pyw.exists() else sys.executable), "-m", "freefall.spokentest",
+                                  "stage", str(sc.timeout + 90)])
+        time.sleep(2.5)
     procs, files, titles = open_window(sc, folder, sc.timeout + 60)
     task_log = Path.home() / ".freefall" / "logs" / "last-task.log"
     if task_log.exists():
@@ -406,7 +472,14 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
     env = {**score.only_windows_env(titles), "PYTHONIOENCODING": "utf-8"}
     pyw = Path(sys.executable).with_name("pythonw.exe")
     bar = subprocess.Popen([str(pyw if pyw.exists() else sys.executable), "-m", "freefall.spokentest", "bar",
-                            str(folder / "script.json"), str(bar_log)], cwd=str(folder), env=env)
+                            str(folder / "script.json"), str(bar_log),
+                            *(["--voice-dir", str(folder / "voice")] if voice or clip is not None else [])],
+                           cwd=str(folder), env=env)
+    if clip is not None:
+        from . import demodesk
+
+        cap = Capture(clip, demodesk.TITLES["mail"] if sc.window == "mail" else "Ctrl+Alt+Speak test pad")
+        cap.start()
     pad_file = files.get("pad")
     pad_later, pad_mid = None, None
     asks: list[dict] = []          # the mail draft each time the bar asked
@@ -440,7 +513,11 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
             time.sleep(4)                           # still growing after the stop?
             pad_later = pad_file.read_text(encoding="utf-8", errors="replace") if pad_file.exists() else ""
     finally:
+        if cap is not None:
+            cap.stop()
         subprocess.run(["taskkill", "/PID", str(bar.pid), "/T", "/F"], capture_output=True)
+        if stage is not None:
+            stage.terminate()
     time.sleep(1)
     pad = pad_mid if pad_mid is not None else (
         pad_file.read_text(encoding="utf-8", errors="replace") if pad_file and pad_file.exists() else "")
@@ -486,11 +563,190 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
         r.turns, r.status = done[-1].get("turns"), done[-1].get("status", "")
     elif trace:
         r.turns, r.status = sum(1 for e in trace if e.get("type") == "turn"), "no end"
+    r.spoken = [e["text"] for e in bar if e["kind"] == "speak"]
     (folder / "result.json").write_text(json.dumps(r.__dict__, indent=1), encoding="utf-8")
+    if cap is not None:
+        write_timeline(clip, cap, bar, r)
+        say(f"clip: {len(cap.frames)} frames, {cap.skipped} skipped (something not ours in front)")
     say(f"{sc.key} #{rep}: {'PASS' if ok else 'FAIL'} {why} | heard {r.heard} | told {r.told} | "
         f"first action {r.to_first_action_s} s, done {r.to_done_s} s, turns {r.turns}, cost {r.cost}"
-        + (f" | asks {asks}" if asks else ""))
+        + (f" | asks {asks}" if asks else "") + (f" | spoken {r.spoken}" if r.spoken else ""))
     return r
+
+
+# ------------------------------------------------------------------ clip capture (our windows only)
+def stage_main(seconds: float) -> int:
+    """A plain backdrop of ours over the work area, so the glass bar's see-through parts show it,
+    never the desktop behind (the demo film's stage, without its own bar)."""
+    import tkinter as tk
+
+    from . import demo
+    from . import winplatform as wp
+
+    wp.ensure_dpi_aware()
+    left, top, right, bottom = demo.work_area()
+    root = tk.Tk()
+    root.title(demo.STAGE_TITLE)
+    root.overrideredirect(True)
+    root.configure(bg=demo.STAGE_COLOUR)
+    root.geometry(f"{right - left}x{bottom - top}+{left}+{top}")
+    root.after(300, demo.raise_stage_by_title)
+    root.after(int(seconds * 1000), root.destroy)
+    root.mainloop()
+    return 0
+
+
+class Capture:
+    """About 10 frames a second of the practice window and of the bar, each cropped to its own
+    rectangle, and only while nothing that is not ours is over the stage (else the frame is skipped).
+    Unchanged pictures are written once; the timeline points at the earlier file."""
+
+    def __init__(self, out: Path, app_title: str, every: float = 0.1):
+        self.out, self.app_title, self.every = out, app_title, every
+        self.frames: list[dict] = []
+        self.skipped = 0
+        self.t0 = 0.0
+        self._stop = threading.Event()
+        self._seen: dict[str, dict[bytes, str]] = {"app": {}, "bar": {}}
+        self._thread: threading.Thread | None = None
+
+    def _save(self, kind: str, rect) -> str:
+        import hashlib
+
+        from .record import grab_box
+
+        picture = grab_box(tuple(rect))
+        digest = hashlib.blake2b(picture.tobytes(), digest_size=16).digest()
+        if digest in self._seen[kind]:
+            return self._seen[kind][digest]
+        name = f"frames/{kind}/{len(self._seen[kind]):05d}.jpg"
+        (self.out / name).parent.mkdir(parents=True, exist_ok=True)
+        picture.save(self.out / name, quality=85)
+        self._seen[kind][digest] = name
+        return name
+
+    def snap(self) -> None:
+        from . import bar, demo
+
+        stage = demo.work_area()
+        wins = demo.windows_top_down()
+        if not any(t == demo.STAGE_TITLE for t, _, _ in wins) or demo.foreign(wins, stage, demo.ours()):
+            self.skipped += 1
+            return
+
+        def clip(r):
+            r = (max(r[0], stage[0]), max(r[1], stage[1]), min(r[2], stage[2]), min(r[3], stage[3]))
+            return list(r) if r[2] - r[0] > 20 and r[3] - r[1] > 20 else None
+
+        app = next((clip(r) for t, r, shown in wins if shown and t == self.app_title), None)
+        bar_rect = next((clip(r) for t, r, shown in wins if shown and t == bar.TITLE), None)
+        frame = {"ms": round((time.time() - self.t0) * 1000)}
+        try:
+            if app:
+                frame.update(app_rect=app, app=self._save("app", app))
+            if bar_rect:
+                frame.update(bar_rect=bar_rect, bar=self._save("bar", bar_rect))
+        except Exception:
+            self.skipped += 1
+            return
+        self.frames.append(frame)
+
+    def start(self) -> None:
+        self.t0 = time.time()
+
+        def loop():
+            while not self._stop.is_set():
+                started = time.time()
+                self.snap()
+                self._stop.wait(max(0.0, self.every - (time.time() - started)))
+
+        self._thread = threading.Thread(target=loop, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(3)
+
+
+def pcm_to_wav(pcm_path: Path, wav_path: Path) -> float:
+    import wave
+
+    data = pcm_path.read_bytes() if pcm_path.exists() else b""
+    with wave.open(str(wav_path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(data)
+    return len(data) / 2 / RATE
+
+
+def bar_voice_wav(bar: list[dict], start_wall: float, wav_path: Path) -> list[dict]:
+    """Every line the bar's voice played, laid at the moment it played, in one WAV from `start_wall`."""
+    import numpy as np
+
+    from .audio.sources import read_wav
+
+    clips, end = [], 0
+    for e in bar:
+        if e["kind"] != "played" or not Path(e["file"]).exists():
+            continue
+        pcm, rate = read_wav(e["file"])
+        a = np.frombuffer(pcm, "<i2").astype("float32")
+        if rate != RATE:
+            a = np.interp(np.linspace(0, len(a) - 1, int(len(a) * RATE / rate)), np.arange(len(a)), a)
+        at = max(0, int((e["wall"] - start_wall) * RATE))
+        clips.append((at, a))
+        end = max(end, at + len(a))
+    mix = np.zeros(end or 1, "float32")
+    for at, a in clips:
+        mix[at:at + len(a)] += a
+    from . import voice as kv
+
+    kv.write_wav(wav_path, [(np.clip(mix / 32768, -1, 1), RATE)])
+    return [{"ms": round((e["wall"] - start_wall) * 1000), "seconds": e["seconds"]} for e in bar if e["kind"] == "played"]
+
+
+def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -> dict:
+    """timeline.json: frames, phrases said and heard, bar captions, spoken lines; ms from the first frame."""
+    t0 = cap.t0
+
+    def ms(wall):
+        return round((wall - t0) * 1000)
+
+    mic0 = next((e["wall"] for e in bar if e["kind"] == "mic_start"), t0)
+    voice = Path(result.folder) / "voice"
+    user_s = pcm_to_wav(voice / "user.pcm", out / "user-speech.wav")
+    pcm_to_wav(voice / "mic.pcm", out / "mic-as-heard.wav")
+    played = bar_voice_wav(bar, mic0, out / "bar-voice.wav")
+    said, open_ = [], {}
+    for e in bar:
+        if e["kind"] == "say_start":
+            open_[e["text"]] = e["wall"]
+        elif e["kind"] == "say_end":
+            said.append({"text": e["text"], "tag": e.get("tag", ""), "start_ms": ms(open_.pop(e["text"], e["wall"])),
+                         "end_ms": ms(e["wall"])})
+    timeline = {
+        "fps_target": round(1 / cap.every), "frames_skipped_not_ours_in_front": cap.skipped,
+        "audio": {"user-speech.wav": {"starts_ms": ms(mic0), "seconds": round(user_s, 2)},
+                  "mic-as-heard.wav": {"starts_ms": ms(mic0), "note": "user speech plus the bar's voice fed back"},
+                  "bar-voice.wav": {"starts_ms": ms(mic0)}},
+        "phrases_said": said,
+        "phrases_heard": [{"ms": ms(e["wall"]), "text": e["text"], "bar_state": e["state"],
+                           "speech_to_text_ms": round(e["ms"] or 0)} for e in bar if e["kind"] == "heard"],
+        "passed_to_task": [{"ms": ms(e["wall"]), "text": e["text"]} for e in bar if e["kind"] == "told"],
+        "bar_captions": [{"ms": ms(e["wall"]), "state": e["state"], "caption": e["caption"]}
+                         for e in bar if e["kind"] == "state"],
+        "spoken_lines": [{"ms": ms(e["wall"]), "text": e["text"]} for e in bar if e["kind"] == "speak"],
+        "voice_played": [{**p, "ms": p["ms"] + ms(mic0)} for p in played],
+        "task": [{"ms": ms(e["wall"]), "kind": e["kind"], **({"command": e["command"]} if "command" in e else {})}
+                 for e in bar if e["kind"] in ("task_start", "task_exit")],
+        "result": {"ok": result.ok, "check": result.why, "to_first_action_s": result.to_first_action_s,
+                   "to_done_s": result.to_done_s, "turns": result.turns},
+        "frames": cap.frames,
+    }
+    (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
+    return timeline
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -499,6 +755,9 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("bar")
     b.add_argument("script")
     b.add_argument("log")
+    b.add_argument("--voice-dir")
+    g = sub.add_parser("stage")
+    g.add_argument("seconds", type=float)
     m = sub.add_parser("make")
     m.add_argument("--voices", default=str(Path.home() / ".freefall" / "spoken" / "voices"))
     r = sub.add_parser("run")
@@ -508,10 +767,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--plan", help="per scenario reps, e.g. s2-three-steps=5,s1-wake-pause=2")
     r.add_argument("--only", nargs="*")
     r.add_argument("--stop-at", type=float, required=True, help="stop when the key's usage reaches this ($)")
+    r.add_argument("--voice", action="store_true", help="the bar's voice on, to files, fed back into the mic")
+    r.add_argument("--clip", help="record ONE passing take of the only scenario here (up to 3 takes)")
     a = ap.parse_args(argv)
     os.environ.setdefault("FREEFALL_WEB_APPS", "1")      # the practice apps as web apps in throwaway Chrome
     if a.cmd == "bar":
-        return bar_main(a.script, a.log)
+        return bar_main(a.script, a.log, voice_dir=a.voice_dir)
+    if a.cmd == "stage":
+        return stage_main(a.seconds)
     items = [s for s in scenarios() if not getattr(a, "only", None) or s.key in a.only]
     if a.cmd == "make":
         print(f"made {len(make_voices(Path(a.voices), items))} voice files in {a.voices}")
@@ -520,6 +783,27 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(a.out).resolve()
     root.mkdir(parents=True, exist_ok=True)
     results = []
+    if a.clip:
+        if len(items) != 1:
+            print("--clip takes exactly one scenario (--only)")
+            return 2
+        for take in range(1, 4):
+            if bar_running():
+                print("a bar is already open: stopping (not ours to close)")
+                return 1
+            now = usage()
+            if now is not None and now >= a.stop_at:
+                print(f"usage {now:.4f} reached the stop at {a.stop_at}: stopping")
+                return 0
+            out = Path(a.clip).resolve() / f"take-{take}"
+            out.mkdir(parents=True, exist_ok=True)
+            r = run_one(items[0], take, root, Path(a.voices), voice=True, clip=out)
+            if r.ok:
+                print(f"clip take {take} passed: {out}")
+                return 0
+            time.sleep(8)
+        print("no take passed")
+        return 1
     plan = dict((k, int(v)) for k, v in (x.split("=") for x in a.plan.split(","))) if a.plan else {}
     if plan:
         items = [s for s in items if s.key in plan]
@@ -535,7 +819,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"usage {now:.4f} reached the stop at {a.stop_at}: stopping")
                 return 0
             try:
-                results.append(run_one(sc, rep, root, Path(a.voices)))
+                results.append(run_one(sc, rep, root, Path(a.voices), voice=a.voice))
             except RuntimeError as exc:
                 print(f"{sc.key} #{rep}: NOT RUN ({exc})")
                 results.append(Result(sc.key, rep, False, f"not run: {exc}"))
