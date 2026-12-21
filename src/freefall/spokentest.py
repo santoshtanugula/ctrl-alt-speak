@@ -557,6 +557,27 @@ class Web:
 
     def __init__(self, profile: Path, proc):
         self.profile, self.proc, self.start = profile, proc, {}
+        self.held = None                # the connection that keeps the title held (scripts end with it)
+
+    def hold_title(self) -> None:
+        """A script added over a connection lasts only as long as that connection: keep one open
+        for the whole run, reading (and dropping) what Chrome sends on it."""
+        from websockets.sync.client import connect
+
+        ws = connect(self._ws(), max_size=2 ** 24, open_timeout=10)
+        ws.send(json.dumps({"id": 1, "method": "Page.enable", "params": {}}))
+        ws.send(json.dumps({"id": 2, "method": "Page.addScriptToEvaluateOnNewDocument",
+                            "params": {"source": PIN_TITLE}}))
+
+        def drain():
+            try:
+                while True:
+                    ws.recv()
+            except Exception:
+                pass
+
+        threading.Thread(target=drain, daemon=True).start()
+        self.held = ws
 
     @classmethod
     def open(cls, urls, folder: Path) -> "Web":
@@ -570,8 +591,7 @@ class Web:
         cmd.insert(2, f"--remote-debugging-port={CDP_PORT}")
         cmd.insert(2, "--remote-allow-origins=*")
         web = cls(profile, subprocess.Popen(cmd))
-        web._call("Page.enable")
-        web._call("Page.addScriptToEvaluateOnNewDocument", {"source": PIN_TITLE})
+        web.hold_title()
         web._call("Runtime.evaluate", {"expression": PIN_TITLE})
         for url in urls:
             if url != "about:blank":
@@ -626,6 +646,11 @@ class Web:
 
         from . import webdesk
 
+        try:
+            if self.held is not None:
+                self.held.close()
+        except Exception:
+            pass
         webdesk._stop(self.profile)
         for _ in range(20):
             shutil.rmtree(self.profile, ignore_errors=True)
@@ -1201,7 +1226,7 @@ def main(argv: list[str] | None = None) -> int:
             out.mkdir(parents=True, exist_ok=True)
             r = run_one(items[0], take, root, Path(a.voices), voice=True, clip=out)
             lost = [x for x in r.spoken if re.search(r"can.?t find|don.?t see|could ?n.?t find|not sure which", x, re.I)]
-            wanted_asks = 1 if sc.window == "mail" else 0   # mail: one "Press Send?"; elsewhere none
+            wanted_asks = 1 if items[0].window == "mail" else 0   # mail: one "Press Send?"; elsewhere none
             if r.ok and r.asked == wanted_asks and not lost:   # clean: passed, no "can't find" line
                 print(f"clip take {take} clean: done in {r.to_done_s} s")
                 clean.append((r.to_done_s or 1e9, out))
