@@ -208,3 +208,12 @@ def test_a_spoken_answer_is_done_on_the_second_done_without_typing_it():
     brain._verify_done = never
     result = asyncio.run(brain.run("what time is it"))
     assert result.status == "done" and typed(backend) == []
+
+
+def test_captions_name_windows_and_buttons_the_way_a_person_would():
+    d = taskwire.describe
+    assert d("click", "click 10 20", "Mail · Tinbird - Google Chrome") == "Clicking in Mail"
+    assert d("type", 'type "x"', "notes.txt - Notepad") == "Typing in Notepad"
+    assert d("focus", "focus applicationframehost") == "Switching to the app"
+    assert d("click", "click #17", "Mail · Tinbird - Google Chrome", "Send") == "Clicking Send"
+    assert d("type", 'type "x"', "Quarterly planning notes for the whole team and more - Google Chrome").endswith("…")

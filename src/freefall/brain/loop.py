@@ -1438,6 +1438,7 @@ class Brain:
             if not numbered:
                 return None
             self._numbers = {c.n: c.at for c in numbered}
+            self._number_names = {c.n: c.name for c in numbered if c.name}   # for the bar: "Clicking Send"
             self._log("numbered", count=len(numbered))
             return draw(frame, numbered, front_bounds(frame)), describe(numbered)
         except Exception as exc:
