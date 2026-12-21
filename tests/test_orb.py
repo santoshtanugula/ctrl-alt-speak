@@ -449,3 +449,13 @@ def test_a_tasks_spoken_line_coming_back_is_not_a_step_but_the_users_short_words
     c._own_words("I typed green tea in the test pad. I will send it now.")
     asyncio.run(drive(c))
     assert told == ["send it"]
+
+
+def test_echo_written_a_little_differently_is_still_echo_and_user_words_are_not():
+    c, views, tasks, started = setup("Chotu, open notepad")
+    c._own_words("I typed the words green tea")
+    c._own_words("I can't find a male practice app among the open windows. Let me first reply to Priya's email.")
+    assert c._is_echo("I type the words green tea.")
+    assert c._is_echo('I typed, "Grantier."')
+    assert not c._is_echo("and send it to Priya")
+    assert not c._is_echo("no, make it Tuesday")

@@ -45,6 +45,15 @@ def _plain(line: str) -> str:
     return " ".join("".join(ch if ch.isalnum() else " " for ch in line.casefold()).split())
 
 
+def _mostly(heard: list[str], spoken: list[str]) -> bool:
+    """Most of the heard words are words of the spoken line, give or take how the speech model
+    wrote them ("typed" came back as "type", "green tea" as "Grantier")."""
+    from difflib import SequenceMatcher
+
+    hits = sum(1 for h in heard if any(h == s or SequenceMatcher(None, h, s).ratio() >= 0.75 for s in spoken))
+    return hits / len(heard) >= 0.6
+
+
 def say_caption(words) -> str:
     """Every wake word works, so the caption names them all (up to three)."""
     names = [str(w) for w in words]
@@ -118,8 +127,16 @@ class Controller:
         key, now = _plain(words), time.monotonic()
         if not key:
             return False
-        part = len(key.split()) >= 3          # a sentence of a longer spoken line; "send it" alone is the user
-        return any(now <= t and (key == w or w in key or (part and key in w)) for w, t in getattr(self, "_echo", []))
+        heard = key.split()
+        part = len(heard) >= 3                # a sentence of a longer spoken line; "send it" alone is the user
+        for w, t in getattr(self, "_echo", []):
+            if now > t:
+                continue
+            if key == w or w in key or (part and key in w):
+                return True
+            if part and _mostly(heard, w.split()):
+                return True
+        return False
 
     # ---- called from the icon (any thread) ----
     def tap(self) -> None:
