@@ -1802,6 +1802,12 @@ class Brain:
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
                     self._hold = None
+                    if self._hear_more():
+                        # Live: "no, make it Tuesday" arrived 0.7 s before this check accepted "Monday",
+                        # and the task ended without ever reading the correction.
+                        self._done_summary = None
+                        turn -= 1
+                        continue
                     self._log("early_done", turn=turn, p=p)
                     result.status, result.verified_p = "done", p
                     # The summary is shown and spoken to the user; the how is in the log (early_done).
@@ -1825,6 +1831,12 @@ class Brain:
                 # screen to check. Live, both show tasks were refused "not done" after the show and
                 # ran to 20 turns.
                 only_shown = getattr(self, "_showed", False) and not getattr(self, "_acted", False)
+                # A spoken answer ("what time is it") leaves nothing on screen either: live, the check
+                # refused it twice and the model then typed the answer into a window. The first refusal
+                # stands (a model can also say "opening it" and do nothing); a second done with still
+                # nothing touched is taken as the answer it is.
+                answered = bool(self._said) and not getattr(self, "_acted", False)
+                only_shown = only_shown or (answered and self._done_refused >= 1)
                 p = await self._verify_done(summary) if self.cfg.verify_done and not only_shown else None
                 result.verified_p = p
                 if p is not None and p < self.cfg.done_threshold:
@@ -1840,6 +1852,10 @@ class Brain:
                                 "Fact from the computer itself: no Send, Submit, Delete or similar button has "
                                 "been pressed in this task yet. If, and only if, the user asked for that, it "
                                 "still has to be done: find the button in the screenshot and click its centre.")
+                        if answered:
+                            self.feedback.append(
+                                "If the user only asked a question and you have already answered it out loud, "
+                                "just say done again. Never type an answer into a window they did not name.")
                         self._done_refused += 1
                         if self._done_refused >= 2:
                             self.feedback.append(
@@ -1858,6 +1874,9 @@ class Brain:
                         f"(the latest screenshot does not show the claimed effect; {why})"
                     )
                     break
+                if not self.cfg.dry_run and turn < self.cfg.max_turns and self._hear_more():
+                    self._done_summary = None       # the user spoke as it finished: not done after all
+                    continue
                 result.status, result.summary = "done", summary
                 break
             # Let the screen react before the next observation.
