@@ -7,7 +7,7 @@ def by_key(key):
 
 def test_every_scenario_has_a_check_and_speaks_the_wake_word_first():
     items = st.scenarios()
-    assert len(items) == 8
+    assert len(items) == 10
     for sc in items:
         first = next(s for s in sc.script if "say" in s)
         assert first["say"].lower().startswith("chotu"), sc.key
@@ -18,10 +18,10 @@ def test_voice_files_are_named_by_voice_and_words(tmp_path):
     assert st.voice_file(tmp_path, "Chotu, type Monday.", "kokoro").name == "kokoro-chotu-type-monday.wav"
 
 
-def test_three_lines_must_be_exactly_alpha_beta_gamma():
+def test_three_lines_must_be_exactly_apple_river_window():
     sc = by_key("s2-three-steps")
-    assert st.check(sc, "alpha\nbeta\ngamma", {}, [], "", [])[0]
-    assert not st.check(sc, "alpha beta gamma", {}, [], "", [])[0]
+    assert st.check(sc, "apple\nriver\nwindow", {}, [], "", [])[0]
+    assert not st.check(sc, "apple river window", {}, [], "", [])[0]
 
 
 def test_correction_leaves_tuesday_only():

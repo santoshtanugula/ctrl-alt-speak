@@ -61,8 +61,8 @@ def scenarios() -> list[Scenario]:
         Scenario("s1-wake-pause", "chotu [pause] type hello world",
                  [say("Chotu."), quiet(1.2), say("Type hello world.", "cmd")], check="hello"),
         Scenario("s2-three-steps", "three steps, later ones said while it works",
-                 [say("Chotu, type the word alpha.", "cmd"), quiet(1.5), say("Then on a new line type beta.", "more"),
-                  quiet(1.5), say("And then gamma on a third line.", "more")], check="abc"),
+                 [say("Chotu, type the word apple.", "cmd"), quiet(1.5), say("Then on a new line type river.", "more"),
+                  quiet(1.5), say("And then window on a third line.", "more")], check="abc"),
         Scenario("s3-correction", "Monday, then 'no, make it Tuesday'",
                  [say("Chotu, type Monday.", "cmd"), quiet(2.0), say("No, make it Tuesday.", "more")], check="tuesday"),
         Scenario("s4-stop", "long paragraph, then stop",
@@ -77,9 +77,20 @@ def scenarios() -> list[Scenario]:
                  [say("Chotu, show me where the Send button is.", "cmd")], window="mail", check="show"),
         Scenario("s7-time", "what time is it (Windows voice, Zira)",
                  [say("Chotu, what time is it?", "cmd", w)], window="pad", check="time", voice=w, timeout=60),
-        Scenario("s8-echo", "the bar's own words played back while it works",
+        # only lines the bar really says out loud ("Stopped." is a stop): all must be ignored
+        Scenario("s8-echo", "the bar's own spoken lines played back while it works",
                  [say("Chotu, type the words green tea.", "cmd"), until("working", 20), quiet(0.3),
-                  say("On it.", "echo", "bar"), quiet(1.0), say("Working, say stop.", "echo", "bar")], check="green"),
+                  say("On it.", "echo", "bar"), quiet(0.8), say("Got it.", "echo", "bar"), quiet(0.8),
+                  say("I typed green tea in the test pad.", "echo", "bar")], check="green"),
+        Scenario("s9-real-stop", "a real stop 1 s after the Working caption",
+                 [say("Chotu, type a long paragraph about coffee.", "cmd"), until("working", 20), quiet(1.0),
+                  say("Stop.", "stop")], check="stopped", timeout=60),
+        Scenario("s10-his-phrasing", "chotu, then the request in three pieces, then yes",
+                 [say("Chotu."), quiet(1.0), say("Can you open the mail practice app?", "cmd"), quiet(1.5),
+                  say("And reply to Priya saying thanks.", "more"), quiet(1.5), say("And send it.", "more"),
+                  until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
+                  until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="sent",
+                 timeout=180),
     ]
 
 
@@ -244,6 +255,7 @@ class Result:
     status: str = ""
     cost: float | None = None
     asked: int = 0
+    asks: list = field(default_factory=list)
     interrupts: int = 0
     folder: str = ""
 
@@ -277,7 +289,7 @@ def check(sc: Scenario, pad: str, states: dict, bar: list[dict], run_log: str, t
     if sc.check == "hello":
         return flat == "hello world", f"pad holds {pad!r}"
     if sc.check == "abc":
-        return lines_of(pad) == ["alpha", "beta", "gamma"], f"pad holds {pad!r}"
+        return lines_of(pad) == ["apple", "river", "window"], f"pad holds {pad!r}"
     if sc.check == "tuesday":
         return flat == "tuesday", f"pad holds {pad!r}"
     if sc.check == "green":
@@ -397,12 +409,24 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
                             str(folder / "script.json"), str(bar_log)], cwd=str(folder), env=env)
     pad_file = files.get("pad")
     pad_later, pad_mid = None, None
+    asks: list[dict] = []          # the mail draft each time the bar asked
     try:
         t0, ended_at = time.time(), None
         while time.time() - t0 < sc.timeout:
             time.sleep(0.5)
             ev = events(bar_log)
             kinds = [e["kind"] for e in ev]
+            states_seen = [e for e in ev if e["kind"] == "state"]
+            n_asks = sum(1 for e in states_seen if e["state"] == "asking")
+            if states_seen and states_seen[-1]["state"] == "asking" and len(asks) < n_asks and "mail" in files:
+                try:
+                    draft = json.loads(Path(files["mail"]).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    draft = {}
+                d = draft.get("draft") or {}
+                asks.append({"question": states_seen[-1].get("caption", ""), "mode": draft.get("mode"),
+                             "to": d.get("to", ""), "body": d.get("body", ""),
+                             "empty": not (d.get("to") or "").strip() or not (d.get("body") or "").strip()})
             running = kinds.count("task_start") > kinds.count("task_exit")
             if "script_end" in kinds and "task_start" in kinds and not running:
                 ended_at = ended_at or time.time()
@@ -443,7 +467,7 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
                heard=[(e["text"], e["state"], round(e["ms"] or 0)) for e in bar if e["kind"] == "heard"],
                told=[e["text"] for e in bar if e["kind"] == "told"],
                cost=(after - before) if after is not None and before is not None else None,
-               asked=sum(1 for e in bar if e["kind"] == "state" and e["state"] == "asking"),
+               asked=sum(1 for e in bar if e["kind"] == "state" and e["state"] == "asking"), asks=asks,
                interrupts=sum(1 for e in trace if e.get("type") == "interrupt"))
     starts = [e for e in bar if e["kind"] == "task_start"]
     if starts:
@@ -464,7 +488,8 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print) -> Resu
         r.turns, r.status = sum(1 for e in trace if e.get("type") == "turn"), "no end"
     (folder / "result.json").write_text(json.dumps(r.__dict__, indent=1), encoding="utf-8")
     say(f"{sc.key} #{rep}: {'PASS' if ok else 'FAIL'} {why} | heard {r.heard} | told {r.told} | "
-        f"first action {r.to_first_action_s} s, done {r.to_done_s} s, turns {r.turns}, cost {r.cost}")
+        f"first action {r.to_first_action_s} s, done {r.to_done_s} s, turns {r.turns}, cost {r.cost}"
+        + (f" | asks {asks}" if asks else ""))
     return r
 
 
@@ -480,6 +505,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--voices", default=str(Path.home() / ".freefall" / "spoken" / "voices"))
     r.add_argument("--out", default=str(Path.home() / ".freefall" / "spoken" / time.strftime("%Y%m%d-%H%M%S")))
     r.add_argument("--reps", type=int, default=3)
+    r.add_argument("--plan", help="per scenario reps, e.g. s2-three-steps=5,s1-wake-pause=2")
     r.add_argument("--only", nargs="*")
     r.add_argument("--stop-at", type=float, required=True, help="stop when the key's usage reaches this ($)")
     a = ap.parse_args(argv)
@@ -494,8 +520,13 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(a.out).resolve()
     root.mkdir(parents=True, exist_ok=True)
     results = []
-    for rep in range(1, a.reps + 1):
+    plan = dict((k, int(v)) for k, v in (x.split("=") for x in a.plan.split(","))) if a.plan else {}
+    if plan:
+        items = [s for s in items if s.key in plan]
+    for rep in range(1, max([a.reps, *plan.values()]) + 1):
         for sc in items:
+            if rep > plan.get(sc.key, a.reps):
+                continue
             if bar_running():
                 print("a bar is already open: stopping (not ours to close)")
                 return 1
