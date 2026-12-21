@@ -29,3 +29,16 @@ The take passed its exact check: one mail went to priya@example.com with the bod
 - `mic-as-heard.wav`: the two together, as the bar heard them.
 - All three WAVs start at `audio.*.starts_ms` in the timeline.
 - Screen rects are in screen pixels: 1920×1080 at 150%.
+
+## real-r1/ and real-r2/: real public pages (Wikipedia), read-only
+
+Our own throwaway Chrome window (fresh profile, no sign-in), same capture method and files as above.
+
+- **real-r1**: "chotu" / "open Wikipedia" / "and search for Charminar".
+  - It typed the address, searched, and ended on the Charminar article.
+  - 5.5 s to first action, 48.1 s to done, 5 turns.
+- **real-r2**: on the Wikipedia main page, "chotu, search for Hyderabad" / "and tell me which state it is in".
+  - It said: "Hyderabad is in the state of Telangana, India."
+  - 7.8 s to first action, 18.0 s to done, 2 turns.
+
+The tab reads "Web · Practice" in both. The test holds the page title at that name so its window guard, which goes by the exact window title, keeps working after each navigation. A real page would show its own title there.
