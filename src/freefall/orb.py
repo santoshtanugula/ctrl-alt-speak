@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import queue
+import re
 import sys
 import threading
 import time
@@ -40,7 +41,7 @@ HEARD_SHOW_S = 0.5  # how long "heard you" shows before work starts ("On it." is
 
 ECHO_S = 8.0  # how long a line the bar said can come back through the microphone
 ECHO_TAIL_S = 2.5  # a phrase heard this long after the voice went quiet cannot be the voice
-FOLLOW_S, FOLLOW_ASKED_S = 5.0, 15.0  # after a task: how long the next phrase needs no wake word
+FOLLOW_S, FOLLOW_ASKED_S = 8.0, 15.0  # after a task: how long the next phrase needs no wake word
 
 
 def _plain(line: str) -> str:
@@ -125,6 +126,22 @@ class Controller:
         if key:
             self._echo.append((key, now + ECHO_S + 0.06 * len(key)))   # a long line takes longer to say
 
+    def _follow_open(self) -> bool:
+        """Just after a task: the next phrase needs no wake word. The window is counted from when
+        the bar stops talking, since it may still be saying the task's last line."""
+        if not self._follow_until:
+            return False
+        now = time.monotonic()
+        if now <= self._follow_until:
+            return True
+        try:
+            still = self.voice_quiet is not None and self.voice_quiet() <= FOLLOW_S
+        except Exception:
+            still = False
+        if not still or now > self._follow_until + 30:
+            self._follow_until = 0.0
+        return still
+
     def _is_echo(self, words: str) -> bool:
         """The microphone picking up the bar's own voice from the speakers, not the user."""
         key, now = _plain(words), time.monotonic()
@@ -146,6 +163,9 @@ class Controller:
             # While the voice is known to be sounding, what the microphone hears is mostly the voice:
             # "I typed hello" came back as "I typed a low." (2 of 4 words) and became a step.
             if part and _mostly(heard, w.split(), 0.4 if self.voice_quiet is not None else 0.6):
+                return True
+            # A short line of its own: "Scrolled down." came back as "Scroll down." and scrolled again.
+            if len(heard) == 2 and len(w.split()) <= 3 and _mostly(heard, w.split(), 1.0):
                 return True
         return False
 
@@ -241,8 +261,25 @@ class Controller:
                 except Exception:
                     pass
 
+    def _drop_echo_start(self, text: str) -> str:
+        """Live: the bar's own "Here is History." and the user's next request ran together into one
+        phrase, "Here is history. Chotu jumped to demographics.", which then became a task with the
+        echo in it. A leading sentence that is a line the bar itself said in the last ECHO_S seconds
+        is dropped. How long the voice has been quiet does not count here: the phrase ends with the
+        user's own words, long after the voice stopped (2 of 2 takes)."""
+        parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p]
+        now = time.monotonic()
+        own = [w for w, t in getattr(self, "_echo", []) if now <= t + ECHO_S]
+        while len(parts) > 1:
+            key = _plain(parts[0]).split()
+            if not key or not any(key == w.split() or (len(key) >= 2 and _mostly(key, w.split(), 0.75)) for w in own):
+                break
+            parts.pop(0)
+        return " ".join(parts) if parts else text
+
     async def heard(self, text: str) -> None:
         """One spoken phrase, already written down by the speech model."""
+        text = self._drop_echo_start(text)
         hit = self.wake.match(text)
         if self.state == ASKING:
             from .safety.voiceconfirm import said
@@ -265,8 +302,7 @@ class Controller:
         if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
         self._waiting = None
-        if (hit is None and time.monotonic() <= self._follow_until and len(text.split()) >= 2
-                and not self._is_echo(text)):
+        if hit is None and self._follow_open() and len(text.split()) >= 2 and not self._is_echo(text):
             # Live: the task asked "could you clarify?" and ended; the user's answer, said without
             # the wake word, was dropped. Right after a task the conversation is still open.
             hit = Hit("", text.strip(), text, 1.0)
@@ -311,8 +347,12 @@ class Controller:
             except Exception:
                 reply = "That did not work."
             if reply is not None:
+                self._own_words(reply)       # live: its own "Went back." was heard back and became a task
                 if self.say:
                     self.say(reply)
+                # Live: "go back" (instant), then "now open the talk page" 6 s later was dropped:
+                # only a task's end opened the no-wake-word window.
+                self._follow_until = time.monotonic() + FOLLOW_S
                 self._set(LISTENING if self._listening else ASLEEP, reply)
                 return
         self.acknowledge("On it.")             # heard: say so at once (cached, ~0 ms); the task's words come later

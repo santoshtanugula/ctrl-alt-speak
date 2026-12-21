@@ -186,6 +186,7 @@ class Brain:
         self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
         self.on_say: Callable[[str], None] | None = None  # e.g. speak it aloud
         self.take_words: Callable[[], list[str]] | None = None  # what the user said since last asked
+        self.page_address: Callable[[], str] | None = None      # the browser's address, compared locally only
         self.on_status: Callable[[Command, str | None, int], None] | None = None  # a step is starting
         self.standing = ""  # the user's standing instructions, sent with every turn
         self._steps = 0
@@ -274,6 +275,7 @@ class Brain:
         if words:
             self._said = set()
             self._turn_mutated = False   # no early "done" on the old request
+            self._mark_address()
         return len(words)
 
     def add_utterance(self, text: str) -> None:
@@ -605,6 +607,7 @@ class Brain:
                 first = await self._recheck_stale(cmd, frame, first, timing)
         if first.action == "confirm" and getattr(first, "label", "") and getattr(self.gate, "live", False):
             first = await self._fields_before_commit(cmd, first)
+            first = self._say_what_goes_out(first)
         verdict: Verdict = await self.gate.finalize(cmd, first)
         timing.extra["verdict"] = verdict.action
         if verdict.risk is not None:
@@ -643,7 +646,13 @@ class Brain:
         if enter and not self.cfg.dry_run:
             self._enter_front = self._front_key() if self._plain_enter(cmd) else None
             self._enter_front_id = self._front_id() if self._enter_front else None
-        before = self.ring.newest() if cmd.verb in ("click", "double") and not self.cfg.dry_run else None
+        if cmd.verb == "scroll" and (cmd.args.get("dy") or 0) * getattr(self, "_scroll_end", 0) > 0:
+            # The page is known to be at that end (the same way just did nothing). Live, the model
+            # kept writing a negative DY for "down" at the top of a page, told or not: there the
+            # only way the page can move is the other one.
+            cmd.args["dy"] = -cmd.args["dy"]
+            self._log("scroll_flipped", raw=cmd.raw)
+        before = self.ring.newest() if cmd.verb in ("click", "double", "scroll") and not self.cfg.dry_run else None
         if before is not None and self.popups is not None:
             try:
                 self._popups_before = self.popups()
@@ -668,6 +677,8 @@ class Brain:
                 self._turn_clicks.append([cmd.args.get("x"), cmd.args.get("y"), True, True])
         if cmd.verb in MUTATING:
             self._last_dispatch_t = timing.dispatched_t
+            if cmd.verb != "wait":
+                self._last_click_dead = False
             self._click_probe = (cmd, before) if before is not None else None
             if self.want_fresh is not None:
                 try:
@@ -1380,11 +1391,30 @@ class Brain:
         newest = self.ring.newest()
         if newest is None or newest is before or newest.t <= (self._last_dispatch_t or 0):
             return
+        if cmd.verb == "scroll" and (cmd.args.get("dy") or 0):
+            moved = not self._nothing_changed(before.jpeg, newest.jpeg)
+            # -1: at the top (up did nothing), +1: at the bottom; a scroll that moved the page clears it
+            self._scroll_end = 0 if moved else (1 if cmd.args["dy"] > 0 else -1)
+        if cmd.verb == "scroll":
+            # Live on a real page: "scroll 640 360 0 -500" (up) 12 turns in a row with the page already
+            # at its top; nothing told the model the page had not moved.
+            if self._nothing_changed(before.jpeg, newest.jpeg):
+                dy = cmd.args.get("dy") or 0
+                way, other = ("up", "down: a positive DY") if dy < 0 else ("down", "up: a negative DY")
+                self._dead_scrolls = getattr(self, "_dead_scrolls", 0) + 1
+                self.feedback.append(
+                    f"Your last scroll ({cmd.as_written}) did not move the page: it is already as far {way} as it "
+                    f"goes, or the pointer was not over the part that scrolls. To see what is further {('down' if dy < 0 else 'up')} "
+                    f"the page, scroll {other}, or simply write: scroll {'down' if dy < 0 else 'up'}. "
+                    "Do not send the same scroll again.")
+                self._log("dead_scroll", raw=cmd.raw)
+            return
         if self._nothing_changed(before.jpeg, newest.jpeg, cmd.args.get("x"), cmd.args.get("y")):
             self.feedback.append(
                 f"Your last click ({cmd.as_written}) changed nothing on screen: it probably missed. Find the "
                 "exact button or field in the new screenshot and click its centre; do not say done.")
             self._log("dead_click", raw=cmd.raw)
+            self._last_click_dead = True
             x, y = cmd.args.get("x"), cmd.args.get("y")
             if isinstance(x, (int, float)) and isinstance(y, (int, float)):
                 spot = next((s for s in self._dead_spots if abs(s[0] - x) <= DEAD_NEAR and abs(s[1] - y) <= DEAD_NEAR), None)
@@ -1602,6 +1632,27 @@ class Brain:
                                 "in front (it shows what was there to read). The last is the screen now: "
                                 "judge whether the task is complete by the screen now.")
 
+    def _say_what_goes_out(self, v: Verdict) -> Verdict:
+        """"Press Send?" also says what this task wrote, so a yes is a yes to those words.
+
+        Live, twice, the question was asked over an empty message and got a yes: it said nothing
+        about what would go out. Only what the agent itself typed in this task is quoted (the
+        computer knows that for a fact); the recipient is not read here."""
+        if v.action != "confirm" or not v.question or not SENDS.search(v.label or ""):
+            return v
+        wrote = [t for t in self._wrote if t != "<paste>" and t.strip()]
+        if wrote:
+            text = " ".join(max(wrote, key=len).split())
+            text = text if len(text) <= 70 else text[:69].rstrip() + "…"
+            extra = f" It says: “{text}”"
+        elif "<paste>" in self._wrote:
+            extra = " It has the text that was pasted."
+        else:
+            extra = " Nothing was typed in this task."
+        import dataclasses
+
+        return dataclasses.replace(v, question=v.question + extra)
+
     async def _fields_before_commit(self, cmd: Command, v: Verdict) -> Verdict:
         """Before Send/Submit/Save is put to the user: is what the task asked to fill in there?
 
@@ -1685,6 +1736,7 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
+        note += self._dead_click_note() + self._address_note()
         # The same exact-values reading as the final check: live, the 4555-for-4550 sheet was
         # ended right here, by this overlapped check, with p=1.00.
         close = await self._steady_closeups() if self._writes_values() else []
@@ -1704,12 +1756,48 @@ class Brain:
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
         return answers[0].probability
 
+    def _mark_address(self) -> None:
+        """Where the browser is now, kept on this computer, to tell later whether a page opened."""
+        self._address_then = None
+        if self.page_address is not None and OPENS.search(self.task.splitlines()[-1] if self.task else ""):
+            try:
+                self._address_then = self.page_address() or None
+            except Exception:
+                self._address_then = None
+
+    def _address_note(self) -> str:
+        """Live, "open the first result" ended on the results page three times and the done check
+        said p=0.90-0.95 each time. Whether the address changed is a fact the computer knows."""
+        then = getattr(self, "_address_then", None)
+        if not then or self.page_address is None:
+            return ""
+        try:
+            now = self.page_address()
+        except Exception:
+            return ""
+        if not now or now != then:
+            return ""
+        self._log("address_same")
+        return ("\nFact from the computer itself: the browser is still on the very same page address as when "
+                "the user asked. No other page, result or link has opened, whatever the picture looks like.")
+
+    def _dead_click_note(self) -> str:
+        """Live on a search page: "open the first result" clicked twice, the page never changed, and
+        the done check still said p=0.95 and p=1.00: a results page looks like an opened result."""
+        self._note_dead_click()
+        if not getattr(self, "_last_click_dead", False):
+            return ""
+        return ("\nFact from the computer itself: the agent's last click changed nothing on screen (it missed, "
+                "or the thing clicked does nothing). Whatever the task needed that click for, such as opening "
+                "a page or a result, pressing a button or choosing something, has NOT happened.")
+
     async def _verify_done(self, summary: str) -> float | None:
         await self._settle()  # the done turn may have acted: judge the frame that shows it
         frame = self.ring.newest()
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
+        note += self._dead_click_note() + self._address_note()
         close = await self._steady_closeups() if self._writes_values() else []
         if close:
             note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
@@ -1741,11 +1829,14 @@ class Brain:
     # -------------------------------------------------------------------- run
     async def run(self, task: str) -> RunResult:
         self.task = task
+        self._mark_address()
         self._said = set()
         self._typed = {}
         self._enter_owed = None
         self._done_refused = 0
         self._click_probe = None
+        self._last_click_dead = False
+        self._scroll_end = 0
         self._committed = []
         self._turn_clicks, self._prev_clicks, self._turn_kinds = [], [], set()
         self._showed, self._acted = False, False
@@ -2013,6 +2104,7 @@ ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|se
 DEAD_NEAR = 8   # screenshot pixels: clicks this close count as the same spot
 FILLS = re.compile(r"\b(fill|form|field|enter|choose|select|pick)\b", re.I)
 WRITES = re.compile(r"\b(reply|replied|write|wrote|say|saying|said|tell|telling|answer|compose|draft|type)\b", re.I)
+OPENS = re.compile(r"\b(open|visit|go to|click|follow|show me)\b.*\b(result|link|page|site|website|article|story|headline)\b", re.I)
 SENDS = re.compile(r"\b(send|submit|post|publish|reply)\b", re.I)   # buttons that send words out
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 

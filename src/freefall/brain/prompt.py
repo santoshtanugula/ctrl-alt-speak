@@ -14,6 +14,7 @@ move X Y
 click X Y [left|right|middle] [xN]
 double X Y
 drag X1 Y1 X2 Y2
+scroll down | scroll up    (moves the page about one screen; to reach a part further down a long page, repeat scroll down, never go back up before the end)
 scroll X Y DX DY          (DY > 0 scrolls down by about DY pixels)
 type "text"               (types into the focused field; \\n for newline)
 press KEY[+KEY]           (e.g. press cmd+l, press return, press cmd+shift+t)
@@ -99,6 +100,9 @@ HEARD_NOTE = (
     "what the user said (\"male\" for \"mail\", \"cheat\" for \"sheet\"), and a name may be spelled oddly. "
     "Read it by ear and take the meaning that fits what is on screen. Do not ask about, or mention, a "
     "sound-alike you can resolve yourself."
+    "\nOn a search results page, \"the first result\" means the first ordinary result: click its blue title "
+    "link. Never click a result marked Ad or Sponsored, and an answer box or widget at the top (weather, "
+    "calculator, map) is not a result. A result has opened only when the page has changed to another site."
 )
 
 

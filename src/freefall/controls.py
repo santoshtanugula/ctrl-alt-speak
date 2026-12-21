@@ -257,3 +257,137 @@ def describe(numbered: list[Numbered]) -> str:
     return ("\nNumbered controls in the window in front (violet badges in the screenshot): " + rows +
             ".\nClick one by its number, e.g. `click #3`: that lands exactly on it. Use coordinates only for "
             "things that have no number.")
+
+
+# ---- the page itself: jump to a named part, hand it the keyboard, read its address ----
+# Freefall's live `find` looks in the accessibility tree before any model, and Opensky scrolls
+# without a model call (both MIT). Probed on a real PC in Chrome: a heading that is off screen
+# is found by name in ~350 ms and ScrollItemPattern.ScrollIntoView brings it up in 1-3 ms; with
+# a model, "scroll down to the History section" took 9-60 s and ended at the wrong place 2 of 3.
+P_ARIA_ROLE, P_LOCALIZED = 30101, 30004
+EDIT, SCROLL_ITEM, VALUE = 50004, 10017, 10002
+DESCENDANTS, IGNORE_CASE = 4, 1
+
+
+def _document(a, hwnd):
+    root = a.ElementFromHandle(hwnd)
+    return root, root.FindFirst(DESCENDANTS, a.CreatePropertyCondition(P_TYPE, DOCUMENT))
+
+
+def _reveal(hwnd: int, name: str) -> str:
+    from . import uia
+
+    a, U = uia._state["uia"], uia._state["U"]
+    _root, doc = _document(a, hwnd)
+    if not doc:
+        return ""
+    try:
+        cond = a.CreatePropertyConditionEx(P_NAME, name, IGNORE_CASE)
+    except Exception:
+        cond = a.CreatePropertyCondition(P_NAME, name)
+    hits = doc.FindAll(DESCENDANTS, cond)
+    picks = [hits.GetElement(i) for i in range(min(hits.Length, 40))]
+
+    def rank(e) -> int:                      # a heading first, then a link, then anything with that name
+        try:
+            if str(e.GetCurrentPropertyValue(P_ARIA_ROLE) or "") == "heading" or e.CurrentLocalizedControlType == "heading":
+                return 0
+            return 1 if e.CurrentControlType == 50005 else 2
+        except Exception:
+            return 3
+
+    for e in sorted(picks, key=rank):
+        try:
+            if e.CurrentIsPassword:
+                continue
+            pattern = e.GetCurrentPattern(SCROLL_ITEM)
+            if not pattern:
+                continue
+            pattern.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+            return " ".join(str(e.CurrentName or name).split())[:60]
+        except Exception:
+            continue
+    return ""
+
+
+def _focus_page(hwnd: int) -> bool:
+    """Hand the keyboard to the page when it is in the browser's own bar. Live: Chrome opens
+    with the keyboard in the address bar, 21 spoken "scroll down" pressed Page Down there,
+    nothing moved, and the bar said "Scrolled down." each time."""
+    from . import uia
+
+    a = uia._state["uia"]
+    _root, doc = _document(a, hwnd)
+    if not doc:
+        return False
+    walker = a.RawViewWalker
+    el = a.GetFocusedElement()
+    for _ in range(MAX_DEPTH * 2):
+        if not el:
+            break
+        if el.CurrentControlType == DOCUMENT:
+            return False                      # already in the page (maybe in one of its boxes): leave it
+        el = walker.GetParentElement(el)
+    doc.SetFocus()
+    return True
+
+
+def _address(hwnd: int) -> str:
+    from . import uia
+
+    a, U = uia._state["uia"], uia._state["U"]
+    root, doc = _document(a, hwnd)
+    if not doc:
+        return ""
+    edits = root.FindAll(DESCENDANTS, a.CreatePropertyCondition(P_TYPE, EDIT))
+    walker = a.RawViewWalker
+    for i in range(min(edits.Length, 30)):
+        e = edits.GetElement(i)
+        try:
+            up, inside = e, False
+            for _ in range(MAX_DEPTH * 2):
+                up = walker.GetParentElement(up)
+                if not up:
+                    break
+                if up.CurrentControlType == DOCUMENT:
+                    inside = True
+                    break
+            if inside or e.CurrentIsPassword:
+                continue                      # a box of the page, not the browser's address bar
+            return str(e.GetCurrentPattern(VALUE).QueryInterface(U.IUIAutomationValuePattern).CurrentValue or "")
+        except Exception:
+            continue
+    return ""
+
+
+def _on_front(fn, *args, budget_s: float = 2.0, default=None):
+    if sys.platform != "win32":
+        return default
+    from . import uia
+    from .winplatform import foreground_hwnd
+
+    try:
+        hwnd = foreground_hwnd()
+        if not hwnd:
+            return default
+        uia.warm()
+        return uia._pool.submit(fn, hwnd, *args).result(timeout=budget_s)
+    except Exception:
+        return default
+
+
+def reveal(name: str) -> str:
+    """Scroll the named heading, link or control of the page in front into view, with no model.
+    Returns its name as the page has it, or "" when there is no such thing (never raises)."""
+    name = " ".join(name.split())
+    return _on_front(_reveal, name, budget_s=4.0, default="") if name else ""
+
+
+def focus_page() -> bool:
+    return bool(_on_front(_focus_page, budget_s=1.0, default=False))
+
+
+def page_address() -> str:
+    """The address of the page in front ("" when not a browser or not known). It stays on this
+    computer: callers only compare it with an earlier one."""
+    return _on_front(_address, budget_s=0.6, default="") or ""

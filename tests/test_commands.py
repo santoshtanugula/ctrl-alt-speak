@@ -92,3 +92,15 @@ def test_an_unquoted_newline_means_the_key_not_a_backslash_and_an_n():
     # anything else without quotes stays as written (a Windows path must not change)
     assert parse_line("type C:\\new\\table.txt").args["text"] == "C:\\new\\table.txt"
     assert parse_line("type \\name").args["text"] == "\\name"
+
+
+def test_scroll_by_word_becomes_a_signed_scroll():
+    from freefall.commands import LineParser, NORM1000, Command
+    p = LineParser(width=1280, height=720)
+    (c,) = p.feed("scroll down\n")
+    assert isinstance(c, Command) and c.args == {"x": 640, "y": 360, "dx": 0, "dy": 600}
+    (c,) = p.feed("scroll up 300\n")
+    assert c.args["dy"] == -300
+    g = LineParser(width=1280, height=720, space=NORM1000)
+    (c,) = g.feed("scroll down\n")
+    assert c.verb == "scroll" and c.args["dy"] == 600 and abs(c.args["x"] - 640) <= 2

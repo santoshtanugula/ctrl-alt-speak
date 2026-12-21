@@ -27,7 +27,8 @@ _add("ctrl+end", "At the bottom.", "scroll to the bottom", "go to the bottom", "
 _add("ctrl+tab", "Next tab.", "next tab", "go to the next tab", "switch to the next tab")
 _add("ctrl+shift+tab", "Previous tab.", "previous tab", "last tab", "go to the previous tab", "tab back")
 _add("ctrl+t", "New tab.", "new tab", "open a new tab")
-_add("alt+left", "Went back.", "go back", "go back a page")
+_add("alt+left", "Went back.", "go back", "go back a page", "back", "go back one page", "take me back",
+     "go to the previous page", "previous page")
 _add("alt+right", "Went forward.", "go forward", "go forward a page")
 _add("f5", "Reloaded.", "refresh", "reload", "refresh the page", "reload the page", "refresh this page")
 _add("ctrl+z", "Undone.", "undo", "undo that")
@@ -48,7 +49,7 @@ COUNTS = {"once": 1, "twice": 2, "thrice": 3, "one time": 1, "two times": 2, "th
           "five times": 5, "2 times": 2, "3 times": 3, "4 times": 4, "5 times": 5, "a bit": 1, "a little": 1,
           "a lot": 3, "again": 1}
 MAX_REPEAT = 5
-_POLITE = re.compile(r"^(?:please |can you |could you |just |now |and |then |ok |okay )+|(?: please| now| for me)+$")
+_POLITE = re.compile(r"^(?:please |can you |could you |just |now |and |then |ok |okay )+|(?: please| now| for me| here| there)+$")
 
 
 def tidy(text: str) -> str:
@@ -104,13 +105,50 @@ def blocked_front(never_look: list[str] | None = None) -> bool:
     return bool(front) and is_blocked(front[1], load() if never_look is None else never_look)
 
 
+_JUMP = re.compile(r"^(?:scroll(?:ed)?|go|jump(?:ed|s)?|take me|move|skip(?:ped)?)(?: (?:down|up|over|straight))? to (?:the |a )?(.+?)"
+                   r"(?: (?:section|part|heading|bit|chapter))?$")
+_NOT_A_NAME = {"top", "bottom", "end", "start", "beginning", "it", "that", "this", "there", "here"}
+
+
+def jump_name(text: str) -> str | None:
+    """"scroll down to the history section" -> "history": a named part of the page to bring up."""
+    t = tidy(text)
+    if not t or len(t) > 60 or t in PHRASES:
+        return None
+    m = _JUMP.match(t)
+    if not m:
+        return None
+    name = m.group(1).strip()
+    # live, the test voice's "jump to Demographics" came back "jumped to demographics" 3 of 3 times
+    if not t.startswith(("scroll", "jump", "skip")) and not re.search(r" (?:section|part|heading|bit|chapter)$", t):
+        return None                           # "go to youtube" is a place to open, not a part of this page
+    if not name or name in _NOT_A_NAME or len(name.split()) > 5:
+        return None
+    return name
+
+
+def jump_now(text: str, live: bool = True, never_look: list[str] | None = None) -> str | None:
+    """Bring a named part of the page into view through the page's own accessibility names, no
+    model: ~0.4 s where the model took 9-60 s. None when the page has nothing by that name
+    (then a normal task takes it)."""
+    name = jump_name(text)
+    if name is None or not live:
+        return None
+    if blocked_front(never_look):
+        return BLOCKED_REPLY
+    from .controls import reveal
+
+    found = reveal(name)
+    return f"Here is {found}." if found else None
+
+
 def press_now(text: str, live: bool = True, never_look: list[str] | None = None) -> str | None:
     """Run an instant request right here, in the calling process (the bar), with no new process:
     that saved about 0.6 s of a 2.2 s spoken "scroll down" on a real PC. Returns the reply to
     show, or None when the request is not instant (then start a normal task)."""
     quick = match(text)
     if quick is None:
-        return None
+        return jump_now(text, live, never_look)
     import asyncio
 
     from .act.executor import Executor
@@ -122,6 +160,13 @@ def press_now(text: str, live: bool = True, never_look: list[str] | None = None)
     lines, reply = quick
     if live and blocked_front(never_look):
         return BLOCKED_REPLY
+    if live and any(k in line for line in lines for k in ("pagedown", "pageup", "ctrl+home", "ctrl+end")):
+        try:
+            from .controls import focus_page
+
+            focus_page()                      # the keyboard may be in the browser's address bar
+        except Exception:
+            pass
     if live:
         from .winplatform import make_live_backend
 

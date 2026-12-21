@@ -508,6 +508,10 @@ async def _run_async(args, cfg: Config) -> int:
     brain.standing = prefs["instructions"]
     for name, value in _settings.speed_overrides(prefs).items():
         setattr(brain.cfg, name, value)
+    if sys.platform == "win32" and not getattr(brain.cfg, "dry_run", False):
+        from .controls import page_address
+
+        brain.page_address = page_address
     wire_id = os.environ.get("CTRL_ALT_SPEAK_TASK_ID") or _confirm_env()
     if wire_id:
         brain.take_words = taskwire.WordsReader(wire_id)

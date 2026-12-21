@@ -24,9 +24,21 @@ def _init() -> None:
     import comtypes
     import comtypes.client
 
+    import gc
+
     comtypes.CoInitialize()
-    comtypes.client.GetModule("UIAutomationCore.dll")
-    from comtypes.gen import UIAutomationClient as U
+    # comtypes builds a few thousand COM interface classes here, on this worker thread. A garbage
+    # collection in the middle of that crashed the whole process twice on the Windows runner
+    # (fatal exception 0x80000003, "Garbage-collecting" inside comtypes' class patching), so
+    # collection waits the second this takes.
+    was_on = gc.isenabled()
+    gc.disable()
+    try:
+        comtypes.client.GetModule("UIAutomationCore.dll")
+        from comtypes.gen import UIAutomationClient as U
+    finally:
+        if was_on:
+            gc.enable()
 
     _state["U"] = U
     _state["uia"] = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)

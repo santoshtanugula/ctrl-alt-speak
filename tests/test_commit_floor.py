@@ -685,3 +685,17 @@ def test_send_with_nothing_typed_is_held_once_when_the_task_asks_to_write():
     asyncio.run(brain.run("Reply to Priya saying thanks and send it."))
     assert brain._fields_held.get("nothing typed") == 1
     assert gate.pressed == {"send": 1}                 # pressed once, after the reply was typed
+
+
+def test_the_send_question_quotes_what_this_task_wrote():
+    script = ['click 100 100\ntype "Thanks Priya, the venue looks great!"\nclick 300 200\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.95, script)
+    gate.label_at = lambda cmd, f: "Send" if cmd.args.get("x") == 300 else ""
+    asked = []
+
+    async def confirm(cmd, verdict):
+        asked.append(verdict.question)
+        return True
+    gate.confirm = confirm
+    asyncio.run(brain.run("Reply to Priya saying thanks and send it."))
+    assert asked and "It says: “Thanks Priya, the venue looks great!”" in asked[0]

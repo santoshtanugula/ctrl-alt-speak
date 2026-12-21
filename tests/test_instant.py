@@ -85,3 +85,16 @@ def test_never_look_app_in_front_is_left_alone(monkeypatch):
     assert pressed == []
     monkeypatch.setattr(wp, "foreground_window", lambda: ("Inbox", "chrome"))
     assert not instant.blocked_front(["whatsapp"])
+
+
+def test_jump_names():
+    from freefall.instant import jump_name
+    assert jump_name("scroll down to the History section") == "history"
+    assert jump_name("Go to demographics.") is None         # could be a site to open
+    assert jump_name("Go to the demographics section.") == "demographics"
+    assert jump_name("jump to the see also part please") == "see also"
+    assert jump_name("scroll to the top") is None           # a key press already does that
+    assert jump_name("go to wikipedia and search for cats and open it") is None
+    assert jump_name("scroll down") is None
+    assert jump_name("jumped to demographics.") == "demographics"
+    assert jump_name("scrolled down to the history section") == "history"
