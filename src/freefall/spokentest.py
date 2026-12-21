@@ -152,7 +152,8 @@ class BarLog:
             self.fh.flush()
 
 
-def bar_main(script_path: str, log_path: str, live: bool = True, voice_dir: str | None = None) -> int:
+def bar_main(script_path: str, log_path: str, live: bool = True, voice_dir: str | None = None,
+             bar_frames: str | None = None) -> int:
     """The real bar (orb.run) with its microphone replaced by the mic script; every
     phrase heard, state shown, step passed on and task started is logged.
 
@@ -294,6 +295,8 @@ def bar_main(script_path: str, log_path: str, live: bool = True, voice_dir: str 
             yield with_echo(silence), RATE
 
     orb.file_then_silence = scripted
+    if bar_frames:
+        grab_bar_frames(Path(bar_frames))
     log("bar_start", live=live, voice=bool(voice_dir))
     return orb.run(live=live, mic_file=script_path, speak=bool(voice_dir))
 
@@ -459,11 +462,6 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: 
     (folder / "script.json").write_text(json.dumps(script, indent=1), encoding="utf-8")
     bar_log = folder / "bar.jsonl"
     stage = cap = None
-    if clip is not None:                    # our backdrop first: the practice window opens above it
-        pyw = Path(sys.executable).with_name("pythonw.exe")
-        stage = subprocess.Popen([str(pyw if pyw.exists() else sys.executable), "-m", "freefall.spokentest",
-                                  "stage", str(sc.timeout + 90)])
-        time.sleep(2.5)
     procs, files, titles = open_window(sc, folder, sc.timeout + 60)
     task_log = Path.home() / ".freefall" / "logs" / "last-task.log"
     if task_log.exists():
@@ -473,7 +471,8 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: 
     pyw = Path(sys.executable).with_name("pythonw.exe")
     bar = subprocess.Popen([str(pyw if pyw.exists() else sys.executable), "-m", "freefall.spokentest", "bar",
                             str(folder / "script.json"), str(bar_log),
-                            *(["--voice-dir", str(folder / "voice")] if voice or clip is not None else [])],
+                            *(["--voice-dir", str(folder / "voice")] if voice or clip is not None else []),
+                            *(["--bar-frames", str(clip / "frames" / "bar")] if clip is not None else [])],
                            cwd=str(folder), env=env)
     if clip is not None:
         from . import demodesk
@@ -567,7 +566,7 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: 
     (folder / "result.json").write_text(json.dumps(r.__dict__, indent=1), encoding="utf-8")
     if cap is not None:
         write_timeline(clip, cap, bar, r)
-        say(f"clip: {len(cap.frames)} frames, {cap.skipped} skipped (something not ours in front)")
+        say(f"clip: {len(cap.frames)} frames, {cap.skipped} skipped")
     say(f"{sc.key} #{rep}: {'PASS' if ok else 'FAIL'} {why} | heard {r.heard} | told {r.told} | "
         f"first action {r.to_first_action_s} s, done {r.to_done_s} s, turns {r.turns}, cost {r.cost}"
         + (f" | asks {asks}" if asks else "") + (f" | spoken {r.spoken}" if r.spoken else ""))
@@ -575,6 +574,49 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: 
 
 
 # ------------------------------------------------------------------ clip capture (our windows only)
+def grab_bar_frames(out: Path, every_ms: int = 100) -> None:
+    """The bar drawn by itself, inside its own process (QWidget.grab): a PNG with its see-through
+    parts transparent, so nothing behind it on the screen can be in the picture."""
+    import hashlib
+
+    from . import bar as glass
+
+    original_loop = glass.GlassBar.loop
+
+    def loop(self):
+        from PySide6 import QtCore
+
+        out.mkdir(parents=True, exist_ok=True)
+        index = open(out / "index.jsonl", "a", encoding="utf-8")  # noqa: SIM115
+        seen: dict[bytes, str] = {}
+
+        def grab():
+            try:
+                image = self.w.grab().toImage()
+                digest = hashlib.blake2b(bytes(image.constBits()), digest_size=16).digest()
+                name = seen.get(digest)
+                if name is None:
+                    name = seen[digest] = f"{len(seen):05d}.png"
+                    image.save(str(out / name))
+                g = self.w.frameGeometry()
+                ratio = self.w.devicePixelRatioF()
+                index.write(json.dumps({"wall": time.time(), "file": name, "shown": self.w.isVisible(),
+                                        "rect": [round(g.left() * ratio), round(g.top() * ratio),
+                                                 round((g.right() + 1) * ratio), round((g.bottom() + 1) * ratio)]})
+                            + "\n")
+                index.flush()
+            except Exception:
+                pass
+
+        timer = QtCore.QTimer()
+        timer.timeout.connect(grab)
+        timer.start(every_ms)
+        self._clip_timer = timer
+        return original_loop(self)
+
+    glass.GlassBar.loop = loop
+
+
 def stage_main(seconds: float) -> int:
     """A plain backdrop of ours over the work area, so the glass bar's see-through parts show it,
     never the desktop behind (the demo film's stage, without its own bar)."""
@@ -596,10 +638,74 @@ def stage_main(seconds: float) -> int:
     return 0
 
 
+def window_rect(title: str):
+    """Screen rectangle of a shown window of ours (the pointer, the ring), or None."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.windll.user32
+    hwnd = u.FindWindowW(None, title)
+    if not hwnd or not u.IsWindowVisible(hwnd):
+        return None
+    r = wintypes.RECT()
+    u.GetWindowRect(hwnd, ctypes.byref(r))
+    return [r.left, r.top, r.right, r.bottom]
+
+
+def grab_window(title: str):
+    """One window's own picture, client area only, drawn by the window itself (PrintWindow): what
+    other windows lay over it (another app's overlay, the desktop) is never in it."""
+    import ctypes
+    from ctypes import wintypes
+
+    from PIL import Image
+
+    from . import winplatform as wp
+
+    wp.ensure_dpi_aware()
+    u, g = ctypes.windll.user32, ctypes.windll.gdi32
+    hwnd = u.FindWindowW(None, title)
+    if not hwnd or not u.IsWindowVisible(hwnd) or u.IsIconic(hwnd):
+        return None, None
+    r, p = wintypes.RECT(), wintypes.POINT(0, 0)
+    u.GetClientRect(hwnd, ctypes.byref(r))
+    u.ClientToScreen(hwnd, ctypes.byref(p))
+    w, h = r.right, r.bottom
+    if w < 20 or h < 20:
+        return None, None
+    hdc = u.GetDC(hwnd)
+    mem = g.CreateCompatibleDC(hdc)
+    bmp = g.CreateCompatibleBitmap(hdc, w, h)
+    old = g.SelectObject(mem, bmp)
+    try:
+        if not u.PrintWindow(hwnd, mem, 3):          # PW_CLIENTONLY | PW_RENDERFULLCONTENT
+            return None, None
+
+        class BMI(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                        ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long),
+                        ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD),
+                        ("biClrImportant", wintypes.DWORD)]
+
+        bmi = BMI(ctypes.sizeof(BMI), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        g.GetDIBits(mem, bmp, 0, h, buf, ctypes.byref(bmi), 0)
+        picture = Image.frombuffer("RGB", (w, h), buf.raw, "raw", "BGRX", 0, 1)
+        return picture, [p.x, p.y, p.x + w, p.y + h]
+    finally:
+        g.SelectObject(mem, old)
+        g.DeleteObject(bmp)
+        g.DeleteDC(mem)
+        u.ReleaseDC(hwnd, hdc)
+
+
 class Capture:
-    """About 10 frames a second of the practice window and of the bar, each cropped to its own
-    rectangle, and only while nothing that is not ours is over the stage (else the frame is skipped).
-    Unchanged pictures are written once; the timeline points at the earlier file."""
+    """About 10 frames a second of the practice window and of the bar, each its own picture as the
+    window draws it (PrintWindow), so nothing else on the screen can be in it: another app's overlay
+    lying over the practice window is not captured. Our pointer and show-me ring are separate
+    windows, so their rectangles go in the timeline. Unchanged pictures are written once; the
+    timeline points at the earlier file."""
 
     def __init__(self, out: Path, app_title: str, every: float = 0.1):
         self.out, self.app_title, self.every = out, app_title, every
@@ -610,12 +716,9 @@ class Capture:
         self._seen: dict[str, dict[bytes, str]] = {"app": {}, "bar": {}}
         self._thread: threading.Thread | None = None
 
-    def _save(self, kind: str, rect) -> str:
+    def _save(self, kind: str, picture) -> str:
         import hashlib
 
-        from .record import grab_box
-
-        picture = grab_box(tuple(rect))
         digest = hashlib.blake2b(picture.tobytes(), digest_size=16).digest()
         if digest in self._seen[kind]:
             return self._seen[kind][digest]
@@ -626,30 +729,26 @@ class Capture:
         return name
 
     def snap(self) -> None:
-        from . import bar, demo
+        from . import pointer
 
-        stage = demo.work_area()
-        wins = demo.windows_top_down()
-        if not any(t == demo.STAGE_TITLE for t, _, _ in wins) or demo.foreign(wins, stage, demo.ours()):
-            self.skipped += 1
-            return
-
-        def clip(r):
-            r = (max(r[0], stage[0]), max(r[1], stage[1]), min(r[2], stage[2]), min(r[3], stage[3]))
-            return list(r) if r[2] - r[0] > 20 and r[3] - r[1] > 20 else None
-
-        app = next((clip(r) for t, r, shown in wins if shown and t == self.app_title), None)
-        bar_rect = next((clip(r) for t, r, shown in wins if shown and t == bar.TITLE), None)
         frame = {"ms": round((time.time() - self.t0) * 1000)}
         try:
-            if app:
-                frame.update(app_rect=app, app=self._save("app", app))
-            if bar_rect:
-                frame.update(bar_rect=bar_rect, bar=self._save("bar", bar_rect))
+            for kind, title in (("app", self.app_title),):
+                picture, rect = grab_window(title)
+                if picture is not None:
+                    frame.update({f"{kind}_rect": rect, kind: self._save(kind, picture)})
+            for kind, title in (("pointer", pointer.POINTER_TITLE), ("ring", pointer.SHOW_TITLE),
+                                ("glow", pointer.GLOW_TITLE)):
+                rect = window_rect(title)
+                if rect:
+                    frame[f"{kind}_rect"] = rect
         except Exception:
             self.skipped += 1
             return
-        self.frames.append(frame)
+        if "app" in frame:
+            self.frames.append(frame)
+        else:
+            self.skipped += 1
 
     def start(self) -> None:
         self.t0 = time.time()
@@ -727,7 +826,8 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
             said.append({"text": e["text"], "tag": e.get("tag", ""), "start_ms": ms(open_.pop(e["text"], e["wall"])),
                          "end_ms": ms(e["wall"])})
     timeline = {
-        "fps_target": round(1 / cap.every), "frames_skipped_not_ours_in_front": cap.skipped,
+        "fps_target": round(1 / cap.every), "frames_skipped": cap.skipped,
+        "screen": "1920x1080 at 150%; rects in screen pixels",
         "audio": {"user-speech.wav": {"starts_ms": ms(mic0), "seconds": round(user_s, 2)},
                   "mic-as-heard.wav": {"starts_ms": ms(mic0), "note": "user speech plus the bar's voice fed back"},
                   "bar-voice.wav": {"starts_ms": ms(mic0)}},
@@ -744,6 +844,8 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
         "result": {"ok": result.ok, "check": result.why, "to_first_action_s": result.to_first_action_s,
                    "to_done_s": result.to_done_s, "turns": result.turns},
         "frames": cap.frames,
+        "bar_frames": [{"ms": ms(e["wall"]), "file": f"frames/bar/{e['file']}", "rect": e["rect"]}
+                       for e in events(out / "frames" / "bar" / "index.jsonl") if e.get("shown")],
     }
     (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
     return timeline
@@ -756,6 +858,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("script")
     b.add_argument("log")
     b.add_argument("--voice-dir")
+    b.add_argument("--bar-frames")
     g = sub.add_parser("stage")
     g.add_argument("seconds", type=float)
     m = sub.add_parser("make")
@@ -772,7 +875,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     os.environ.setdefault("FREEFALL_WEB_APPS", "1")      # the practice apps as web apps in throwaway Chrome
     if a.cmd == "bar":
-        return bar_main(a.script, a.log, voice_dir=a.voice_dir)
+        return bar_main(a.script, a.log, voice_dir=a.voice_dir, bar_frames=a.bar_frames)
     if a.cmd == "stage":
         return stage_main(a.seconds)
     items = [s for s in scenarios() if not getattr(a, "only", None) or s.key in a.only]
@@ -798,9 +901,10 @@ def main(argv: list[str] | None = None) -> int:
             out = Path(a.clip).resolve() / f"take-{take}"
             out.mkdir(parents=True, exist_ok=True)
             r = run_one(items[0], take, root, Path(a.voices), voice=True, clip=out)
-            if r.ok:
+            if r.ok and r.asked <= 1:          # clean: passed, and one "Press Send?" only
                 print(f"clip take {take} passed: {out}")
                 return 0
+            print(f"take {take} not used: {'passed' if r.ok else 'failed'}, {r.asked} questions")
             time.sleep(8)
         print("no take passed")
         return 1
