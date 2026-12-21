@@ -422,3 +422,20 @@ def test_a_waiting_circle_makes_it_a_task_not_a_key():
     c.take_mark = lambda: None
     asyncio.run(drive(c))
     assert started == ["make it bigger"]
+
+
+def test_words_said_while_working_join_the_task_without_the_wake_word(monkeypatch):
+    told = []
+    c, views, tasks, started = setup("Chotu, open notepad", "then type hello world", "okay", "Chotu")
+    monkeypatch.setattr(c, "tell_task", told.append)
+    asyncio.run(drive(c))
+    assert started == ["open notepad"]
+    assert told == ["then type hello world"]           # one stray word and the bare wake word are not steps
+
+
+def test_the_bars_own_voice_coming_back_through_the_mic_is_not_a_step(monkeypatch):
+    told = []
+    c, views, tasks, started = setup("Chotu, open notepad", "On it.", "Working say stop")
+    monkeypatch.setattr(c, "tell_task", told.append)
+    asyncio.run(drive(c))
+    assert started == ["open notepad"] and told == []
