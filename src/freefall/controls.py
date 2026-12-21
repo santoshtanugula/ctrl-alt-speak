@@ -274,6 +274,27 @@ def _document(a, hwnd):
     return root, root.FindFirst(DESCENDANTS, a.CreatePropertyCondition(P_TYPE, DOCUMENT))
 
 
+last_box: tuple[int, int, int, int] | None = None   # screen pixels of the last part brought up
+
+
+def _note_box(e) -> None:
+    """Where the part is once on screen, for the brief glow round it (pointer overlay)."""
+    import time
+
+    global last_box
+    last_box = None
+    for _ in range(6):                       # Chrome reports the new place a few ms after the scroll
+        try:
+            r = e.CurrentBoundingRectangle
+            box = (int(r.left), int(r.top), int(r.right), int(r.bottom))
+        except Exception:
+            return
+        if box[2] > box[0] and box[3] > box[1] and not e.CurrentIsOffscreen:
+            last_box = box
+            return
+        time.sleep(0.02)
+
+
 def _reveal(hwnd: int, name: str) -> str:
     from . import uia
 
@@ -304,6 +325,7 @@ def _reveal(hwnd: int, name: str) -> str:
             if not pattern:
                 continue
             pattern.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+            _note_box(e)
             return " ".join(str(e.CurrentName or name).split())[:60]
         except Exception:
             continue

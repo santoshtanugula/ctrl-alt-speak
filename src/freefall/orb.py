@@ -72,6 +72,7 @@ def say_caption(words) -> str:
 class View:
     state: str
     caption: str = ""
+    done: bool = False      # the caption is the answer to something just done (an instant key, a jump)
 
 
 def confirm_id(task):
@@ -114,9 +115,9 @@ class Controller:
         self._waiting: tuple[Hit, float] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
 
-    def _set(self, state: str, caption: str = "") -> None:
+    def _set(self, state: str, caption: str = "", done: bool = False) -> None:
         self.state = state
-        self.show(View(state, caption))
+        self.show(View(state, caption, done))
 
     def _own_words(self, line: str) -> None:
         """Remember what the bar itself just showed or said (its voice reads these lines out)."""
@@ -353,7 +354,7 @@ class Controller:
                 # Live: "go back" (instant), then "now open the talk page" 6 s later was dropped:
                 # only a task's end opened the no-wake-word window.
                 self._follow_until = time.monotonic() + FOLLOW_S
-                self._set(LISTENING if self._listening else ASLEEP, reply)
+                self._set(LISTENING if self._listening else ASLEEP, reply, done=True)
                 return
         self.acknowledge("On it.")             # heard: say so at once (cached, ~0 ms); the task's words come later
         await asyncio.sleep(self.heard_show_s)
@@ -848,6 +849,11 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
                               on_stop=lambda: box["c"].stop(), on_typed=lambda text: box["c"].typed(text),
                               wake_word=(list(wake.words) or ["chotu"])[0], levels=lambda: level["v"],
                               on_settings=lambda changes: box["c"].settings_changed(changes))
+        if icon.overlay is not None:
+            from . import instant
+
+            # After a jump ("Here is History."): a brief mint glow round the part that came up.
+            instant.ON_REVEAL = lambda where: icon.overlay.deliver({"flash": list(where)})
     else:
         icon = Icon(on_tap=lambda: box["c"].tap(), on_close=lambda: box["c"].quit(),
                     on_double=lambda: box["c"].double_tap())

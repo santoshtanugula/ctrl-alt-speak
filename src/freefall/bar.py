@@ -39,10 +39,54 @@ LEVELS = 4               # mic loudness steps for the listening wave
 CACHE = 96               # pictures kept (about 0.7 MB each at 150%)
 DONE_SHOW_S = 3.5        # how long "Done" / "Stopped" stays before the bar rests again
 CAPTION_REST_S = 5.0     # a note shown at rest (e.g. "Mic problem") fades after this
+MORPH_S = 0.18           # the pill grows or shrinks between its two widths, eased, in this long
+MORPH_STEPS = (0.3, 0.6, 0.85)   # eased fractions drawn on the way (cached: drawn once per pair)
+FADE_S = 0.12            # new words cross-fade over the old ones
+
+
+def ease_out(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return 1 - (1 - t) ** 3
+
+
+def morph_view(old_w: int, new: skin.BarView, t: float) -> skin.BarView | None:
+    """The in-between picture of the pill at time fraction t (None when it has arrived)."""
+    new_w = skin.bar_width(new)
+    if t >= 1.0 or old_w == new_w:
+        return None
+    e = ease_out(t)
+    step = max([f for f in MORPH_STEPS if f <= e], default=MORPH_STEPS[0])
+    return skin.BarView(new.state, width=int(round(old_w + (new_w - old_w) * step)))
 
 
 def type_hint(key_label: str | None) -> str:
     return f"or press {key_label} to type" if key_label else "or right-click to type"
+
+
+def understood(words: str) -> str:
+    """What the bar shows for a heard request: what it understood, in sentence case, never the raw
+    hearing. Live, "jump to Demographics" came back "jumped to demographics" and was shown that way."""
+    from . import instant
+
+    words = " ".join((words or "").strip().strip("“”\"").split())
+    if not words:
+        return ""
+    name = instant.jump_name(words)
+    if name:
+        return f"Jump to {name[:1].upper()}{name[1:]}"
+    if instant.match(words) is not None:
+        t = instant.tidy(words)
+        return t[:1].upper() + t[1:]
+    return words[:1].upper() + words[1:]
+
+
+def _name(word: str) -> str:
+    """The wake word as a name ("Chotu"), the way the pointer's label already writes it."""
+    return (word or "")[:1].upper() + (word or "")[1:]
+
+
+def _starting(cap: str) -> bool:
+    return cap in ("", "Loading…") or cap.endswith("…")
 
 
 def bar_view(view: View, wake_word: str, was_working: bool,
@@ -51,22 +95,31 @@ def bar_view(view: View, wake_word: str, was_working: bool,
     whether it is a "finished" view that should rest after a moment."""
     cap = (view.caption or "").strip()
     if view.state == ASLEEP:
-        if cap and cap != "Loading…":
-            return skin.BarView(skin.IDLE, "Paused" if not cap else cap[:80], "Tap to listen"), False
-        return skin.BarView(skin.IDLE, "Paused", "Tap to listen" if not cap else cap), False
+        if cap and _starting(cap):
+            # Start-up: a calm "Getting ready" with the voice mark moving, not "Paused / Loading…"
+            return skin.BarView(skin.READY, "Getting ready", "" if cap == "Loading…" else cap[:80]), False
+        if getattr(view, "done", False) and cap:
+            return skin.BarView(skin.DONE, cap[:110], ""), True
+        if cap:
+            return skin.BarView(skin.IDLE, cap[:80], "Tap to listen"), False
+        return skin.BarView(skin.IDLE, "Paused", "Tap to listen"), False
     if view.state == LISTENING:
+        if getattr(view, "done", False) and cap:
+            # An instant answer ("Here is History.", "Scrolled down."): a finished look, no Stop.
+            failed = cap.startswith("That did not work") or "never-look" in cap
+            return skin.BarView(skin.STOPPED if failed else skin.DONE, cap[:110], ""), True
         if was_working and cap:
             stopped = cap.lower().startswith("stopped") or "did not work" in cap.lower()
             return skin.BarView(skin.STOPPED if stopped else skin.DONE, cap[:110],
                                 "" if stopped or cap.lower().startswith("done") else "Done"), True
         if cap and not cap.startswith("Say "):
             return skin.BarView(skin.LISTENING, cap, "Listening"), False
-        return skin.BarView(skin.IDLE, f"Say “{wake_word}”", type_hint(key_label)), False
+        return skin.BarView(skin.IDLE, f"Say “{_name(wake_word)}”", type_hint(key_label)), False
     if view.state == HEARD:
         words = cap.strip("“”\"")
         if words == "Yes?":
             return skin.BarView(skin.LISTENING, "Yes?", "Say what to do"), False
-        return skin.BarView(skin.LISTENING, words, "Got it"), False
+        return skin.BarView(skin.LISTENING, understood(words), "Got it"), False
     if view.state == WORKING:
         title, _, detail = cap.partition("\n")
         if not title or title.startswith("Working"):
@@ -74,7 +127,7 @@ def bar_view(view: View, wake_word: str, was_working: bool,
         return skin.BarView(skin.WORKING, title, detail), False
     if view.state == ASKING:
         question = cap.split('  Say "yes"')[0]
-        return skin.BarView(skin.ASKING, question, 'Say "yes" or "no"'), False
+        return skin.BarView(skin.ASKING, question, "Say “yes” or “no”"), False
     return skin.BarView(skin.IDLE, cap), False
 
 
@@ -130,8 +183,9 @@ class GlassBar:
 
         self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.app.setQuitOnLastWindowClosed(False)
-        self.view = skin.BarView(skin.IDLE, "Loading…", "Getting ready")
+        self.view = skin.BarView(skin.READY, "Getting ready", "")
         self._was_working = False
+        self._morph: tuple[int, float] | None = None   # (width it grows from, when it started)
         self._rest_at = 0.0
         self._phase0 = time.monotonic()
         self._frame = None            # (QImage, BarView) last drawn
@@ -172,8 +226,35 @@ class GlassBar:
         self.set_type_key(type_key)
 
     # ---------------------------------------------------------------- frames
+    def _render(self, view: skin.BarView):
+        qimg = self._cache.get(view)
+        if qimg is None:
+            img = skin.render_bar(view, self.scale)   # ~50-80 ms; each loop picture is drawn once
+            qimg = self.QtGui.QImage(img.tobytes("raw", "RGBA"), img.width, img.height,
+                                     self.QtGui.QImage.Format_RGBA8888).copy()
+            qimg.setDevicePixelRatio(self.scale)
+            self._cache[view] = qimg
+            while len(self._cache) > CACHE:
+                self._cache.popitem(last=False)
+        else:
+            self._cache.move_to_end(view)
+        return qimg
+
+    def _warm_morphs(self) -> None:
+        """The in-between pictures of the pill, drawn before they are first needed (about 1 s, once),
+        so the first grow is as smooth as the rest."""
+        grow = [skin.BarView(st, width=int(round(skin.REST_W + (skin.BUSY_W - skin.REST_W) * f)))
+                for st in (skin.LISTENING, skin.WORKING, skin.DONE, skin.STOPPED) for f in MORPH_STEPS]
+        shrink = [skin.BarView(skin.IDLE, width=int(round(skin.BUSY_W + (skin.REST_W - skin.BUSY_W) * f)))
+                  for f in MORPH_STEPS]
+        for v in grow + shrink:
+            if self._closing:
+                return
+            self._render(v)                     # the cache is this thread's own: no lock
+
     def _painter(self) -> None:
         """Draw pictures off the main thread (35 ms each) so the window never stutters."""
+        self._warm_morphs()
         while not self._closing:
             self._wake.wait(1.0)
             self._wake.clear()
@@ -181,17 +262,7 @@ class GlassBar:
                 want = self._want
             if want == self._drawn_for:
                 continue
-            qimg = self._cache.get(want)
-            if qimg is None:
-                img = skin.render_bar(want, self.scale)   # ~50-80 ms; each loop picture is drawn once
-                qimg = self.QtGui.QImage(img.tobytes("raw", "RGBA"), img.width, img.height,
-                                         self.QtGui.QImage.Format_RGBA8888).copy()
-                qimg.setDevicePixelRatio(self.scale)
-                self._cache[want] = qimg
-                while len(self._cache) > CACHE:
-                    self._cache.popitem(last=False)
-            else:
-                self._cache.move_to_end(want)
+            qimg = self._render(want)
             with self._lock:
                 self._frame = (qimg, want)
                 self._drawn_for = want
@@ -231,7 +302,7 @@ class GlassBar:
             self.hit.set_through(False)
 
     def _moving(self) -> bool:
-        return self.view.state in (skin.LISTENING, skin.WORKING, skin.ASKING)
+        return self.view.state in (skin.LISTENING, skin.WORKING, skin.ASKING, skin.READY)
 
     def _tick(self) -> None:
         changed = False
@@ -241,7 +312,7 @@ class GlassBar:
                 self.view, rests = bar_view(v, self.wake_word, self._was_working, self.key_label)
                 self._was_working = v.state in (WORKING, ASKING)
                 self._rest_at = time.monotonic() + DONE_SHOW_S if rests else 0.0
-                if v.state == ASLEEP and v.caption and v.caption != "Loading…":
+                if v.state == ASLEEP and v.caption and not _starting(v.caption) and not rests:
                     self._rest_at = time.monotonic() + CAPTION_REST_S
                 changed = True
         except queue.Empty:
@@ -250,12 +321,25 @@ class GlassBar:
             self._rest_at = 0.0
             resting_state = skin.IDLE
             if self.view.state in (skin.DONE, skin.STOPPED):
-                self.view = skin.BarView(resting_state, f"Say “{self.wake_word}”", type_hint(self.key_label))
+                self.view = skin.BarView(resting_state, f"Say “{_name(self.wake_word)}”", type_hint(self.key_label))
             else:
                 self.view = skin.BarView(resting_state, "Paused", "Tap to listen")
             changed = True
         want = self.view
-        if self._moving():
+        if changed:
+            shown = self.w.shown_view
+            old_w = skin.bar_width(shown) if shown is not None else skin.bar_width(want)
+            if old_w != skin.bar_width(want):
+                self._morph = (old_w, time.monotonic())
+        if self._morph is not None:
+            between = morph_view(self._morph[0], want, (time.monotonic() - self._morph[1]) / MORPH_S)
+            if between is None:
+                self._morph = None
+            else:
+                want = between
+        if want.width:
+            pass                                  # an in-between picture: no moving parts, no words
+        elif self._moving():
             phase = ((time.monotonic() - self._phase0) * 0.8) % 1.0
             level = max(0.0, min(1.0, float(self.levels() or 0.0))) if want.state == skin.LISTENING else 0.0
             want = skin.BarView(want.state, want.title, want.detail, want.partial,
@@ -272,6 +356,8 @@ class GlassBar:
             self.w.show_image(frame[0], frame[1])
         elif changed:
             self._wake.set()
+        if self.w.previous is not None:
+            self.w.update()                       # the cross-fade runs on the window's own repaints
         self._unduck_if_due()
         self.w.keep_on_top()
         self.hit.keep_on_top()
@@ -318,7 +404,7 @@ class GlassBar:
                 if "wake_words" in changes and changes["wake_words"]:
                     self.wake_word = changes["wake_words"][0]
                     if self.view.title.startswith("Say “"):     # the idle line names the word
-                        self.view = skin.BarView(self.view.state, f"Say “{self.wake_word}”", self.view.detail)
+                        self.view = skin.BarView(self.view.state, f"Say “{_name(self.wake_word)}”", self.view.detail)
                 if "type_key" in changes:
                     self.set_type_key(changes["type_key"])
                 if self.on_settings:
@@ -377,6 +463,7 @@ def _make_window_class():
             self.setFocusPolicy(Qt.NoFocus)
             self.setMouseTracking(True)
             self.image = None
+            self.previous, self.fade_t0 = None, 0.0
             self.shown_view = None
             self.stop_hot = False
             self._press = None
@@ -420,6 +507,13 @@ def _make_window_class():
             self.move(int(cx - w / 2), int(top - skin.PAD))
 
         def show_image(self, img, view):
+            old, old_view = self.image, self.shown_view
+            words = (lambda v: None if v is None else (v.state, v.title, v.detail, v.width))
+            if (old is not None and words(old_view) != words(view) and old.size() == img.size()
+                    and not view.width):
+                self.previous, self.fade_t0 = old, time.monotonic()      # cross-fade the words
+            elif old is None or old.size() != img.size():
+                self.previous = None
             self.image, self.shown_view = img, view
             size = img.size() / img.devicePixelRatio()
             if size.width() != self.width() or size.height() != self.height():
@@ -427,12 +521,25 @@ def _make_window_class():
                 self._place()
             self.update()
 
+        def fading(self) -> bool:
+            return self.previous is not None and time.monotonic() - self.fade_t0 < FADE_S
+
         def paintEvent(self, _e):
             if self.image is None:
                 return
             p = QtGui.QPainter(self)
             p.setCompositionMode(QtGui.QPainter.CompositionMode_Source)
-            p.drawImage(0, 0, self.image)
+            if self.fading():
+                a = ease_out((time.monotonic() - self.fade_t0) / FADE_S)
+                p.fillRect(self.rect(), Qt.transparent)
+                p.setCompositionMode(QtGui.QPainter.CompositionMode_SourceOver)
+                p.setOpacity(1 - a)
+                p.drawImage(0, 0, self.previous)
+                p.setOpacity(a)
+                p.drawImage(0, 0, self.image)
+            else:
+                self.previous = None
+                p.drawImage(0, 0, self.image)
             p.end()
 
         # clicks: a tap, a double tap (circle something), a drag (move it), right click (menu)

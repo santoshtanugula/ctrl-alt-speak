@@ -127,6 +127,9 @@ def jump_name(text: str) -> str | None:
     return name
 
 
+ON_REVEAL = None   # set by the bar: called with the screen box of a part a jump brought up
+
+
 def jump_now(text: str, live: bool = True, never_look: list[str] | None = None) -> str | None:
     """Bring a named part of the page into view through the page's own accessibility names, no
     model: ~0.4 s where the model took 9-60 s. None when the page has nothing by that name
@@ -136,9 +139,14 @@ def jump_now(text: str, live: bool = True, never_look: list[str] | None = None) 
         return None
     if blocked_front(never_look):
         return BLOCKED_REPLY
-    from .controls import reveal
+    from . import controls
 
-    found = reveal(name)
+    found = controls.reveal(name)
+    if found and ON_REVEAL is not None and controls.last_box:
+        try:
+            ON_REVEAL(controls.last_box)          # the bar's brief mint glow round what came up
+        except Exception:
+            pass
     return f"Here is {found}." if found else None
 
 

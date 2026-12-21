@@ -23,10 +23,11 @@ AMBER = (245, 163, 0)
 ROSE = (229, 71, 107)
 MUTED = (150, 158, 196)
 
-IDLE, LISTENING, WORKING, ASKING, DONE, STOPPED = (
-    "idle", "listening", "working", "asking", "done", "stopped")
+IDLE, LISTENING, WORKING, ASKING, DONE, STOPPED, READY = (
+    "idle", "listening", "working", "asking", "done", "stopped", "ready")
 ACCENT = {IDLE: VIOLET, LISTENING: VIOLET, WORKING: MINT, ASKING: AMBER,
-          DONE: MINT, STOPPED: ROSE}
+          DONE: MINT, STOPPED: ROSE, READY: VIOLET}
+REST_W, BUSY_W = 340, 600   # two widths only: at rest, and doing something (it no longer jumps between five)
 
 BAR_H = 60          # height of the bar itself
 PAD = 30            # clear space around it for glow and shadow
@@ -44,6 +45,7 @@ class BarView:
     phase: float = 0.0       # 0..1, loops; drives the moving parts
     level: float = 0.0       # 0..1 mic loudness
     stop_hot: bool = False   # pointer is over Stop
+    width: int = 0           # design width while the pill grows or shrinks (0: the state's own width)
 
 
 @lru_cache(maxsize=64)
@@ -62,6 +64,21 @@ def _mix(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
+def _fit_end(draw, text, fnt, width):
+    """Cut text at the end: a status line ("Typing in Mail - New message - ...") reads from its start."""
+    if draw.textlength(text, font=fnt) <= width:
+        return text
+    words = text.split(" ")
+    while len(words) > 1:
+        words.pop()
+        cut = " ".join(words).rstrip(" -–—,:") + " …"
+        if draw.textlength(cut, font=fnt) <= width:
+            return cut
+    while text and draw.textlength(text + "…", font=fnt) > width:
+        text = text[:-1]
+    return text + "…"
+
+
 def _fit(draw, text, fnt, width):
     """Cut text from the left so the newest words stay visible."""
     if draw.textlength(text, font=fnt) <= width:
@@ -78,13 +95,16 @@ def _fit(draw, text, fnt, width):
 
 
 def bar_width(view: BarView) -> int:
-    """Design width of the bar for a view: small at rest, wide when busy."""
-    return {IDLE: 300, DONE: 520, STOPPED: 440}.get(view.state, 620)
+    """Design width of the bar for a view: one width at rest, one when busy."""
+    if view.width:
+        return view.width
+    return REST_W if view.state in (IDLE, READY) else BUSY_W
 
 
 def stop_box(view: BarView, scale: float = 1.0):
-    """Where Stop is inside the returned picture (left, top, right, bottom)."""
-    if view.state not in (LISTENING, WORKING, ASKING):
+    """Where Stop is inside the returned picture (left, top, right, bottom). Only while a task
+    works (or asks yes / no): a Stop next to "Listening" had nothing to stop."""
+    if view.state not in (WORKING, ASKING) or view.width:
         return None
     w = bar_width(view)
     r = PAD + w - 10
@@ -142,7 +162,7 @@ def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
     accent = ACCENT.get(view.state, VIOLET)
     shadow, glow, body = _chrome(view.state, w, scale)
     frame = shadow.copy()
-    if view.state != IDLE:
+    if view.state not in (IDLE, READY):
         # The glow breathes with the phase and the mic level.
         breath = 0.5 + 0.5 * math.sin(view.phase * 2 * math.pi)
         power = min(1.0, 0.45 + 0.3 * breath + 0.25 * view.level)
@@ -161,10 +181,13 @@ def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
     mcx = x + mr
     d.ellipse((mcx - mr, cy - mr, mcx + mr, cy + mr), fill=_rgba(accent, 46),
               outline=_rgba(accent, 200), width=max(1, int(1.5 * k)))
-    if view.state in (IDLE, LISTENING):
-        # Five voice bars.
+    if view.state in (IDLE, LISTENING, READY):
+        # Five voice bars (getting ready: a slow, calm wave).
         for i in range(5):
-            if view.state == LISTENING:
+            if view.state == READY:
+                wob = 0.5 + 0.5 * math.sin((view.phase + i * 0.12) * 2 * math.pi)
+                hgt = (3 + 6 * wob) * k
+            elif view.state == LISTENING:
                 wob = 0.5 + 0.5 * math.sin((view.phase * 2 + i * 0.19) * 2 * math.pi)
                 hgt = (4 + (5 + 9 * view.level) * wob + (3 if i in (1, 3) else 0)) * k
             else:
@@ -232,7 +255,8 @@ def render_bar(view: BarView, scale: float = 1.0) -> Image.Image:
         d.text((x + d.textlength(solid, font=f_title), ty), shown[len(solid):],
                font=f_title, fill=_rgba(MUTED, 210), anchor="lm")
     else:
-        d.text((x, ty), _fit(d, title, f_title, room), font=f_title, fill=_rgba(PAPER),
+        # Words still being heard keep their newest part; anything else reads from its start.
+        d.text((x, ty), _fit_end(d, title, f_title, room), font=f_title, fill=_rgba(PAPER),
                anchor="lm")
     if detail:
         d.text((x, dy), _fit(d, detail, f_small, room), font=f_small,
