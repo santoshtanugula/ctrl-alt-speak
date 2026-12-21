@@ -256,15 +256,16 @@ def flash_picture(w: int, h: int, inset: int, s: float):
 
     from . import skin
 
-    small = 2
-    img = Image.new("RGBA", (max(1, w // small), max(1, h // small)), (*skin.MINT, 0))
-    i = inset / small
-    ImageDraw.Draw(img).rounded_rectangle((i, i, img.width - i, img.height - i), radius=int(10 * s / small) + 2,
-                                          outline=(*skin.MINT, 230), width=max(2, int(5 * s / small)))
-    img = img.filter(ImageFilter.GaussianBlur(max(1.0, 7 * s / small)))
-    ImageDraw.Draw(img).rounded_rectangle((i, i, img.width - i, img.height - i), radius=int(10 * s / small) + 2,
-                                          outline=(*skin.MINT, 255), width=max(1, int(2 * s / small)))
-    return img.resize((w, h), Image.BILINEAR)
+    glow = Image.new("RGBA", (w, h), (*skin.MINT, 0))
+    box = (inset, inset, w - inset, h - inset)
+    rad = int(12 * s)
+    ImageDraw.Draw(glow).rounded_rectangle(box, radius=rad, outline=(*skin.MINT, 220), width=max(3, int(6 * s)))
+    glow = glow.filter(ImageFilter.GaussianBlur(max(2.0, 8 * s)))
+    sharp = Image.new("RGBA", (w * 3, h * 3), (*skin.MINT, 0))      # drawn 3x and shrunk: smooth corners
+    ImageDraw.Draw(sharp).rounded_rectangle(tuple(v * 3 for v in box), radius=rad * 3, fill=(*skin.MINT, 28),
+                                            outline=(*skin.MINT, 255), width=max(3, int(2 * s * 3)))
+    glow.alpha_composite(sharp.resize((w, h), Image.LANCZOS))
+    return glow
 
 
 def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
@@ -433,11 +434,11 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
         def _draw_flash(self, box):
             l, t, r, b = (int(v) for v in box)
             s = scale_at((l + r) / 2, (t + b) / 2)
-            gap, pad = int(8 * s), int(22 * s)
+            gap, pad = int(10 * s), int(22 * s)     # the frame sits `gap` outside the part, glow beyond it
             w, h = r - l + 2 * (gap + pad), b - t + 2 * (gap + pad)
             if w <= 0 or h <= 0 or w * h > 20_000_000:
                 return
-            self.flash.set_image(flash_picture(w, h, gap + pad, s))
+            self.flash.set_image(flash_picture(w, h, pad, s))
             self.flash.opacity = 1.0
             if not self.flash.isVisible():
                 self.flash.show()
