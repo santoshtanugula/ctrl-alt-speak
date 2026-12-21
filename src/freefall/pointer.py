@@ -28,6 +28,8 @@ POINTER_TITLE = "Ctrl+Alt+Speak pointer"
 GLOW_TITLE = "Ctrl+Alt+Speak glow"
 SHOW_TITLE = "Ctrl+Alt+Speak show"
 SHOW_S = 5.0            # how long a "show me" ring stays before it fades
+FLASH_TITLE = "Ctrl+Alt+Speak flash"
+FLASH_S = 0.9           # the mint glow round a part a jump brought up: shown, then eased out
 CLICK_VERBS = {"click", "double", "drag"}
 
 
@@ -248,6 +250,23 @@ class PointerService:
             pass
 
 
+def flash_picture(w: int, h: int, inset: int, s: float):
+    """A soft mint rounded frame, `inset` pixels in from the picture's edge, glowing outward."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    from . import skin
+
+    small = 2
+    img = Image.new("RGBA", (max(1, w // small), max(1, h // small)), (*skin.MINT, 0))
+    i = inset / small
+    ImageDraw.Draw(img).rounded_rectangle((i, i, img.width - i, img.height - i), radius=int(10 * s / small) + 2,
+                                          outline=(*skin.MINT, 230), width=max(2, int(5 * s / small)))
+    img = img.filter(ImageFilter.GaussianBlur(max(1.0, 7 * s / small)))
+    ImageDraw.Draw(img).rounded_rectangle((i, i, img.width - i, img.height - i), radius=int(10 * s / small) + 2,
+                                          outline=(*skin.MINT, 255), width=max(1, int(2 * s / small)))
+    return img.resize((w, h), Image.BILINEAR)
+
+
 def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
     """The arrow and the glow, as two PySide6 windows. Returns an object with
     .deliver(msg) (thread-safe), .hide() and .close()."""
@@ -321,9 +340,11 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
             super().__init__()
             self.arrow, self.glow = Picture(POINTER_TITLE), Picture(GLOW_TITLE)
             self.ring = Picture(SHOW_TITLE)
+            self.flash = Picture(FLASH_TITLE)
+            self.flash_t0 = 0.0
             self.ring_t0 = 0.0
             self.shown: list[tuple] = []          # (box, label) of each ring drawn (for checks)
-            for w in (self.arrow, self.glow, self.ring):
+            for w in (self.arrow, self.glow, self.ring, self.flash):
                 w.show()
                 native(w)
                 w.hide()
@@ -362,6 +383,9 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
                 return
             if "show" in msg:
                 self._draw_ring(*msg["show"], msg.get("label", ""), msg.get("box"))
+                return
+            if "flash" in msg:
+                self._draw_flash(msg["flash"])
                 return
             if "point" in msg:
                 x, y = msg["point"]
@@ -406,6 +430,21 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
                 native(self.glow)
             place(self.glow, l - pad, t - pad, w, h)
 
+        def _draw_flash(self, box):
+            l, t, r, b = (int(v) for v in box)
+            s = scale_at((l + r) / 2, (t + b) / 2)
+            gap, pad = int(8 * s), int(22 * s)
+            w, h = r - l + 2 * (gap + pad), b - t + 2 * (gap + pad)
+            if w <= 0 or h <= 0 or w * h > 20_000_000:
+                return
+            self.flash.set_image(flash_picture(w, h, gap + pad, s))
+            self.flash.opacity = 1.0
+            if not self.flash.isVisible():
+                self.flash.show()
+                native(self.flash)
+            place(self.flash, l - gap - pad, t - gap - pad, w, h)
+            self.flash_t0 = time.perf_counter()
+
         def _draw_ring(self, x, y, r, label, box=None):
             from PIL import Image, ImageDraw
 
@@ -440,6 +479,12 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
 
         def tick(self):
             now = time.perf_counter()
+            if self.flash.isVisible():
+                k = (now - self.flash_t0) / FLASH_S
+                self.flash.opacity = max(0.0, 1 - k * k * (3 - 2 * k)) if k < 1 else 0.0   # holds, then eases away
+                self.flash.update()
+                if self.flash.opacity <= 0:
+                    self.flash.hide()
             if self.ring.isVisible():
                 age = now - self.ring_t0
                 if age > SHOW_S:
@@ -482,5 +527,6 @@ def make_overlay(label: Callable[[], str], show_in_capture: bool = False):
             self.arrow.close()
             self.glow.close()
             self.ring.close()
+            self.flash.close()
 
     return Overlay()

@@ -13,8 +13,8 @@ def bv(state, caption="", was_working=False):
 
 def test_each_state_maps_to_the_approved_look():
     v, rests = bv(orb.LISTENING, 'Say "chotu"')
-    assert v.state == skin.IDLE and "chotu" in v.title and not rests
-    assert bv(orb.HEARD, "“type hello”")[0] == skin.BarView(skin.LISTENING, "type hello", "Got it")
+    assert v.state == skin.IDLE and "Chotu" in v.title and not rests
+    assert bv(orb.HEARD, "“type hello”")[0] == skin.BarView(skin.LISTENING, "Type hello", "Got it")
     v = bv(orb.WORKING, "Typing in Test pad\nStep 2")[0]
     assert (v.state, v.title, v.detail) == (skin.WORKING, "Typing in Test pad", "Step 2")
     v = bv(orb.WORKING, 'Working… say "stop"')[0]
@@ -26,6 +26,36 @@ def test_each_state_maps_to_the_approved_look():
     assert bv(orb.LISTENING, "Stopped.", was_working=True)[0].state == skin.STOPPED
     assert bv(orb.LISTENING, "That did not work.", was_working=True)[0].state == skin.STOPPED
     assert bv(orb.ASLEEP)[0].state == skin.IDLE
+
+
+def test_the_bar_shows_what_it_understood_not_the_raw_hearing():
+    assert bv(orb.HEARD, "“jumped to demographics”")[0].title == "Jump to Demographics"
+    assert bv(orb.HEARD, "“scroll down please”")[0].title == "Scroll down"
+    assert bv(orb.HEARD, "“search for the history of Charminar”")[0].title == "Search for the history of Charminar"
+
+
+def test_an_instant_answer_looks_finished_and_has_no_stop():
+    v, rests = bar.bar_view(View(orb.LISTENING, "Here is History.", done=True), "chotu", False)
+    assert (v.state, v.title, rests) == (skin.DONE, "Here is History.", True)
+    assert skin.stop_box(v) is None
+    assert skin.stop_box(bv(orb.HEARD, "“open notepad”")[0]) is None      # nothing to stop yet
+    assert skin.stop_box(bv(orb.WORKING, "Clicking Send")[0]) is not None
+
+
+def test_start_up_is_calm_not_paused():
+    v = bv(orb.ASLEEP, "Loading…")[0]
+    assert (v.state, v.title) == (skin.READY, "Getting ready")
+    v = bv(orb.ASLEEP, "Getting the speech model (one time, about a minute)…")[0]
+    assert v.state == skin.READY and "speech model" in v.detail
+    assert bv(orb.ASLEEP, "Mic problem: no device")[0].state == skin.IDLE
+
+
+def test_two_widths_only():
+    widths = {skin.bar_width(bv(st, cap, ww)[0]) for st, cap, ww in [
+        (orb.HEARD, "“x”", False), (orb.WORKING, "Typing", False), (orb.LISTENING, "Done.", True),
+        (orb.LISTENING, "Stopped.", True), (orb.ASKING, "Send?", False)]}
+    assert widths == {skin.BUSY_W}
+    assert skin.bar_width(bv(orb.LISTENING, 'Say "chotu"')[0]) == skin.bar_width(bv(orb.ASLEEP, "Loading…")[0])
 
 
 def test_typed_task_runs_like_a_spoken_one_and_words_reach_a_running_task(tmp_path):

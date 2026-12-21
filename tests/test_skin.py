@@ -53,3 +53,11 @@ def test_pointer_and_ink_draw():
     assert skin.render_cursor("Speak", 1.5).getbbox()
     ink = skin.render_ink([(10, 10), (60, 40), (120, 20)], (140, 60), 1.0)
     assert ink.getbbox() and skin.render_ink([(1, 1)], (10, 10)).getbbox() is None
+
+
+def test_a_long_status_line_keeps_its_start():
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new("L", (1, 1)))
+    f = skin.font("Bricolage-500", 18)
+    cut = skin._fit_end(d, "Typing in Mail - New message - the quarterly report is ready for review", f, 300)
+    assert cut.startswith("Typing in Mail") and cut.endswith("…")

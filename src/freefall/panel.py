@@ -204,12 +204,13 @@ def make_panel(host, on_changed: Callable[[dict], None] | None = None):
             section("Type key")
             krow = QtWidgets.QHBoxLayout()
             self.key = QtWidgets.QLineEdit()
-            self.key.setPlaceholderText("ctrl+space")
+            self.key.setPlaceholderText("Ctrl + Space")
             self.key.setFixedWidth(170)
             self.key.editingFinished.connect(self.save_key)
             krow.addWidget(self.key)
             khelp = QtWidgets.QLabel("Opens the type box from any app. “off” for none.")
             khelp.setObjectName("help")
+            khelp.setWordWrap(True)                # it was cut off at "“off” for"
             krow.addWidget(khelp, 1)
             lay.addLayout(krow)
 
@@ -242,7 +243,8 @@ def make_panel(host, on_changed: Callable[[dict], None] | None = None):
             self.voice.setCurrentIndex(max(0, i))
             self.wake.setText(", ".join(st["wake_words"]))
             self.instructions.setPlainText(st["instructions"])
-            self.key.setText(st["type_key"])
+            shown = S.parse_key(st["type_key"]) if st["type_key"] not in ("off", "none", "") else None
+            self.key.setText(shown[2] if shown else st["type_key"])     # "Ctrl + Space", as the bar says it
             self.note.setText("")
             self._loading = False
 
