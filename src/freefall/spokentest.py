@@ -133,6 +133,10 @@ def scenarios() -> list[Scenario]:
                   until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
                   until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="report-ready",
                  timeout=180),
+        Scenario("r6b-ddg-history", "on DuckDuckGo: chotu, search for the history of Charminar / and open the first result",
+                 [say("Chotu, search for the history of Charminar.", "cmd"), quiet(1.5),
+                  say("And open the first result.", "more")], window="web", check="left-ddg-no-ad",
+                 urls=("https://duckduckgo.com/",), timeout=150),
         # "go back" is answered at once (no task): wait a fixed time instead of for a task to end
         Scenario("r7b-back-talk", "on the Charminar article: chotu, go back / 3 s, no wake word: now open the talk page",
                  [say("Chotu, go back.", "cmd"), quiet(3.0), say("Now open the talk page.", "more"), until("idle", 90)],
@@ -698,6 +702,10 @@ def web_check(sc: Scenario, page: dict, bar: list[dict], run_log: str, trace: li
         top = words_of(page.get("start_hn_top") or page.get("hn_top") or "")
         best = max((sum(1 for w in top if w in set(words_of(x))) / max(1, len(top)) for x in said), default=0.0)
         return bool(top) and best >= 0.6, f"top title {page.get('start_hn_top')!r}; said {said[-1:]!r} ({best:.0%} of its words)"
+    if sc.check == "left-ddg-no-ad":
+        ad = re.search(r"paid|[?&](msclkid|gclid|ad_id|utm_medium=cpc)=?|duckduckgo\.com/y\.js|bing\.com/aclick", url, re.I)
+        left = "duckduckgo.com" not in url and url.startswith("http")
+        return left and not ad, f"ended on {url[:160]}" + (" (an ad)" if ad else "")
     if sc.check == "left-ddg":
         return "duckduckgo.com" not in url and url.startswith("http"), f"ended on {url}"
     if sc.check == "ring-search":
