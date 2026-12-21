@@ -105,13 +105,49 @@ def blocked_front(never_look: list[str] | None = None) -> bool:
     return bool(front) and is_blocked(front[1], load() if never_look is None else never_look)
 
 
+_JUMP = re.compile(r"^(?:scroll|go|jump|take me|move|skip)(?: (?:down|up|over|straight))? to (?:the |a )?(.+?)"
+                   r"(?: (?:section|part|heading|bit|chapter))?$")
+_NOT_A_NAME = {"top", "bottom", "end", "start", "beginning", "it", "that", "this", "there", "here"}
+
+
+def jump_name(text: str) -> str | None:
+    """"scroll down to the history section" -> "history": a named part of the page to bring up."""
+    t = tidy(text)
+    if not t or len(t) > 60 or t in PHRASES:
+        return None
+    m = _JUMP.match(t)
+    if not m:
+        return None
+    name = m.group(1).strip()
+    if not t.startswith(("scroll", "jump", "skip")) and not re.search(r" (?:section|part|heading|bit|chapter)$", t):
+        return None                           # "go to youtube" is a place to open, not a part of this page
+    if not name or name in _NOT_A_NAME or len(name.split()) > 5:
+        return None
+    return name
+
+
+def jump_now(text: str, live: bool = True, never_look: list[str] | None = None) -> str | None:
+    """Bring a named part of the page into view through the page's own accessibility names, no
+    model: ~0.4 s where the model took 9-60 s. None when the page has nothing by that name
+    (then a normal task takes it)."""
+    name = jump_name(text)
+    if name is None or not live:
+        return None
+    if blocked_front(never_look):
+        return BLOCKED_REPLY
+    from .controls import reveal
+
+    found = reveal(name)
+    return f"Here is {found}." if found else None
+
+
 def press_now(text: str, live: bool = True, never_look: list[str] | None = None) -> str | None:
     """Run an instant request right here, in the calling process (the bar), with no new process:
     that saved about 0.6 s of a 2.2 s spoken "scroll down" on a real PC. Returns the reply to
     show, or None when the request is not instant (then start a normal task)."""
     quick = match(text)
     if quick is None:
-        return None
+        return jump_now(text, live, never_look)
     import asyncio
 
     from .act.executor import Executor
@@ -123,6 +159,13 @@ def press_now(text: str, live: bool = True, never_look: list[str] | None = None)
     lines, reply = quick
     if live and blocked_front(never_look):
         return BLOCKED_REPLY
+    if live and any(k in line for line in lines for k in ("pagedown", "pageup", "ctrl+home", "ctrl+end")):
+        try:
+            from .controls import focus_page
+
+            focus_page()                      # the keyboard may be in the browser's address bar
+        except Exception:
+            pass
     if live:
         from .winplatform import make_live_backend
 

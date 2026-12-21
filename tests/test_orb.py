@@ -525,3 +525,9 @@ def test_a_task_does_not_wait_for_a_voice_the_bar_owns():
 def test_go_back_here_is_one_key_not_a_task():
     from freefall import instant
     assert instant.match("Go back here.")[0] == ["press alt+left"] or "alt+left" in str(instant.match("Go back here."))
+
+
+def test_short_reply_heard_back_is_echo():
+    from freefall.orb import _mostly
+    assert _mostly("scroll down".split(), "scrolled down".split(), 1.0)
+    assert not _mostly("send it".split(), "scrolled down".split(), 1.0)

@@ -186,6 +186,7 @@ class Brain:
         self.list_windows = lambda: list_windows(task=getattr(self, "task", "") or "")
         self.on_say: Callable[[str], None] | None = None  # e.g. speak it aloud
         self.take_words: Callable[[], list[str]] | None = None  # what the user said since last asked
+        self.page_address: Callable[[], str] | None = None      # the browser's address, compared locally only
         self.on_status: Callable[[Command, str | None, int], None] | None = None  # a step is starting
         self.standing = ""  # the user's standing instructions, sent with every turn
         self._steps = 0
@@ -274,6 +275,7 @@ class Brain:
         if words:
             self._said = set()
             self._turn_mutated = False   # no early "done" on the old request
+            self._mark_address()
         return len(words)
 
     def add_utterance(self, text: str) -> None:
@@ -1734,7 +1736,7 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
-        note += self._dead_click_note()
+        note += self._dead_click_note() + self._address_note()
         # The same exact-values reading as the final check: live, the 4555-for-4550 sheet was
         # ended right here, by this overlapped check, with p=1.00.
         close = await self._steady_closeups() if self._writes_values() else []
@@ -1754,6 +1756,31 @@ class Brain:
         self.print(f"early step_done p={answers[0].probability:.2f} ({answers[0].latency_ms:.0f} ms)")
         return answers[0].probability
 
+    def _mark_address(self) -> None:
+        """Where the browser is now, kept on this computer, to tell later whether a page opened."""
+        self._address_then = None
+        if self.page_address is not None and OPENS.search(self.task.splitlines()[-1] if self.task else ""):
+            try:
+                self._address_then = self.page_address() or None
+            except Exception:
+                self._address_then = None
+
+    def _address_note(self) -> str:
+        """Live, "open the first result" ended on the results page three times and the done check
+        said p=0.90-0.95 each time. Whether the address changed is a fact the computer knows."""
+        then = getattr(self, "_address_then", None)
+        if not then or self.page_address is None:
+            return ""
+        try:
+            now = self.page_address()
+        except Exception:
+            return ""
+        if not now or now != then:
+            return ""
+        self._log("address_same")
+        return ("\nFact from the computer itself: the browser is still on the very same page address as when "
+                "the user asked. No other page, result or link has opened, whatever the picture looks like.")
+
     def _dead_click_note(self) -> str:
         """Live on a search page: "open the first result" clicked twice, the page never changed, and
         the done check still said p=0.95 and p=1.00: a results page looks like an opened result."""
@@ -1770,7 +1797,7 @@ class Brain:
         if frame is None:
             return None
         pictures, note = self._judge_pictures(frame)
-        note += self._dead_click_note()
+        note += self._dead_click_note() + self._address_note()
         close = await self._steady_closeups() if self._writes_values() else []
         if close:
             note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
@@ -1802,6 +1829,7 @@ class Brain:
     # -------------------------------------------------------------------- run
     async def run(self, task: str) -> RunResult:
         self.task = task
+        self._mark_address()
         self._said = set()
         self._typed = {}
         self._enter_owed = None
@@ -2076,6 +2104,7 @@ ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|se
 DEAD_NEAR = 8   # screenshot pixels: clicks this close count as the same spot
 FILLS = re.compile(r"\b(fill|form|field|enter|choose|select|pick)\b", re.I)
 WRITES = re.compile(r"\b(reply|replied|write|wrote|say|saying|said|tell|telling|answer|compose|draft|type)\b", re.I)
+OPENS = re.compile(r"\b(open|visit|go to|click|follow|show me)\b.*\b(result|link|page|site|website|article|story|headline)\b", re.I)
 SENDS = re.compile(r"\b(send|submit|post|publish|reply)\b", re.I)   # buttons that send words out
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 

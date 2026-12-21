@@ -163,6 +163,9 @@ class Controller:
             # "I typed hello" came back as "I typed a low." (2 of 4 words) and became a step.
             if part and _mostly(heard, w.split(), 0.4 if self.voice_quiet is not None else 0.6):
                 return True
+            # A short line of its own: "Scrolled down." came back as "Scroll down." and scrolled again.
+            if len(heard) == 2 and len(w.split()) <= 3 and _mostly(heard, w.split(), 1.0):
+                return True
         return False
 
     # ---- called from the icon (any thread) ----
