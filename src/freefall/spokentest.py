@@ -133,6 +133,12 @@ def scenarios() -> list[Scenario]:
                   until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
                   until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="report-ready",
                  timeout=180),
+        # "go back" is answered at once (no task): wait a fixed time instead of for a task to end
+        Scenario("r7b-back-talk", "on the Charminar article: chotu, go back / 3 s, no wake word: now open the talk page",
+                 [say("Chotu, go back.", "cmd"), quiet(3.0), say("Now open the talk page.", "more"), until("idle", 90)],
+                 window="web", check="url:/wiki/Talk:Main_Page",
+                 urls=("https://en.wikipedia.org/wiki/Main_Page", "https://en.wikipedia.org/wiki/Charminar"),
+                 timeout=180),
         # after a task ends, the next phrase needs no wake word for a few seconds
         Scenario("s12-follow-up", "type hello, it ends, 2 s later: now add the word world (no wake word)",
                  [say("Chotu, type hello.", "cmd"), until("idle", 60), quiet(2.0),
