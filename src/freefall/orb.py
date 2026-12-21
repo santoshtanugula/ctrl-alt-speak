@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import queue
+import re
 import sys
 import threading
 import time
@@ -260,8 +261,18 @@ class Controller:
                 except Exception:
                     pass
 
+    def _drop_echo_start(self, text: str) -> str:
+        """Live: the bar's own "Here is History." and the user's next request ran together into one
+        phrase, "Here is history. Chotu jumped to demographics.", which then became a task with the
+        echo in it. Leading sentences that are the bar's own words are dropped."""
+        parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p]
+        while len(parts) > 1 and self._is_echo(parts[0]):
+            parts.pop(0)
+        return " ".join(parts) if parts else text
+
     async def heard(self, text: str) -> None:
         """One spoken phrase, already written down by the speech model."""
+        text = self._drop_echo_start(text)
         hit = self.wake.match(text)
         if self.state == ASKING:
             from .safety.voiceconfirm import said

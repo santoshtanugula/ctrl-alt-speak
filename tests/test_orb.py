@@ -531,3 +531,12 @@ def test_short_reply_heard_back_is_echo():
     from freefall.orb import _mostly
     assert _mostly("scroll down".split(), "scrolled down".split(), 1.0)
     assert not _mostly("send it".split(), "scrolled down".split(), 1.0)
+
+
+def test_own_words_at_the_start_of_a_phrase_are_dropped():
+    c, views, tasks, started = setup()
+    c.voice_quiet = lambda: 0.3
+    c._own_words("Here is History.")
+    assert c._drop_echo_start("Here is history. Chotu jumped to demographics.") == "Chotu jumped to demographics."
+    assert c._drop_echo_start("Here is history.") == "Here is history."            # alone: left to _is_echo
+    assert c._drop_echo_start("Open notepad. Type hello.") == "Open notepad. Type hello."
