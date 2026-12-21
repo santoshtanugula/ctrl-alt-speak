@@ -138,6 +138,13 @@ def scenarios() -> list[Scenario]:
                   say("And open the first result.", "more")], window="web", check="left-ddg-no-ad",
                  urls=("https://duckduckgo.com/",), timeout=150),
         # "go back" is answered at once (no task): wait a fixed time instead of for a task to end
+        Scenario("r8-jump", "on the Hyderabad article: chotu, scroll down to the History section / jump to "
+                 "Demographics / scroll to the top (no model)",
+                 [say("Chotu, scroll down to the History section.", "cmd"), quiet(2.0),
+                  say("Chotu, jump to Demographics.", "cmd"), quiet(2.0),
+                  say("Chotu, scroll to the top.", "cmd"), quiet(3.0)],
+                 window="web", check="url:/wiki/Hyderabad", urls=("https://en.wikipedia.org/wiki/Hyderabad",),
+                 timeout=90),
         Scenario("r7b-back-talk", "on the Charminar article: chotu, go back / 3 s, no wake word: now open the talk page",
                  [say("Chotu, go back.", "cmd"), quiet(3.0), say("Now open the talk page.", "more"), until("idle", 90)],
                  window="web", check="url:/wiki/Talk:Main_Page",
