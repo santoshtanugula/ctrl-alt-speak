@@ -96,3 +96,5 @@ def test_jump_names():
     assert jump_name("scroll to the top") is None           # a key press already does that
     assert jump_name("go to wikipedia and search for cats and open it") is None
     assert jump_name("scroll down") is None
+    assert jump_name("jumped to demographics.") == "demographics"
+    assert jump_name("scrolled down to the history section") == "history"

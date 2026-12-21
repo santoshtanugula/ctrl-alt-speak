@@ -105,7 +105,7 @@ def blocked_front(never_look: list[str] | None = None) -> bool:
     return bool(front) and is_blocked(front[1], load() if never_look is None else never_look)
 
 
-_JUMP = re.compile(r"^(?:scroll|go|jump|take me|move|skip)(?: (?:down|up|over|straight))? to (?:the |a )?(.+?)"
+_JUMP = re.compile(r"^(?:scroll(?:ed)?|go|jump(?:ed|s)?|take me|move|skip(?:ped)?)(?: (?:down|up|over|straight))? to (?:the |a )?(.+?)"
                    r"(?: (?:section|part|heading|bit|chapter))?$")
 _NOT_A_NAME = {"top", "bottom", "end", "start", "beginning", "it", "that", "this", "there", "here"}
 
@@ -119,6 +119,7 @@ def jump_name(text: str) -> str | None:
     if not m:
         return None
     name = m.group(1).strip()
+    # live, the test voice's "jump to Demographics" came back "jumped to demographics" 3 of 3 times
     if not t.startswith(("scroll", "jump", "skip")) and not re.search(r" (?:section|part|heading|bit|chapter)$", t):
         return None                           # "go to youtube" is a place to open, not a part of this page
     if not name or name in _NOT_A_NAME or len(name.split()) > 5:
