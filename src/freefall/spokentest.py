@@ -946,7 +946,8 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
     if yes:
         before = [f for f in cap.frames if f["ms"] <= yes[0] and "app" in f]
         after = [f for f in cap.frames if f["ms"] > yes[0] and "app" in f]
-        changed = next((f for f in after if before and f["app"] != before[-1]["app"]), None)
+        shown = {f["app"] for f in before}   # a new picture, not the caret blinking back and forth
+        changed = next((f for f in after if f["app"] not in shown), None)
         timeline["app_changed_after_yes_ms"] = changed["ms"] if changed else None
         timeline["app_changed_after_yes_frame"] = changed["app"] if changed else None
     (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
