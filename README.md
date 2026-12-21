@@ -2,9 +2,9 @@
 
 The person says it in pieces: "chotu" / "reply to Priya's mail" / "say thanks, the venue looks great" / "and send it", then "yes, send it" when the bar asks "Press Send?". This is a recorded test voice, not a real person. Priya and Tinbird are made up.
 
-Ran live in our practice mail web app (throwaway Chrome, fitted window) with the real bar, on the cheap default model.
+Built with captions from #107 (echo-task-voice 58faa86 merged locally). Fastest clean take of 4. Ran live in our practice mail web app (throwaway Chrome, fitted window) with the real bar, on the cheap default model.
 
-The take passed its exact check: one mail went to priya@example.com with the body "Thanks the venue looks great.". The bar asked one question, and no "can't find" line was spoken.
+The take passed its exact check: one mail went to priya@example.com with the body "Thanks Priya, the venue looks great!". The bar asked one question, and no "can't find" line was spoken.
 
 - `frames/app/`: the practice Chrome window as it draws itself (PrintWindow), about 10 a second. Nothing else on the screen can be in these pictures.
 - `frames/bar/`: the bar drawn by itself inside its own process, as PNGs. The see-through parts are transparent.
@@ -23,6 +23,7 @@ The take passed its exact check: one mail went to priya@example.com with the bod
   - lines the bar spoke, and when its voice played
   - task start and exit
   - the result
+  - `app_changed_after_yes_ms`: the first new app picture after the spoken yes, the one showing "Sent (1)"
 - `user-speech.wav`: the recorded test voice, as fed to the mic.
 - `bar-voice.wav`: the bar's own voice: "On it." and the task's spoken line.
 - `mic-as-heard.wav`: the two together, as the bar heard them.
