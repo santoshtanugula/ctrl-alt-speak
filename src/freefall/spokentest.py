@@ -97,6 +97,14 @@ def scenarios() -> list[Scenario]:
                   until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
                   until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="venue",
                  timeout=180),
+        # after a task ends, the next phrase needs no wake word for a few seconds
+        Scenario("s12-follow-up", "type hello, it ends, 2 s later: now add the word world (no wake word)",
+                 [say("Chotu, type hello.", "cmd"), until("idle", 60), quiet(2.0),
+                  say("Now add the word world.", "more")], check="hello", timeout=120),
+        # run with --voice: the bar's last spoken line comes back through the mic right after the task
+        Scenario("s13-final-echo", "its own last spoken line after the task must not start a task",
+                 [say("Chotu, type hello, then tell me what you typed.", "cmd"), until("idle", 60), quiet(8.0)],
+                 check="one-hello", timeout=120),
     ]
 
 
@@ -278,6 +286,19 @@ def bar_main(script_path: str, log_path: str, live: bool = True, voice_dir: str 
                 for _ in range(int(step["quiet"] * 1000 / CHUNK_MS)):
                     await asyncio.sleep(CHUNK_MS / 1000)
                     yield with_echo(silence), RATE
+            elif step.get("until") == "idle":       # the task has ended (by itself)
+                end, seen_task = time.monotonic() + step.get("max", 120), False
+                while time.monotonic() < end:
+                    c = box.get("c")
+                    seen_task = seen_task or (c is not None and c.task is not None)
+                    if seen_task and c is not None and c.task is None:
+                        break
+                    await asyncio.sleep(CHUNK_MS / 1000)
+                    yield with_echo(silence), RATE
+                else:
+                    log("until_skipped", state="idle")
+                    break
+                log("until_met", state="idle")
             elif "until" in step:
                 end, seen_task, left = time.monotonic() + step.get("max", 120), False, False
                 while time.monotonic() < end:
@@ -357,6 +378,11 @@ def check(sc: Scenario, pad: str, states: dict, bar: list[dict], run_log: str, t
     stops = [e for e in bar if e["kind"] == "state" and e.get("caption") == "Stopped."]
     if sc.check == "hello":
         return flat == "hello world", f"pad holds {pad!r}"
+    if sc.check == "one-hello":
+        starts = [e.get("command") for e in bar if e["kind"] == "task_start"]
+        if len(starts) != 1:
+            return False, f"{len(starts)} tasks started: {starts}"
+        return flat == "hello", f"pad holds {pad!r}"
     if sc.check == "abc":
         return lines_of(pad) == ["apple", "river", "window"], f"pad holds {pad!r}"
     if sc.check == "tuesday":
@@ -916,6 +942,13 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
                            for e in events(out / "frames" / "bar" / "index.jsonl") if e.get("kind") in
                            ("pointer", "ring", "glow")],
     }
+    yes = [x["end_ms"] for x in said if x["tag"] == "yes"]
+    if yes:
+        before = [f for f in cap.frames if f["ms"] <= yes[0] and "app" in f]
+        after = [f for f in cap.frames if f["ms"] > yes[0] and "app" in f]
+        changed = next((f for f in after if before and f["app"] != before[-1]["app"]), None)
+        timeline["app_changed_after_yes_ms"] = changed["ms"] if changed else None
+        timeline["app_changed_after_yes_frame"] = changed["app"] if changed else None
     (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
     return timeline
 
@@ -940,7 +973,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--only", nargs="*")
     r.add_argument("--stop-at", type=float, required=True, help="stop when the key's usage reaches this ($)")
     r.add_argument("--voice", action="store_true", help="the bar's voice on, to files, fed back into the mic")
-    r.add_argument("--clip", help="record ONE passing take of the only scenario here (up to 3 takes)")
+    r.add_argument("--clip", help="record ONE passing take of the only scenario here (up to 4 takes)")
+    r.add_argument("--fastest", action="store_true", help="--clip: make all 4 takes, keep the fastest clean one")
     a = ap.parse_args(argv)
     os.environ.setdefault("FREEFALL_WEB_APPS", "1")      # the practice apps as web apps in throwaway Chrome
     if a.cmd == "bar":
@@ -959,6 +993,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(items) != 1:
             print("--clip takes exactly one scenario (--only)")
             return 2
+        clean = []
         for take in range(1, 5):
             if bar_running():
                 print("a bar is already open: stopping (not ours to close)")
@@ -971,12 +1006,19 @@ def main(argv: list[str] | None = None) -> int:
             out.mkdir(parents=True, exist_ok=True)
             r = run_one(items[0], take, root, Path(a.voices), voice=True, clip=out)
             lost = [x for x in r.spoken if re.search(r"can.?t find|don.?t see|could ?n.?t find|not sure which", x, re.I)]
-            if r.ok and r.asked <= 1 and not lost:   # clean: passed, one "Press Send?", no "can't find" line
-                print(f"clip take {take} passed: {out}")
-                return 0
+            if r.ok and r.asked == 1 and not lost:   # clean: passed, one "Press Send?", no "can't find" line
+                print(f"clip take {take} clean: done in {r.to_done_s} s")
+                clean.append((r.to_done_s or 1e9, out))
+                if not a.fastest:
+                    return 0
+                time.sleep(8)
+                continue
             print(f"take {take} not used: {'passed' if r.ok else 'failed'} ({r.why}), {r.asked} questions, "
                   f"lost lines {lost}")
             time.sleep(8)
+        if clean:
+            print(f"kept the fastest clean take: {min(clean)[1]} ({min(clean)[0]} s)")
+            return 0
         print("no take passed")
         return 1
     plan = dict((k, int(v)) for k, v in (x.split("=") for x in a.plan.split(","))) if a.plan else {}
