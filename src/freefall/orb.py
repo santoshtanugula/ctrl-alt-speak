@@ -39,10 +39,21 @@ HEARD_SHOW_S = 0.5  # how long "heard you" shows before work starts ("On it." is
 
 
 ECHO_S = 8.0  # how long a line the bar said can come back through the microphone
+ECHO_TAIL_S = 2.5  # a phrase heard this long after the voice went quiet cannot be the voice
+FOLLOW_S, FOLLOW_ASKED_S = 5.0, 15.0  # after a task: how long the next phrase needs no wake word
 
 
 def _plain(line: str) -> str:
     return " ".join("".join(ch if ch.isalnum() else " " for ch in line.casefold()).split())
+
+
+def _mostly(heard: list[str], spoken: list[str], share: float = 0.6) -> bool:
+    """Most of the heard words are words of the spoken line, give or take how the speech model
+    wrote them ("typed" came back as "type", "green tea" as "Grantier")."""
+    from difflib import SequenceMatcher
+
+    hits = sum(1 for h in heard if any(h == s or SequenceMatcher(None, h, s).ratio() >= 0.75 for s in spoken))
+    return hits / len(heard) >= share
 
 
 def say_caption(words) -> str:
@@ -94,6 +105,8 @@ class Controller:
         self.wire_dir = None                  # taskwire's folder (tests set their own)
         self._told_until = 0.0
         self.say = None                       # the bar's own voice: say(line), set by run()
+        self.voice_quiet = None               # seconds since the bar's voice last sounded, set by run()
+        self._follow_until = 0.0              # until then a phrase needs no wake word (just after a task)
         self.change_voice = None              # change_voice(name, sample=False), set by run()
         self.task = None                      # the running task's process
         self._listening: asyncio.Task | None = None
@@ -102,21 +115,39 @@ class Controller:
 
     def _set(self, state: str, caption: str = "") -> None:
         self.state = state
-        self._own_words(caption)
         self.show(View(state, caption))
 
     def _own_words(self, line: str) -> None:
         """Remember what the bar itself just showed or said (its voice reads these lines out)."""
         now = time.monotonic()
-        self._echo = [(w, t) for w, t in getattr(self, "_echo", []) if now - t <= ECHO_S]
+        self._echo = [(w, t) for w, t in getattr(self, "_echo", []) if now <= t]
         key = _plain(line)
         if key:
-            self._echo.append((key, now))
+            self._echo.append((key, now + ECHO_S + 0.06 * len(key)))   # a long line takes longer to say
 
     def _is_echo(self, words: str) -> bool:
         """The microphone picking up the bar's own voice from the speakers, not the user."""
         key, now = _plain(words), time.monotonic()
-        return bool(key) and any(now - t <= ECHO_S and (key in w or w in key) for w, t in getattr(self, "_echo", []))
+        if not key:
+            return False
+        if self.voice_quiet is not None:
+            try:
+                if self.voice_quiet() > ECHO_TAIL_S:
+                    return False              # the voice has been silent: whoever spoke, it was not the bar
+            except Exception:
+                pass
+        heard = key.split()
+        part = len(heard) >= 3                # a sentence of a longer spoken line; "send it" alone is the user
+        for w, t in getattr(self, "_echo", []):
+            if now > t:
+                continue
+            if key == w or w in key or (part and key in w):
+                return True
+            # While the voice is known to be sounding, what the microphone hears is mostly the voice:
+            # "I typed hello" came back as "I typed a low." (2 of 4 words) and became a step.
+            if part and _mostly(heard, w.split(), 0.4 if self.voice_quiet is not None else 0.6):
+                return True
+        return False
 
     # ---- called from the icon (any thread) ----
     def tap(self) -> None:
@@ -234,6 +265,15 @@ class Controller:
         if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
         self._waiting = None
+        if (hit is None and time.monotonic() <= self._follow_until and len(text.split()) >= 2
+                and not self._is_echo(text)):
+            # Live: the task asked "could you clarify?" and ended; the user's answer, said without
+            # the wake word, was dropped. Right after a task the conversation is still open.
+            hit = Hit("", text.strip(), text, 1.0)
+        if hit is not None:
+            # Only a phrase that is taken closes the window: live, the bar's own "Done." came back
+            # through the microphone first and closed it before the user had spoken.
+            self._follow_until = 0.0
         if hit is None:
             return
         if not hit.command:
@@ -354,7 +394,9 @@ class Controller:
                 self.settings_changed(changed)
         if self.task is task:                 # ended by itself, not stopped
             self.task = None
-            self._set(LISTENING if self._listening else ASLEEP, self.outcome(task))
+            ended = self.outcome(task)
+            self._follow_until = time.monotonic() + (FOLLOW_ASKED_S if ended.rstrip().endswith("?") else FOLLOW_S)
+            self._set(LISTENING if self._listening else ASLEEP, ended)
 
     def outcome(self, task) -> str:
         """What to show when a task ends: its answer if it left one."""
@@ -784,6 +826,10 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
         icon.views.put(View(ASLEEP, "Loading…"))
         if speak:
             start_voice()
+            if getattr(start_voice, "service", None) is not None:
+                # What a task says comes out of the bar's speakers too: not the user speaking.
+                start_voice.service.on_say = control._own_words
+                control.voice_quiet = getattr(start_voice.service.voice, "quiet_for", None)
             control.say = lambda line: (getattr(start_voice, "service", None) and
                                         start_voice.service.voice.Speak(line, 1))
             control.change_voice = change_voice

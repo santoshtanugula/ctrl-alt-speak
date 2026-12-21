@@ -238,6 +238,8 @@ class NaturalVoice:
         self._lock = threading.Lock()
         self._play = play or sounddevice_player
         self._cache: dict[str, tuple] = {}        # short lines made once, played at once
+        self._playing = False
+        self._quiet_at: float | None = None       # when the last sound ended
         load = load or (lambda: kokoro_synth(voice, speed))
 
         def loader():
@@ -277,6 +279,13 @@ class NaturalVoice:
             time.sleep(0.02)
         return False
 
+    def quiet_for(self) -> float:
+        """Seconds since this voice last made a sound: 0 while it is speaking, a very long time if it
+        never has. The bar uses it to tell its own voice in the microphone from the user."""
+        if self._playing:
+            return 0.0
+        return 1e9 if self._quiet_at is None else time.monotonic() - self._quiet_at
+
     def make(self, text: str) -> list[tuple]:
         """All the audio for a line, phrase by phrase (for files and tests)."""
         self._ready.wait(60)
@@ -308,9 +317,12 @@ class NaturalVoice:
             audio, last = self._audio.get()
             try:
                 if audio is not None:
+                    self._playing = True
                     self._play(*audio)
             except Exception:
                 pass
+            if self._playing:
+                self._playing, self._quiet_at = False, time.monotonic()
             if last:
                 self._done_one()
 
@@ -342,6 +354,7 @@ class VoiceService:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({"port": self.port, "token": self.token}), encoding="utf-8")
         self._stop = False
+        self.on_say = None                    # told each line a task speaks (the bar's echo filter)
         threading.Thread(target=self._accept, daemon=True, name="voice-service").start()
 
     def _accept(self) -> None:
@@ -363,6 +376,11 @@ class VoiceService:
                     return
                 if "say" in msg:
                     self.voice.Speak(str(msg["say"])[:2000], 1)
+                    if self.on_say is not None:
+                        try:
+                            self.on_say(str(msg["say"])[:2000])
+                        except Exception:
+                            pass
                     reply = {"ok": True}
                 elif "wait" in msg:
                     reply = {"done": bool(self.voice.WaitUntilDone(int(msg["wait"])))}

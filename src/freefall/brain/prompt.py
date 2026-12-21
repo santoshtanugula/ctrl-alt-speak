@@ -92,6 +92,16 @@ PRACTICE_NOTE = (
 )
 
 
+# Live: "mail" was written "male" 5 times in 5 and "sheet" as "cheat"; the model then said it could not
+# find a "male practice app" and asked the user to clarify, with the Mail window open in front of it.
+HEARD_NOTE = (
+    "\nThe request was usually spoken and written down by a speech model, so a word may be a sound-alike of "
+    "what the user said (\"male\" for \"mail\", \"cheat\" for \"sheet\"), and a name may be spelled oddly. "
+    "Read it by ear and take the meaning that fits what is on screen. Do not ask about, or mention, a "
+    "sound-alike you can resolve yourself."
+)
+
+
 def system_prompt(space: str = "pixels", *, pointer: bool = False, practice: bool = False) -> str:
     """The planner prompt in the coordinate space the model writes.
 
@@ -107,7 +117,7 @@ def system_prompt(space: str = "pixels", *, pointer: bool = False, practice: boo
             "press windows opens Start (then wait 500, type an app name and press return), ", "").replace(
             ", alt+tab switches apps, windows+d shows the desktop", "")
         prompt += PRACTICE_NOTE
-    return prompt + (POINT_PROMPT if pointer else "")
+    return prompt + HEARD_NOTE + (POINT_PROMPT if pointer else "")
 
 
 def build_context(

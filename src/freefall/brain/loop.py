@@ -1698,6 +1698,13 @@ class Brain:
         if close:
             note += ("\nAfter those, full-resolution close-ups of the windows the agent worked in, for reading "
                      "exact values.")
+        if self._said:
+            # Live: "type green tea, then tell me what you typed" was refused 4 times (p=0.00) after
+            # it had typed and spoken: the check only sees the screen, and speech is not on it.
+            note += ("\nFact from the computer itself: the agent said these words out loud to the user "
+                     "(they are not on screen and need not be): " + "; ".join(sorted(self._said)[:6]) +
+                     ". Any part of the task that asks to tell, say, answer or read something out is "
+                     "complete if these words do it. Judge the rest of the task from the screen.")
         answers = await self._decide(
             [dq.step_done()],
             # Judge the task, not the agent's own words: "I cannot find the window"
