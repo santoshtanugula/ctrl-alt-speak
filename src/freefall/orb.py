@@ -264,9 +264,16 @@ class Controller:
     def _drop_echo_start(self, text: str) -> str:
         """Live: the bar's own "Here is History." and the user's next request ran together into one
         phrase, "Here is history. Chotu jumped to demographics.", which then became a task with the
-        echo in it. Leading sentences that are the bar's own words are dropped."""
+        echo in it. A leading sentence that is a line the bar itself said in the last ECHO_S seconds
+        is dropped. How long the voice has been quiet does not count here: the phrase ends with the
+        user's own words, long after the voice stopped (2 of 2 takes)."""
         parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p]
-        while len(parts) > 1 and self._is_echo(parts[0]):
+        now = time.monotonic()
+        own = [w for w, t in getattr(self, "_echo", []) if now <= t + ECHO_S]
+        while len(parts) > 1:
+            key = _plain(parts[0]).split()
+            if not key or not any(key == w.split() or (len(key) >= 2 and _mostly(key, w.split(), 0.75)) for w in own):
+                break
             parts.pop(0)
         return " ".join(parts) if parts else text
 
