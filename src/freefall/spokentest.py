@@ -255,9 +255,9 @@ def bar_main(script_path: str, log_path: str, live: bool = True, voice_dir: str 
         log("heard", text=text, state=self.state, ms=getattr(self.stt, "last_ms", None))
         return await original_heard(self, text)
 
-    def set_(self, state, caption=""):
+    def set_(self, state, caption="", *more, **kw):
         log("state", state=state, caption=caption)
-        return original_set(self, state, caption)
+        return original_set(self, state, caption, *more, **kw)
 
     def tell(self, text):
         log("told", text=text)
@@ -899,7 +899,8 @@ def grab_bar_frames(out: Path, every_ms: int = 100) -> None:
             """Our pointer, glow and show-me ring are windows of this process too: their own pictures."""
             for widget in QtWidgets.QApplication.topLevelWidgets():
                 kind = {pointer.POINTER_TITLE: "pointer", pointer.SHOW_TITLE: "ring",
-                        pointer.GLOW_TITLE: "glow"}.get(widget.windowTitle())
+                        pointer.GLOW_TITLE: "glow",
+                        getattr(pointer, "FLASH_TITLE", "-"): "flash"}.get(widget.windowTitle())
                 if kind is None or not widget.isVisible():
                     continue
                 image = widget.grab().toImage()
@@ -1194,7 +1195,7 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
         "overlay_frames": [{"ms": ms(e["wall"]), "kind": e["kind"], "file": e["file"], "rect": e["rect"],
                             "at": drawn_at(out, e, cache)}
                            for e in events(out / "frames" / "bar" / "index.jsonl") if e.get("kind") in
-                           ("pointer", "ring", "glow")],
+                           ("pointer", "ring", "glow", "flash")],
     }
     yes = [x["end_ms"] for x in said if x["tag"] == "yes"]
     if yes:
