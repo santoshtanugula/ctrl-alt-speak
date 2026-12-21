@@ -675,3 +675,13 @@ def test_a_held_submit_is_remembered_every_turn_until_pressed():
     asyncio.run(brain.run("Fill in the form: name Asha Rao. Then submit it."))
     for call in brain.provider.calls[1:3]:
         assert '"Submit" is still to be pressed' in call["messages"][1].content
+
+
+def test_send_with_nothing_typed_is_held_once_when_the_task_asks_to_write():
+    # Live, twice: Send clicked under an empty New message box; "Press Send?" got a yes; an empty mail went out.
+    script = ["click 300 200\n", 'click 100 100\ntype "Thanks!"\nclick 300 200\n', 'done "ok"\n']
+    brain, gate, decider = _form_brain(0.95, script)
+    gate.label_at = lambda cmd, f: "Send" if cmd.args.get("x") == 300 else ""
+    asyncio.run(brain.run("Reply to Priya saying thanks and send it."))
+    assert brain._fields_held.get("nothing typed") == 1
+    assert gate.pressed == {"send": 1}                 # pressed once, after the reply was typed

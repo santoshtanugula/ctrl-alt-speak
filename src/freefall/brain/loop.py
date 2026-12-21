@@ -1610,6 +1610,22 @@ class Brain:
         the done check afterwards saw the empty field, when the form had already gone.
         Asked at most twice per button, so a wrong "not yet" cannot hold the task forever:
         after that the user decides, as before."""
+        if (not self._wrote and SENDS.search(v.label or "") and WRITES.search(self.task or "")
+                and not self._fields_held.get("nothing typed")):
+            # Live, twice: the model clicked Send under an empty New message box without opening a
+            # reply or typing a word. The user was asked "Press Send?", said yes, and an empty mail
+            # went out. No model is asked here: the computer knows nothing was typed in this task.
+            # Held once only ("send the draft" is a real request): the second press goes to the user.
+            self._fields_held["nothing typed"] = 1
+            self._commit_waiting = v.label
+            self.print(f'nothing typed yet: "{v.label}" held back')
+            self._log("fields_check", label=v.label, p=0.0, closeups=0, held=0, why="nothing typed")
+            return Verdict("deny", (f'"{v.label}" was not pressed: nothing has been typed in this task yet, so '
+                                    "what would go out is empty or not yours. If the task asks you to write or "
+                                    "reply, open the reply or the right box, type it, check the recipient, then "
+                                    f'press "{v.label}". Only if the user asked to send something that is already '
+                                    f'written, press "{v.label}" again'),
+                           v.risk, v.decision_ms, "fields")
         if not self._wrote and not FILLS.search(self.task or ""):
             return v                                    # nothing was filled in: nothing to check
         # A button with no name is labelled by where it was clicked, which moves a few pixels
@@ -1996,6 +2012,8 @@ ACTS = re.compile(r"^\W*(add|save|create|ok|apply|book|schedule|insert|submit|se
 # Words in the user's own request that mean a button has to be pressed for the task to count.
 DEAD_NEAR = 8   # screenshot pixels: clicks this close count as the same spot
 FILLS = re.compile(r"\b(fill|form|field|enter|choose|select|pick)\b", re.I)
+WRITES = re.compile(r"\b(reply|replied|write|wrote|say|saying|said|tell|telling|answer|compose|draft|type)\b", re.I)
+SENDS = re.compile(r"\b(send|submit|post|publish|reply)\b", re.I)   # buttons that send words out
 NEEDS_COMMIT = re.compile(r"\b(send|reply|forward|submit|delete|remove|pay|order|post|publish|book)\b", re.I)
 
 def region_changed(old: Frame, new: Frame, x: float, y: float, half_w: int = 60, half_h: int = 30,
