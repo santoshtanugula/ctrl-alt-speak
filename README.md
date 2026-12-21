@@ -42,3 +42,14 @@ Our own throwaway Chrome window (fresh profile, no sign-in), same capture method
   - 7.8 s to first action, 18.0 s to done, 2 turns.
 
 The tab reads "Web · Practice" in both. The test holds the page title at that name so its window guard, which goes by the exact window title, keeps working after each navigation. A real page would show its own title there.
+
+## real-r3/ and real-r6/: real public pages, read-only (#109 at 5e7d776)
+
+- **real-r3**: on the Wikipedia Hyderabad article, "chotu, scroll down to the History section".
+  - Three scrolls down, then History is on screen (scrollY 1248).
+  - 14.9 s to done, 3 turns.
+- **real-r6**: on DuckDuckGo, "chotu, search for the history of Charminar" / "and open the first result".
+  - It typed the search, then opened the first ordinary result: the Wikipedia Charminar article.
+  - 20.5 s to done, 2 turns.
+
+Same capture and timeline as above. The tab reads "Web · Practice" for the same reason as in real-r1 and real-r2.
