@@ -186,3 +186,25 @@ def test_spot_closeup_marks_the_click_in_model_numbers():
     assert "735 481" in note and pic.width > 700
     pic, note = spot_closeup(f, 1279, 831, NORM1000)        # at the corner: still a full close-up
     assert "999 999" in note and pic.width > 700
+
+
+def test_words_said_just_as_it_finishes_keep_the_task_going():
+    brain, backend = live(['type "Monday"\ndone "ok"\n', 'press ctrl+a\ntype "Tuesday"\ndone "ok"\n'])
+    brain.foreground = lambda: ("pad", "pythonw")
+    said = [[], ["no, make it Tuesday"]]
+    brain.take_words = lambda: said.pop(0) if said else []
+    result = asyncio.run(brain.run("type Monday"))
+    assert result.status == "done"
+    assert typed(backend)[-1] == "Tuesday"
+
+
+def test_a_spoken_answer_is_done_on_the_second_done_without_typing_it():
+    brain, backend = live(['say "It is 5 pm."\ndone "answered"\n', 'done "answered"\n', 'type "It is 5 pm."\n'])
+    brain.foreground = lambda: ("pad", "pythonw")
+    brain.cfg.verify_done = True
+
+    async def never(summary):
+        return 0.0
+    brain._verify_done = never
+    result = asyncio.run(brain.run("what time is it"))
+    assert result.status == "done" and typed(backend) == []
