@@ -299,9 +299,28 @@ def build(rng: random.Random | None = None) -> list[Hard]:
 
 
 # ------------------------------------------------------------------ real runs
+def fit_places(key: str) -> dict:
+    """Window places that fit the screen for the web practice apps. The default places were made
+    for the small Tk apps (about 300 tall): live, the web Mail then hid its Message box and Send
+    below its bottom edge, and the Calendar opened half off the screen, so every run failed on the
+    layout, not on the task. The film scenes' full-height layout, with sizes for the form tasks."""
+    from .demo import _H, _TOP, LAYOUTS
+
+    fit = {**LAYOUTS,
+           "form-mail": {"mail": (560, _H, 27, _TOP), "form": (635, _H, 614, _TOP)},
+           "form": {"form": (898, _H, 191, _TOP)}}
+    return fit.get(key, {})
+
+
 def open_apps(task: Hard, folder: Path, seconds: float):
     from . import winplatform as wp
 
+    if os.environ.get("FREEFALL_WEB_APPS") == "1" and "FREEFALL_PLACES" not in os.environ and fit_places(task.key):
+        os.environ["FREEFALL_PLACES"] = json.dumps(fit_places(task.key))
+        try:
+            return open_apps(task, folder, seconds)
+        finally:
+            os.environ.pop("FREEFALL_PLACES", None)
     procs, files = [], {}
     for app in sorted(task.apps, key=lambda a: a.front):   # the one in front opens last
         data = folder / f"{task.key}-{app.kind}-data.json"

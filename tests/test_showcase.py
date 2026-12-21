@@ -129,3 +129,17 @@ def test_show_me_tasks_pass_only_on_the_right_widget_without_acting(tmp_path):
     assert sh.show_check(task, states, info(ring, denied, said)) == (True, "")
     assert not sh.show_check(task, states, info())[0]                      # nothing shown
     assert not sh.show_check(task, {"mail": {}}, info(ring))[0]            # app gave no box: never a pass
+
+
+def test_web_practice_windows_fit_the_screen_for_the_live_scenes():
+    """The Tk-sized places hid the web Mail's Send and put the Calendar half off the screen."""
+    from freefall import showcase
+    from freefall.demo import BAND
+
+    for key in ("reply", "cal-from-mail", "form-mail", "form"):
+        places = showcase.fit_places(key)
+        assert places, key
+        for kind, (w, h, x, y) in places.items():
+            assert y >= BAND and x >= 0, (key, kind)
+            assert x + w <= 1280 and y + h + 31 <= 672, (key, kind)      # inside the 1280 x 672 design stage
+    assert showcase.fit_places("not-a-task") == {}
