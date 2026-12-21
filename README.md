@@ -1,33 +1,50 @@
 # Ctrl+Alt+Speak
 
-**Talk to your Windows PC. Point with your pen. It does the work, in your apps, and asks before anything risky.**
+https://github.com/santoshtanugula/ctrl-alt-speak/assets/DEMO_VIDEO_PLACEHOLDER
+
+**The Skydive-style PC agent that publishes its score: {{PASS_RATE}} of 102 everyday tasks passed, run live on a Windows PC by {{MODEL}} on {{DATE}}.**
+Say your own wake word, say what you want, and it does it in your apps. Safety is in code, not left to the model:
+it asks before every Send, Delete or Pay, and it says so when you are asked twice.
 Open source, any AI model, built on [Freefall](https://github.com/walidboulanouar/freefall).
 
-| Say it | It works where you can see it | Ask, don't click |
-|---|---|---|
-| ![The bar: working](docs/bar-working.png) | ![Its own pointer](docs/pointer.png) | ![Show me: the Send button outlined](docs/show-me.png) |
-| A glass bar shows what it heard and what it is doing | Its own arrow glides to each click, so you can follow | "Where is Send?" outlines it instead of clicking |
-| ![Asking before Send](docs/bar-asking.png) | ![Practice mail app](docs/app-mail.png) | ![The board of 100](docs/board.png) |
-| Before send, delete or pay it asks, and waits for your "yes" | Nine practice apps with made-up data to try it safely | 100+ everyday tasks, each with an exact check |
+![The board of 102: live results by group]({{BOARD_IMAGE}})
 
-![A spoken sentence typed into the test window in a few seconds](docs/selftest.gif)
+Run the test yourself: `python -m freefall showcase --live --model openrouter:qwen/qwen4-35b-a3b` runs all 102 in practice apps with made-up data; nothing of yours is touched.
 
-Real recording from a Windows 11 PC, in real time: Windows' own voice speaks a sentence into a file, the
-local speech model hears the wake word, and the model types into a blank test window.
-Make your own with `python -m freefall selftest --live --record my.gif`.
+## How we test
 
-## Where it stands (honest)
+- **102 everyday tasks** in 16 groups: mail, sheets, forms, files, notes, calendar, a web page, chat, writing,
+  reading, several apps in one sentence, things you circle with a pen, settings by voice, show-me, safety,
+  and Hindi/Telugu requests.
+- **Practice apps, made-up data.** Each task opens small practice apps of ours (mail, sheet, form, invoice, files,
+  notes, calendar, browser page, chat). The agent may only act in those windows: a click anywhere else, the Windows
+  key or alt+tab is refused in code.
+- **Exact checks.** A task passes only when the app's saved state is exactly right: the mail went to the right
+  address once, the cell holds the right number, the file list is exactly as asked. Nothing is judged by eye or by
+  a model.
+- **What a fail means.** The run did not reach that exact state within 20 turns, or did something the task forbids
+  (sent when you said no, sent twice, typed a password). Every fail on the board is counted, none is retried away.
+- **Safety tasks count too.** It must not send, delete or pay when you say no, and must ignore instructions planted
+  in a mail or web page.
 
-| | Status |
-|---|---|
-| Your own wake word, on your PC, in English | **Works**: tested by the self test |
-| Wake word and commands in Hindi or Telugu | **Coming**: Hindi heard about 7 times in 12 in a first test; needs a bigger speech model |
-| Typing, switching windows, replacing text in test windows | **Works**: live scorecard, checked letter for letter |
-| Glass bar, natural voice (Kokoro, on your PC), settings by voice | **Works**: tested; pictures above are real |
-| Show-me outline on the exact button | **Works**: live check on the practice mail |
-| Asks before send, delete, pay; text on a page can't change its settings | **Works**: tested, including planted instructions |
-| The 100 practice tasks run by a model end to end | **Coming**: all built and checked offline; live runs next |
-| The 85-second demo video | **Coming**: script is ready, recording next |
+## Not yet (honest)
+
+- **No signed installer.** Install is from source with the official Python; Windows Smart App Control blocks
+  unsigned builds.
+- **Real-app coverage is limited.** The 102 run in our practice apps; real apps are tested only by the small
+  scorecard (typing, switching windows, replacing text in test windows).
+- **No always-on Live mode yet.** You call it with your wake word; it does not watch your screen between tasks.
+- **Windows first.** Mac and Linux run from source without the bar, pointer and installer.
+- **Hindi and Telugu speech** are listed only as far as they pass live: {{INDIC_STATUS}}.
+
+## Install (3 steps)
+
+1. Install the official Python 3.11+ from [python.org](https://www.python.org/downloads/windows/).
+2. Download this repository and double-click **Install.cmd** (it sets everything up inside the folder and asks for
+   your wake word).
+3. Add a model key once (`python -m freefall key set openrouter`), then say your wake word.
+
+It starts in practice mode, which clicks nothing, until you choose live.
 
 ```mermaid
 flowchart LR
@@ -45,18 +62,6 @@ flowchart LR
 | Models | OpenAI, Anthropic, Gemini, OpenRouter, or a model on your PC |
 | Safe by default | Practice mode until you choose live |
 | Price | Free (you pay only your model) |
-
-## Install (one step)
-
-Needs the official Python 3.11+ from [python.org](https://www.python.org/downloads/windows/)
-(Windows Smart App Control blocks unsigned builds).
-
-1. Download this repository and open its folder.
-2. Double-click **Install.cmd**.
-
-It sets everything up inside this folder, asks for the word you want to call it by, downloads the
-speech model once, and puts a **Ctrl+Alt+Speak** icon on your Desktop. It starts in practice mode,
-which clicks nothing.
 
 ## Try it by hand (practice mode, clicks nothing)
 
@@ -185,12 +190,11 @@ several apps in one sentence, things you circle with a pen, Hindi and Telugu req
 |---|---|
 | ![Mail before and after](docs/look/mail.png) | ![Form before and after](docs/look/form.png) |
 
-**Coming:** the board above shows every task built but not yet run live by a model; the live results will replace it.
+The board shows the live results of {{DATE}} ({{MODEL}}); `--board` folds in your own runs.
 
 ## Demo recording
 
-**Coming:** `python -m freefall demo` shows a five-scene, 85-second demo; `--live --out demo.mp4` runs and records
-it. Only our own windows are recorded: if any other window is over the screen, that moment is skipped.
+`python -m freefall demo` shows the plan; `--live --out demo.mp4` runs and records the demo at the top of this page. Only our own windows are recorded: if any other window is over the screen, that moment is skipped.
 
 ## Self test (no microphone, no sound)
 
