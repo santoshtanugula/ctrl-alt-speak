@@ -47,13 +47,13 @@ def _plain(line: str) -> str:
     return " ".join("".join(ch if ch.isalnum() else " " for ch in line.casefold()).split())
 
 
-def _mostly(heard: list[str], spoken: list[str]) -> bool:
+def _mostly(heard: list[str], spoken: list[str], share: float = 0.6) -> bool:
     """Most of the heard words are words of the spoken line, give or take how the speech model
     wrote them ("typed" came back as "type", "green tea" as "Grantier")."""
     from difflib import SequenceMatcher
 
     hits = sum(1 for h in heard if any(h == s or SequenceMatcher(None, h, s).ratio() >= 0.75 for s in spoken))
-    return hits / len(heard) >= 0.6
+    return hits / len(heard) >= share
 
 
 def say_caption(words) -> str:
@@ -143,7 +143,9 @@ class Controller:
                 continue
             if key == w or w in key or (part and key in w):
                 return True
-            if part and _mostly(heard, w.split()):
+            # While the voice is known to be sounding, what the microphone hears is mostly the voice:
+            # "I typed hello" came back as "I typed a low." (2 of 4 words) and became a step.
+            if part and _mostly(heard, w.split(), 0.4 if self.voice_quiet is not None else 0.6):
                 return True
         return False
 
@@ -268,7 +270,10 @@ class Controller:
             # Live: the task asked "could you clarify?" and ended; the user's answer, said without
             # the wake word, was dropped. Right after a task the conversation is still open.
             hit = Hit("", text.strip(), text, 1.0)
-        self._follow_until = 0.0
+        if hit is not None:
+            # Only a phrase that is taken closes the window: live, the bar's own "Done." came back
+            # through the microphone first and closed it before the user had spoken.
+            self._follow_until = 0.0
         if hit is None:
             return
         if not hit.command:

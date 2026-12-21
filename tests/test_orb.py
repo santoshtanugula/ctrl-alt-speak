@@ -487,3 +487,16 @@ def test_right_after_a_task_the_next_phrase_needs_no_wake_word():
     asyncio.run(go())
     assert started[:1] == ["open the male app"]
     assert started[1:] in ([], ["open the mail app please"])   # taken when it lands inside the window
+
+
+def test_an_echo_does_not_close_the_follow_up_window_and_a_garbled_echo_is_still_echo():
+    c, views, tasks, started = setup("Chotu, open notepad")
+    c.voice_quiet = lambda: 0.5
+    c._own_words("I typed hello")
+    assert c._is_echo("I typed a low.")
+    c._own_words("Done.")
+    import time as _t
+    c._follow_until = _t.monotonic() + 5
+    c.state = orb.LISTENING
+    asyncio.run(c.heard("Done."))
+    assert c._follow_until > 0                          # still open for the user
