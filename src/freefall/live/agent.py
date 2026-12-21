@@ -26,7 +26,7 @@ from PIL import Image, ImageChops
 from ..commands import POINTER, Command, Rejected, parse_line
 from ..decide.base import Question
 from ..types import Frame, ToolSpec
-from .base import LiveBackend, LiveEvent, Usage
+from .base import LiveBackend, LiveEvent, Usage, resample_pcm16
 from .resolve import Found, Resolver
 
 LIVE_PROMPT = """You are Freefall, a voice and screen assistant on the user's Mac. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
@@ -171,10 +171,13 @@ class LiveAgent:
         self.agent_text = ""
         self.user_text = ""
         self.closed = False
+        # The mic's sample rate (the Mac client sent 24 kHz; the Windows bar hears at 16 kHz).
+        self.in_rate = 24000
+        self.prompt = LIVE_PROMPT
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
-        await self.backend.connect(LIVE_PROMPT, TOOLS)
+        await self.backend.connect(self.prompt, TOOLS)
         self.metrics.started_t = self.s.clock.now()
         self.loops = [
             asyncio.create_task(self._events()),
@@ -207,10 +210,11 @@ class LiveAgent:
             pcm = await self.audio_q.get()
             if pcm is None:
                 return
-            self.metrics.audio_s += len(pcm) / 2 / 24000
+            self.metrics.audio_s += len(pcm) / 2 / self.in_rate
             if voiced(pcm):
                 self.last_voice_t = self.s.clock.now()
-            await self.backend.send_audio(pcm, 24000)
+            want = getattr(self.backend, "audio_rate", self.in_rate) or self.in_rate
+            await self.backend.send_audio(resample_pcm16(pcm, self.in_rate, want), want)
 
     def frame_gap(self) -> float:
         """Seconds between frames right now (see __init__)."""
@@ -222,7 +226,9 @@ class LiveAgent:
     async def _frames(self) -> None:
         """Change-gated frames at <= the backend's fps (paced by activity);
         crops of small changes for backends that bill each image separately."""
-        ring = self.s.ring
+        # What the model may see can be narrower than what the resolver uses (Windows: only the
+        # window in front, never a never-look app, only practice windows in practice runs).
+        ring = getattr(self.s, "send_ring", None) or self.s.ring
         last_seq, last_sent, prev = 0, -1e9, None
         while True:
             f = await ring.wait_for(lambda f: f.seq > last_seq, timeout=5)
@@ -236,6 +242,8 @@ class LiveAgent:
             while (wait := self.frame_gap() - (time.monotonic() - last_sent)) > 0:
                 await asyncio.sleep(min(wait, 0.1))
             f = ring.newest()
+            if f is None:                 # withheld (never-look app or not a practice window in front)
+                continue
             last_seq = f.seq
             try:
                 with Image.open(BytesIO(f.jpeg)) as im:

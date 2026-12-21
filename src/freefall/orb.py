@@ -113,6 +113,35 @@ class Controller:
         self._listening: asyncio.Task | None = None
         self._waiting: tuple[Hit, float] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
+        # Live mode: after the wake word a realtime model hears the rest and acts while the user is
+        # still talking. live_runner(text) starts it (a process that reads the mic on its stdin).
+        self.live_runner: Callable[[str], object] | None = None
+        self._peek: asyncio.Task | None = None
+
+    def _live(self) -> bool:
+        t = self.task
+        return t is not None and getattr(t, "live", False) and t.poll() is None
+
+    def _feed_live(self, pcm: bytes) -> None:
+        """The bar's own mic, passed on to the live session (16 kHz PCM16)."""
+        if not self._live():
+            return
+        try:
+            self.task.stdin.write(pcm)
+            self.task.stdin.flush()
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def open_live(self, text: str, heard_so_far: bytes = b"") -> None:
+        """The wake word was heard: open the live session and hand it what was said so far.
+        Nothing reached the live model before this."""
+        if self.live_runner is None or self._live():
+            return
+        self.task = self.live_runner(text)
+        self.task.live = True
+        self._set(WORKING, "Listening\nLive")
+        self._feed_live(heard_so_far)
+        asyncio.get_running_loop().create_task(self._watch(self.task))
 
     def _set(self, state: str, caption: str = "") -> None:
         self.state = state
@@ -246,6 +275,8 @@ class Controller:
         chunks = None
         try:
             chunks = self.mic()
+            if self.live_runner is not None:
+                chunks = self._tee(chunks)
             async for pcm, rate in utterances(chunks):
                 await self.heard(await self.stt.transcribe(pcm, rate))
         except asyncio.CancelledError:
@@ -260,6 +291,43 @@ class Controller:
                     await close()
                 except Exception:
                     pass
+
+    async def _tee(self, chunks):
+        """Live mode: every mic chunk also goes to an open live session, and while the user talks,
+        the start of the phrase is written down early so the wake word opens the session mid-phrase
+        (the request is then heard live, not after the phrase ends)."""
+        from .live.agent import voiced
+
+        seg, quiet, last_peek = bytearray(), 0.0, 0.0
+        async for pcm, rate in chunks:
+            if self._live():
+                self._feed_live(pcm)
+                seg.clear()
+            elif voiced(pcm, 0.01):
+                seg += pcm
+                quiet = 0.0
+                said = len(seg) / 2 / rate
+                if said >= PEEK_FIRST_S and said - last_peek >= PEEK_EVERY_S and (self._peek is None or self._peek.done()):
+                    last_peek = said
+                    self._peek = asyncio.get_running_loop().create_task(self._peek_wake(bytes(seg), rate))
+            elif seg:
+                seg += pcm
+                quiet += len(pcm) / 2 / rate
+                if quiet > 0.6:
+                    seg.clear()
+                    last_peek = 0.0
+            yield pcm, rate
+
+    async def _peek_wake(self, pcm: bytes, rate: int) -> None:
+        if self.state in (WORKING, ASKING) or self._live():
+            return
+        try:
+            text = await self.stt.transcribe(pcm, rate)
+        except Exception:
+            return
+        hit = self.wake.match(self._drop_echo_start(text))
+        if hit is not None and not self._live() and self.state not in (WORKING, ASKING):
+            self.open_live(hit.command or "", pcm)
 
     def _drop_echo_start(self, text: str) -> str:
         """Live: the bar's own "Here is History." and the user's next request ran together into one
@@ -287,6 +355,11 @@ class Controller:
             reply = said(hit.command if hit and hit.command else text)
             if reply is not None:
                 self._answer(reply)
+            return
+        if self.state == WORKING and self._live():
+            # The live model hears it all itself; here only "stop" counts.
+            if says_stop(hit.command if hit else text):
+                self.stop_task("Stopped.")
             return
         if self.state == WORKING:
             words = hit.command if hit else text
@@ -318,6 +391,9 @@ class Controller:
             return
         if says_stop(hit.command):
             self._set(LISTENING)
+            return
+        if self.live_runner is not None:
+            self.open_live(hit.command)        # the phrase ended before the early look found the wake word
             return
         if self.marker is not None and hit.command.casefold().strip(" .!") in MARK_WORDS:
             self.start_mark()
@@ -765,6 +841,9 @@ def change_voice(name: str, sample: bool = False) -> None:
         start_voice.service = None
 
 
+PEEK_FIRST_S, PEEK_EVERY_S = 0.9, 0.7   # live mode: write down the phrase so far at 0.9 s, then every 0.7 s
+
+
 def task_options(result, speak: bool = True) -> list[str]:
     """How the icon starts a task. Without `speak` answers are only shown next to the dot."""
     return ["--confirm-by", "voice", *(["--speak"] if speak else []), "--result-file", str(result)]
@@ -807,7 +886,7 @@ async def metered(chunks, level: dict):
 
 
 def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_file: str | None = None,
-        speak: bool = True) -> int:
+        speak: bool = True, live_mode: bool = False, live_model: str | None = None) -> int:
     from .audio.localwhisper import LocalWhisperSTT, download_model, have_model
     from .audio.sources import mic_chunks
     from .audio.wake_cli import start_task
@@ -861,6 +940,19 @@ def run(live: bool = False, mic_device=None, start_listening: bool = True, mic_f
                                     marker=marker, take_mark=mark.take,
                                     instant=lambda text: press_now(text, live=live))
     control.mark_pending = mark.pending
+    if live_mode:
+        def live_runner(text):
+            import tempfile
+
+            result = Path(tempfile.gettempdir()) / f"ctrl-alt-speak-result-{time.time_ns()}.json"
+            extra = task_options(result, speak) + ["--no-instant", "--live-session", "--live-audio", "-"]
+            if live_model:
+                extra += ["--live-model", live_model]
+            task = start_task(text or "Live session", live=live, extra=extra, stdin=subprocess.PIPE)
+            task.result_file = result
+            return task
+
+        control.live_runner = live_runner
 
     def work() -> None:
         icon.views.put(View(ASLEEP, "Loading…"))

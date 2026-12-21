@@ -65,7 +65,7 @@ def says_stop(text: str) -> bool:
     return 0 < len(words) <= 3 and any(w in STOP_WORDS for w in words)
 
 
-def start_task(command: str, live: bool, extra: list[str] | None = None):
+def start_task(command: str, live: bool, extra: list[str] | None = None, stdin=None):
     """Run one spoken command as a normal `run` in its own process (so a spoken
     "stop" can end it). Without live it only prints what it would do."""
     import subprocess
@@ -92,6 +92,7 @@ def start_task(command: str, live: bool, extra: list[str] | None = None):
         except OSError:
             log = None
     task = subprocess.Popen(cmd, env={**os.environ, ID_ENV: confirm_id, "PYTHONIOENCODING": "utf-8"},
+                            **({"stdin": stdin} if stdin is not None else {}),
                             **({"stdout": log, "stderr": subprocess.STDOUT} if log else {}))
     task.confirm_id = confirm_id  # how the icon finds this task's yes/no question
     return task

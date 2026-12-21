@@ -1827,7 +1827,8 @@ class Brain:
         return p
 
     # -------------------------------------------------------------------- run
-    async def run(self, task: str) -> RunResult:
+    def begin(self, task: str) -> None:
+        """Fresh per-task state (also for live mode's direct lines, which have no turns)."""
         self.task = task
         self._mark_address()
         self._said = set()
@@ -1855,13 +1856,42 @@ class Brain:
         self._worked_ids = {}
         self._wrote = []
         self._nudged = set()
-        start = self.clock.now()
         active = self.tasks.active()
         if active is None or active.title.strip() != task.strip():
             # A task left active by an earlier run must not pose as this one
             # (the planner was shown "show me a dry run" during a Notepad task).
             active = self.tasks.add(task, activate=True)
         self._task_id = active.id
+
+    async def raw(self, lines: list[str]) -> list[str]:
+        """Live mode's `act`: command lines run through the same safety gate and executor as a
+        task's lines (ask before Send/Delete/Pay, the practice-window guard, the never-look list).
+        Returns one status per line run; it stops at the first that is not ok."""
+        frame = self.ring.newest()
+        if frame is None:
+            return ["error: no screen frame"]
+        if not getattr(self, "task", None):
+            self.begin("Live session")
+        self.interrupted.clear()
+        out: list[str] = []
+        for i, line in enumerate(lines, 1):
+            cmd = parse_line(line, width=frame.width, height=frame.height)
+            if not isinstance(cmd, Command):
+                out.append(f"{line} (error: not a command)")
+                break
+            n = len(self.confirmed)
+            t = self.clock.now()
+            await self._dispatch(cmd, ActionTiming(1, i, cmd.raw, frame.t, t, t, t, t), frame)
+            new = self.confirmed[n:] or [f"{cmd.as_written} (no result)"]
+            out += new
+            if any(w in new[-1] for w in ("denied", "error", "skipped", "failed")):
+                break
+            frame = self.ring.newest() or frame
+        return out
+
+    async def run(self, task: str) -> RunResult:
+        start = self.clock.now()
+        self.begin(task)
         first = await self.ring.wait_first(timeout=5.0)
         if first is None:
             return RunResult("error", error="no frames captured (Screen Recording permission?)")

@@ -556,6 +556,18 @@ async def _run_async(args, cfg: Config) -> int:
         else:
             out("input tap on: Esc twice within 1 s stops everything" + ("; your input pauses the agent" if live else ""))
 
+    if getattr(args, "live_session", False):
+        try:
+            return await _live_session(args, cfg, brain, ring, capturer, clock, out, wire_id, speaker, decider, tele)
+        finally:
+            executor.release_all()
+            capturer.stop()
+            if monitor:
+                monitor.stop()
+            await aclose_all()
+            tele.close()
+            tasks.close()
+
     task_text = args.text
     voice_task = None
     try:
@@ -621,6 +633,131 @@ async def _run_async(args, cfg: Config) -> int:
     tasks.close()
     ok = {"done", "max_turns"} | ({"unverified"} if not live else set())  # dry-run cannot verify
     return 0 if result.status in ok else 1
+
+
+LIVE_MODELS = ("gemini-live:gemini-4-live", "gemini-live:gemini-3.8-live")
+
+
+async def _live_session(args, cfg: Config, brain, ring, capturer, clock, out, wire_id, speaker, decider, tele) -> int:
+    """Live mode: one realtime session, opened by the bar after its wake word (nothing is streamed
+    to the model before that). It ends after --live-quiet-s without speech, on "stop" (the bar ends
+    this process) or on Esc twice."""
+    import json as _json
+
+    from . import taskwire
+    from .live import LiveAgent, Resolver, make_backend
+    from .live.agent import voiced
+    from .live.winhost import MIC_RATE, WINDOWS_PROMPT, FrontRing, WinLiveSession, ax_elements, latency, pcm_source
+
+    brain.space = "pixels"                     # the resolver gives frame pixels
+    if hasattr(brain.gate, "grid"):
+        brain.gate.grid = False
+    only = [t for t in os.environ.get("FREEFALL_ONLY_WINDOWS", "").split("|") if t]
+    never = list(cfg.exclude_bundle_ids)
+
+    def front():
+        if sys.platform != "win32":
+            return None
+        from .winplatform import foreground_hwnd, foreground_window, window_rect
+
+        fw, h = foreground_window(), foreground_hwnd()
+        if fw is None or not h:
+            return None
+        from .neverlook import is_blocked
+
+        if is_blocked(fw[1], never):
+            return None
+        return fw[0], window_rect(h)
+
+    def allowed(title: str) -> bool:
+        return title in only if only else True
+
+    async def ax_query():
+        frame = ring.newest()
+        if frame is None or sys.platform != "win32":
+            return None
+        from .controls import front_controls
+
+        return ax_elements(await asyncio.get_running_loop().run_in_executor(None, front_controls), frame)
+
+    def status(title, detail=""):
+        if wire_id:
+            taskwire.write_status(wire_id, title, detail)
+
+    log = open(tele.path.with_suffix(".live.jsonl"), "w", encoding="utf-8") if tele.path else None  # noqa: SIM115
+    session = WinLiveSession(brain, ring, clock, send_ring=FrontRing(ring, front, allowed), on_status=status,
+                             on_say=(speaker.say if speaker is not None else None), log=log)
+    specs = [args.live_model] if args.live_model else list(LIVE_MODELS)
+    agent, why = None, ""
+    for spec in specs:
+        try:
+            backend = make_backend(spec, cfg, silence_ms=cfg.live_silence_ms if hasattr(cfg, "live_silence_ms") else 300)
+            candidate = LiveAgent(session, backend, Resolver(ax_query, None, ring.newest, chooser=decider), decider)
+            candidate.in_rate = MIC_RATE
+            candidate.prompt = WINDOWS_PROMPT
+            await candidate.start()
+            agent = candidate
+            break
+        except Exception as exc:
+            why = f"{spec}: {exc}"[:300]
+            out(f"live: {why}")
+    if agent is None:
+        status("Live mode could not start", why[:80])
+        _live_result(args, "error", why, {})
+        return 1
+    out(f"live: {agent.backend.name} on; nothing was sent before the wake word")
+    status("Listening", "Live")
+    frames: list[tuple[float, bool]] = []
+    last_seq = 0
+    quiet_since = time.monotonic()
+    speaking, last_voice = False, 0.0
+    ended = "quiet"
+    try:
+        async for pcm in pcm_source(args.live_audio):
+            agent.feed_audio(pcm)
+            if voiced(pcm):
+                quiet_since = time.monotonic()
+                speaking, last_voice = True, clock.now()
+            elif speaking and time.monotonic() - quiet_since > 0.3:
+                speaking = False                   # end of speech, as the mic heard it (for the latency)
+                session.events.append({"t": round(last_voice, 3), "kind": "live.activity", "who": "mic",
+                                       "active": False})
+            f = ring.newest()
+            if f is not None and f.seq != last_seq:
+                last_seq = f.seq
+                frames.append((f.t, bool(f.changed)))
+            if brain.killswitch.stopped:
+                ended = "stopped"
+                break
+            if agent.tasks or brain.interrupted.is_set():
+                quiet_since = max(quiet_since, time.monotonic() - 1)
+            if time.monotonic() - quiet_since > args.live_quiet_s:
+                break
+        else:
+            ended = "mic closed"
+    finally:
+        summary = agent.summary()
+        await agent.close()
+        if log:
+            log.close()
+    lat = latency(session.events, session.acts, frames)
+    report = {**summary, **lat, "ended": ended, "acts": len(session.acts)}
+    out("live: " + _json.dumps(report, default=str))
+    tele.event("live_done", **{k: v for k, v in report.items() if k != "usage"})
+    _live_result(args, "done", "", report)
+    return 0
+
+
+def _live_result(args, status: str, error: str, report: dict) -> None:
+    if getattr(args, "result_file", None):
+        import json as _json
+
+        try:
+            Path(args.result_file).write_text(_json.dumps({
+                "status": status, "summary": "", "error": error, "said": [], "turns": 0, "live": report},
+                default=str), encoding="utf-8")
+        except OSError:
+            pass
 
 
 async def _voice_start(args, cfg: Config, decider, brain, out):
@@ -846,6 +983,8 @@ def cmd_orb(args) -> int:
         return bar.demo(args.seconds or 14.0) if bar.available() else orb.demo(args.seconds or 12.0)
     device = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
     return orb.run(live=args.live, mic_device=device, start_listening=not args.asleep, mic_file=args.mic_file,
+                   live_mode=getattr(args, "live_mode", False) or os.environ.get("FREEFALL_LIVE_MODE") == "1",
+                   live_model=getattr(args, "live_model", None),
                    speak=not args.no_voice)
 
 
@@ -1399,6 +1538,14 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--yes-live", action="store_true", help="skip the interactive live-mode confirmation")
     r.add_argument("--speak", action="store_true", help="say the assistant's short lines aloud (Windows voice)")
     r.add_argument("--result-file", help="write a small JSON summary of the run here (used by the floating icon)")
+    r.add_argument("--live-session", action="store_true",
+                   help="live mode: a realtime model hears the mic and sees the window in front, and acts "
+                        "while you speak (started by the bar after its wake word)")
+    r.add_argument("--live-audio", default="-",
+                   help="live mode's mic: '-' raw PCM16 16 kHz on standard input (the bar), or a WAV file")
+    r.add_argument("--live-model", default=None,
+                   help="live model, vendor:model (default gemini-live:gemini-4-live, then gemini-3.8-live)")
+    r.add_argument("--live-quiet-s", type=float, default=20.0, help="close the live session after this long without speech")
     r.add_argument("--mark", metavar="L,T,R,B", help="area of the screen the user circled, in screen pixels")
     r.add_argument("--confirm-by", choices=["terminal", "voice"], default="terminal",
                    help="who is asked before a risky step: this terminal, or the floating icon by voice")
@@ -1546,6 +1693,10 @@ def build_parser() -> argparse.ArgumentParser:
     ob.add_argument("--mic", help="microphone number or name")
     ob.add_argument("--no-voice", action="store_true", help="do not talk back: answers are only shown next to the dot")
     ob.add_argument("--mic-file", help="play this sound file once in place of the microphone (for trying it silently)")
+    ob.add_argument("--live-mode", action="store_true",
+                    help="after the wake word, a realtime model hears the rest and acts while you speak "
+                         "(nothing is sent to it before the wake word)")
+    ob.add_argument("--live-model", help="live model, vendor:model (default gemini-live:gemini-4-live)")
     ob.add_argument("--demo", action="store_true", help="only show the icon cycling through its states")
     ob.add_argument("--seconds", type=float, help="demo: how long")
     ob.set_defaults(func=cmd_orb)

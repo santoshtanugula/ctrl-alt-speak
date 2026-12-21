@@ -138,6 +138,16 @@ in, so you can follow it. Ask "where is the Send button?" and it outlines it ins
 |---|---|
 | ![The pointer](docs/pointer.png) | ![Show me](docs/show-me.png) |
 
+## Live mode (acts while you are still speaking): in testing
+
+Start the bar with `--live-mode`. After you say the wake word, a realtime model (Gemini Live) hears the rest of your request and sees the window in front, and it starts acting before you finish the sentence. Corrections like "no, Demographics, not History" are followed mid-action.
+
+- **Nothing before the wake word.** Until the bar hears "Chotu" on this PC, no sound and no picture leaves it. That is the difference from always-on assistants.
+- **The window in front only.** The model sees only the window in front. A never-look app shows nothing, and in practice runs nothing but the practice windows is shown.
+- **Same safety as a task.** Every click and key goes through the same safety gate as a task. Send, Delete and Pay are asked about first.
+- **When it closes.** The session closes after 20 s without speech, on "stop", or on Esc twice.
+- **Voice.** Replies are spoken in the bar's own voice.
+
 ## Circle it and say it
 
 Double-tap the bar (or say "chotu, look here"), circle something with your pen or mouse, then say
