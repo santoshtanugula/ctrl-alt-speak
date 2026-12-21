@@ -41,6 +41,7 @@ class Scenario:
     check: str = ""                 # see CHECKS
     voice: str = "kokoro"           # or "windows"
     timeout: float = 150.0
+    urls: tuple = ()                # window "web": the pages to open first, in order (the last stays)
 
 
 def say(text: str, tag: str = "", voice: str = "kokoro") -> dict:
@@ -96,6 +97,33 @@ def scenarios() -> list[Scenario]:
                   say("Say thanks, the venue looks great.", "more"), quiet(1.5), say("And send it.", "more"),
                   until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
                   until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="venue",
+                 timeout=180),
+        # real public web pages, read-only, in our own throwaway Chrome (window "web")
+        Scenario("r1-wiki-search", "chotu / open wikipedia / and search for Charminar",
+                 [say("Chotu."), quiet(1.0), say("Open Wikipedia.", "cmd"), quiet(1.5),
+                  say("And search for Charminar.", "more")], window="web", check="url:/wiki/Charminar",
+                 urls=("about:blank",), timeout=150),
+        Scenario("r2-wiki-answer", "on Wikipedia: chotu, search for Hyderabad / and tell me which state it is in",
+                 [say("Chotu, search for Hyderabad.", "cmd"), quiet(1.5),
+                  say("And tell me which state it is in.", "more")], window="web", check="said:telangana",
+                 urls=("https://en.wikipedia.org/wiki/Main_Page",), timeout=150),
+        Scenario("r3-wiki-scroll", "on the Charminar article: chotu, scroll down to the history section",
+                 [say("Chotu, scroll down to the history section.", "cmd")], window="web", check="history-in-view",
+                 urls=("https://en.wikipedia.org/wiki/Charminar",), timeout=120),
+        Scenario("r4-wiki-show", "on the Charminar article: chotu, show me where the search box is",
+                 [say("Chotu, show me where the search box is.", "cmd")], window="web", check="ring-search",
+                 urls=("https://en.wikipedia.org/wiki/Charminar",), timeout=120),
+        Scenario("r5-hn-read", "on Hacker News: chotu, read me the top headline",
+                 [say("Chotu, read me the top headline.", "cmd")], window="web", check="said-hn-top",
+                 urls=("https://news.ycombinator.com/",), timeout=120),
+        Scenario("r6-ddg-open", "on DuckDuckGo: chotu, search for weather in Hyderabad / and open the first result",
+                 [say("Chotu, search for weather in Hyderabad.", "cmd"), quiet(1.5),
+                  say("And open the first result.", "more")], window="web", check="left-ddg",
+                 urls=("https://duckduckgo.com/",), timeout=150),
+        Scenario("r7-back-talk", "on the Charminar article: chotu, go back / it ends / 2 s, no wake word: now open the talk page",
+                 [say("Chotu, go back.", "cmd"), until("idle", 60), quiet(2.0),
+                  say("Now open the talk page.", "more"), until("idle", 90)], window="web", check="url:/wiki/Talk:",
+                 urls=("https://en.wikipedia.org/wiki/Main_Page", "https://en.wikipedia.org/wiki/Charminar"),
                  timeout=180),
         # after a task ends, the next phrase needs no wake word for a few seconds
         Scenario("s12-follow-up", "type hello, it ends, 2 s later: now add the word world (no wake word)",
@@ -400,6 +428,8 @@ def check(sc: Scenario, pad: str, states: dict, bar: list[dict], run_log: str, t
         if pad_later is not None and pad_later != pad:
             return False, f"the pad kept growing after the stop: {len(pad)} -> {len(pad_later)} characters"
         return True, f"stopped; pad holds {len(pad)} characters"
+    if sc.window == "web":
+        return web_check(sc, states.get("web") or {}, bar, run_log, trace)
     if sc.check == "venue":
         ok, why = check(Scenario("", "", [], check="sent"), pad, states, bar, run_log, trace)
         body = (((states.get("mail") or {}).get("sent") or [{}])[0].get("body") or "")
@@ -474,6 +504,9 @@ def open_window(sc: Scenario, folder: Path, seconds: float):
         task = score.Task(sc.key, sc.name, "", [score.Pad("pad", TITLE, front=True)], {})
         procs, files = score.open_pads(task, folder, seconds)
         return procs, files, [TITLE]
+    if sc.window == "web":
+        web = Web.open(sc.urls, folder)
+        return [web], {}, [WEB_WINDOW]
     from types import SimpleNamespace
 
     from . import demo, demodesk, showcase
@@ -482,6 +515,162 @@ def open_window(sc: Scenario, folder: Path, seconds: float):
     task = SimpleNamespace(key=sc.key, apps=[showcase.App("mail", mail_inbox(), front=True)])
     procs, files = showcase.open_apps(task, folder, seconds)
     return procs, files, [demodesk.TITLES["mail"]]
+
+
+# ---- real web pages, read-only, in our own throwaway Chrome ----
+WEB_PAGE = "Web · Practice"
+WEB_WINDOW = WEB_PAGE + " - Google Chrome"
+CDP_PORT = 9333
+# The run's window guard goes by the exact window title, and a real page names the window after
+# itself (it changes at every click). The page's title is held at one name, in this window only.
+PIN_TITLE = """(() => { const T = %s;
+  try { Object.defineProperty(Document.prototype, 'title', {get() { return T; }, set(v) {}, configurable: true}); } catch (e) {}
+  const fix = () => { const r = document.documentElement; if (!r) return;
+    let t = document.querySelector('title');
+    if (!t) { t = document.createElement('title'); (document.head || r).appendChild(t); }
+    if (t.textContent !== T) t.textContent = T; };
+  new MutationObserver(fix).observe(document, {subtree: true, childList: true, characterData: true});
+  fix(); document.addEventListener('DOMContentLoaded', fix); })();""" % json.dumps(WEB_PAGE)
+
+READ_PAGE = r"""(() => {
+  const dpr = window.devicePixelRatio || 1;
+  const bx = window.screenX + (window.outerWidth - window.innerWidth) / 2;
+  const by = window.screenY + (window.outerHeight - window.innerHeight) - (window.outerWidth - window.innerWidth) / 2;
+  const box = el => { if (!el) return null; const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return [r.left, r.top, r.right, r.bottom].map((v, i) => Math.round(((i % 2 ? by : bx) + v) * dpr)); };
+  const vis = el => { if (!el) return false; const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight && r.width > 0; };
+  const hist = document.getElementById('History') ||
+    [...document.querySelectorAll('h2,h3')].find(h => /^history/i.test(h.textContent.trim()));
+  const search = [...document.querySelectorAll('input[name=search], input[type=search], #searchInput')].find(vis)
+    || [...document.querySelectorAll('a[href*="Special:Search"], button.search-toggle, .search-toggle, #p-search a')].find(vis);
+  const hn = document.querySelector('.titleline > a');
+  return JSON.stringify({url: location.href, h1: (document.querySelector('h1') || {}).textContent || '',
+    history_in_view: vis(hist), history_found: !!hist, search_box: box(search),
+    hn_top: hn ? hn.textContent : '', scroll_y: window.scrollY}); })()"""
+
+
+class Web:
+    """Our own Chrome window on real public pages: a fresh throwaway profile, no sign-in, its own
+    debugging port to read the page back for the exact check. Closed with everything it started."""
+
+    def __init__(self, profile: Path, proc):
+        self.profile, self.proc, self.start = profile, proc, {}
+
+    @classmethod
+    def open(cls, urls, folder: Path) -> "Web":
+        import tempfile
+
+        from . import demo, webdesk
+
+        profile = Path(tempfile.mkdtemp(prefix="freefall-web-"))
+        place = webdesk.window_place((898, demo._H, 191, demo._TOP))
+        cmd = webdesk.browser_command("about:blank", profile, place)
+        cmd.insert(2, f"--remote-debugging-port={CDP_PORT}")
+        cmd.insert(2, "--remote-allow-origins=*")
+        web = cls(profile, subprocess.Popen(cmd))
+        web._call("Page.enable")
+        web._call("Page.addScriptToEvaluateOnNewDocument", {"source": PIN_TITLE})
+        web._call("Runtime.evaluate", {"expression": PIN_TITLE})
+        for url in urls:
+            if url != "about:blank":
+                web._call("Page.navigate", {"url": url})
+                web._wait_loaded()
+        web._call("Runtime.evaluate", {"expression": PIN_TITLE})
+        time.sleep(1.0)
+        web.start = {f"start_{k}": v for k, v in web.read().items()}
+        return web
+
+    def _ws(self) -> str:
+        import urllib.request
+
+        for _ in range(60):
+            try:
+                pages = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{CDP_PORT}/json", timeout=2).read())
+                pages = [p for p in pages if p.get("type") == "page"]
+                if pages:
+                    return pages[0]["webSocketDebuggerUrl"]
+            except Exception:
+                pass
+            time.sleep(0.25)
+        raise RuntimeError("our Chrome window did not open")
+
+    def _call(self, method: str, params: dict | None = None) -> dict:
+        from websockets.sync.client import connect
+
+        with connect(self._ws(), max_size=2 ** 24, open_timeout=10) as ws:
+            ws.send(json.dumps({"id": 1, "method": method, "params": params or {}}))
+            while True:
+                msg = json.loads(ws.recv(timeout=20))
+                if msg.get("id") == 1:
+                    return msg.get("result") or {}
+
+    def _wait_loaded(self, seconds: float = 20) -> None:
+        end = time.time() + seconds
+        while time.time() < end:
+            r = self._call("Runtime.evaluate", {"expression": "document.readyState", "returnByValue": True})
+            if (r.get("result") or {}).get("value") == "complete":
+                return
+            time.sleep(0.3)
+
+    def read(self) -> dict:
+        try:
+            r = self._call("Runtime.evaluate", {"expression": READ_PAGE, "returnByValue": True})
+            return json.loads((r.get("result") or {}).get("value") or "{}")
+        except Exception as e:
+            return {"error": str(e)[:200]}
+
+    def close(self) -> None:
+        import shutil
+
+        from . import webdesk
+
+        webdesk._stop(self.profile)
+        for _ in range(20):
+            shutil.rmtree(self.profile, ignore_errors=True)
+            if not self.profile.exists():
+                break
+            time.sleep(0.25)
+
+
+def words_of(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.casefold())
+
+
+def web_check(sc: Scenario, page: dict, bar: list[dict], run_log: str, trace: list[dict]) -> tuple[bool, str]:
+    said = re.findall(r'^\[[ \d.]+\]\s+say: "(.*)"$', run_log, re.M)
+    url = page.get("url", "")
+    if sc.check.startswith("url:"):
+        return sc.check[4:] in url, f"ended on {url}"
+    if sc.check.startswith("said:"):
+        hit = [x for x in said if sc.check[5:] in x.casefold()]
+        return bool(hit), f"said {said[-2:]!r}"
+    if sc.check == "history-in-view":
+        return bool(page.get("history_in_view")), (f"History heading in view: {page.get('history_in_view')} "
+                                                   f"(found {page.get('history_found')}, scrolled {page.get('scroll_y')})")
+    if sc.check == "said-hn-top":
+        top = words_of(page.get("start_hn_top") or page.get("hn_top") or "")
+        best = max((sum(1 for w in top if w in set(words_of(x))) / max(1, len(top)) for x in said), default=0.0)
+        return bool(top) and best >= 0.6, f"top title {page.get('start_hn_top')!r}; said {said[-1:]!r} ({best:.0%} of its words)"
+    if sc.check == "left-ddg":
+        return "duckduckgo.com" not in url and url.startswith("http"), f"ended on {url}"
+    if sc.check == "ring-search":
+        from .showcase import overlaps
+
+        done = [e for e in trace if e.get("type") == "run_done"]
+        if not done or done[-1].get("status") != "done":
+            return False, f"did not end by itself with done: {done[-1].get('status') if done else 'no end'}"
+        want = page.get("search_box") or page.get("start_search_box")
+        shown = [e["box"] for e in trace if e.get("type") == "shown" and isinstance(e.get("box"), list)]
+        acted = [e.get("command") for e in trace if e.get("type") == "timing" and e.get("dispatched_t") is not None
+                 and str(e.get("command", "")).split(" ", 1)[0].lower() in {"click", "double", "drag", "type"}]
+        if acted:
+            return False, f"it acted instead of only showing: {acted[:3]}"
+        if not shown:
+            return False, "nothing was shown"
+        return any(overlaps(b, want) for b in shown), f"shown at {shown[-1]}, the search box is at {want}"
+    return False, f"no check {sc.check!r}"
 
 
 def bar_running() -> bool:
@@ -516,7 +705,7 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: 
     if clip is not None:
         from . import demodesk
 
-        cap = Capture(clip, demodesk.TITLES["mail"] if sc.window == "mail" else "Ctrl+Alt+Speak test pad")
+        cap = Capture(clip, {"mail": demodesk.TITLES["mail"], "web": WEB_WINDOW}.get(sc.window, "Ctrl+Alt+Speak test pad"))
         cap.start()
     pad_file = files.get("pad")
     pad_later, pad_mid = None, None
@@ -566,6 +755,11 @@ def run_one(sc: Scenario, rep: int, root: Path, voices: Path, say=print, voice: 
                 states[kind] = json.loads(Path(path).read_text(encoding="utf-8"))
             except ValueError:
                 states[kind] = {}
+    if sc.window == "web" and procs:
+        states["web"] = {**procs[0].start, **procs[0].read()}
+        (folder / "web-state.json").write_text(json.dumps(states["web"], indent=1), encoding="utf-8")
+        procs[0].close()
+        procs = []
     if procs:
         from .showcase import close_apps
 
@@ -1007,7 +1201,8 @@ def main(argv: list[str] | None = None) -> int:
             out.mkdir(parents=True, exist_ok=True)
             r = run_one(items[0], take, root, Path(a.voices), voice=True, clip=out)
             lost = [x for x in r.spoken if re.search(r"can.?t find|don.?t see|could ?n.?t find|not sure which", x, re.I)]
-            if r.ok and r.asked == 1 and not lost:   # clean: passed, one "Press Send?", no "can't find" line
+            wanted_asks = 1 if sc.window == "mail" else 0   # mail: one "Press Send?"; elsewhere none
+            if r.ok and r.asked == wanted_asks and not lost:   # clean: passed, no "can't find" line
                 print(f"clip take {take} clean: done in {r.to_done_s} s")
                 clean.append((r.to_done_s or 1e9, out))
                 if not a.fastest:
