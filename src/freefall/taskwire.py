@@ -96,11 +96,37 @@ def clear(task_id: str, folder: Path | None = None) -> None:
 
 
 # ------------------------------------------------------------- plain wording
-def describe(verb: str, raw: str = "", front: str | None = None) -> str:
+BROWSERS = ("Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Brave", "Opera", "Chromium")
+PROGRAMS = {"applicationframehost": "the app", "chrome": "Chrome", "msedge": "Edge", "explorer": "File Explorer",
+            "winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "code": "VS Code", "pythonw": "the app"}
+
+
+def short_name(title: str) -> str:
+    """What a person calls a window: "Mail · Tinbird - Google Chrome" is "Mail", "notes.txt - Notepad"
+    is "Notepad". The bar showed whole titles, cut off mid-word, and raw program names."""
+    title = " ".join(title.split())
+    if title.casefold() in PROGRAMS:
+        return PROGRAMS[title.casefold()]
+    parts = [p.strip() for p in title.replace(" – ", " - ").replace(" — ", " - ").split(" - ") if p.strip()]
+    if len(parts) >= 2 and parts[-1] in BROWSERS:
+        page = parts[0]
+        for cut in (" · ", " | ", ": "):
+            page = page.split(cut)[0]
+        title = page.strip() or parts[-1]
+    elif len(parts) >= 2:
+        title = parts[-1]                     # native apps put their own name last
+    return title if len(title) <= 28 else title[:27].rstrip() + "…"
+
+
+def describe(verb: str, raw: str = "", front: str | None = None, target: str | None = None) -> str:
     """One short line, for a person, about the step that is starting.
-    Never includes what is being typed (it may be private)."""
-    where = f" in {front[:40]}" if front else ""
+    Never includes what is being typed (it may be private). `target` is the name of the
+    numbered control being clicked, when there is one ("Clicking Send")."""
+    where = f" in {short_name(front)}" if front else ""
     rest = raw.split(None, 1)[1].strip().strip('"') if len(raw.split(None, 1)) > 1 else ""
+    if target and verb in ("click", "double", "move"):
+        target = " ".join(target.split())
+        return f"Clicking {target if len(target) <= 28 else target[:27].rstrip() + '…'}"
     if verb == "type":
         return f"Typing{where}"
     if verb in ("press", "hold"):
@@ -113,9 +139,9 @@ def describe(verb: str, raw: str = "", front: str | None = None) -> str:
     if verb == "drag":
         return f"Dragging{where}"
     if verb == "focus":
-        return f"Switching to {rest[:40]}" if rest else "Switching window"
+        return f"Switching to {short_name(rest)}" if rest else "Switching window"
     if verb == "waitfor":
-        return f"Waiting for {rest[:40]}" if rest else "Waiting"
+        return f"Waiting for {short_name(rest)}" if rest else "Waiting"
     if verb == "wait":
         return "Waiting"
     if verb in ("inspect", "point", "note"):

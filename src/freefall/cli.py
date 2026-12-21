@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -516,7 +517,14 @@ async def _run_async(args, cfg: Config) -> int:
                 front = None                       # never-look app: do not name it
             elif front:
                 front = front.rsplit(" [", 1)[0]
-            taskwire.write_status(wire_id, taskwire.describe(cmd.verb, cmd.raw, front), f"Step {step}", step)
+            target = None                          # a click on a numbered control: name the control
+            x, y = cmd.args.get("x"), cmd.args.get("y")
+            if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                for n, at in getattr(brain, "_numbers", {}).items():
+                    if abs(at[0] - x) <= 2 and abs(at[1] - y) <= 2:
+                        target = getattr(brain, "_number_names", {}).get(n)
+                        break
+            taskwire.write_status(wire_id, taskwire.describe(cmd.verb, cmd.raw, front, target), f"Step {step}", step)
 
         brain.on_status = _status
     speaker = None
