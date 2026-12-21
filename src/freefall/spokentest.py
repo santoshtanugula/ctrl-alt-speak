@@ -1214,7 +1214,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--stop-at", type=float, required=True, help="stop when the key's usage reaches this ($)")
     r.add_argument("--voice", action="store_true", help="the bar's voice on, to files, fed back into the mic")
     r.add_argument("--clip", help="record ONE passing take of the only scenario here (up to 4 takes)")
-    r.add_argument("--fastest", action="store_true", help="--clip: make all 4 takes, keep the fastest clean one")
+    r.add_argument("--fastest", action="store_true", help="--clip: make all the takes, keep the fastest clean one")
+    r.add_argument("--takes", type=int, default=4, help="--clip: at most this many takes")
     a = ap.parse_args(argv)
     os.environ.setdefault("FREEFALL_WEB_APPS", "1")      # the practice apps as web apps in throwaway Chrome
     if a.cmd == "bar":
@@ -1234,7 +1235,7 @@ def main(argv: list[str] | None = None) -> int:
             print("--clip takes exactly one scenario (--only)")
             return 2
         clean = []
-        for take in range(1, 5):
+        for take in range(1, a.takes + 1):
             if bar_running():
                 print("a bar is already open: stopping (not ours to close)")
                 return 1
