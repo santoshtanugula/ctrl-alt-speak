@@ -1335,6 +1335,12 @@ def _window_guard(allowed: list[str]):
     return check
 
 
+def pasted_more_than_once(value: str) -> bool:
+    """The same block two or more times over, end to end ("abcabc")."""
+    n = len(value)
+    return any(n % k == 0 and n // k >= 16 and value[: n // k] * k == value for k in range(2, 11))
+
+
 def cmd_key(args, prompt=None) -> int:
     """Keys go in by hidden typing on this PC only: never as an argument (shell history) or a file."""
     from . import keystore
@@ -1356,6 +1362,11 @@ def cmd_key(args, prompt=None) -> int:
     # would land in the shell (and its history) instead of here.
     for attempt in range(5):
         value = ask(f"Paste your {args.vendor} key and press Enter (it stays hidden): ").strip()
+        if pasted_more_than_once(value):
+            # Live: nothing shows while pasting, so a Google key went in 5 times over (265 characters)
+            # and Google refused it.
+            print("That looks pasted more than once. Paste once, then Enter.", file=sys.stderr)
+            continue
         if value and len(value) >= 16 and not any(c.isspace() for c in value) and value.isprintable():
             break
         print("That does not look like a key. Nothing saved. Try again (right-click pastes)."

@@ -87,3 +87,11 @@ def test_windows_doctor_fix_names_the_key_command(monkeypatch):
     fixes = doctor_fixes([], set(), set(), Config())
     assert any("python -m freefall key set openrouter" in f for f in fixes)
     assert not any("export " in f or "Freefall.app" in f for f in fixes)
+
+
+def test_a_key_pasted_several_times_is_refused(fake_keyring, capsys):
+    once = "AQ.made-up-key-for-tests-only-00000000000000000000"
+    answers = iter([once * 5, once])
+    assert cmd_key(Namespace(action="set", vendor="gemini"), prompt=lambda _: next(answers)) == 0
+    assert fake_keyring[("ctrl-alt-speak", "gemini")] == once
+    assert "pasted more than once" in capsys.readouterr().err
