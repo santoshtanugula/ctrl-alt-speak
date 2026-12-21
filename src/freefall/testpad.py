@@ -42,6 +42,13 @@ def run(seconds: float = 120.0, out: Path | None = None, focus: bool = False, ti
         mirror()
         root.after(200, tick)
 
+    def select_all(_event=None):  # Tk's own Ctrl+A goes to the line start; everywhere else it selects all
+        box.tag_add("sel", "1.0", "end-1c")
+        box.mark_set("insert", "end-1c")
+        return "break"
+
+    box.bind("<Control-a>", select_all)
+    box.bind("<Control-A>", select_all)
     box.bind("<KeyRelease>", mirror)
     root.after(200, tick)
     if focus:

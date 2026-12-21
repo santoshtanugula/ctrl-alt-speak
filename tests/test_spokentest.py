@@ -7,7 +7,7 @@ def by_key(key):
 
 def test_every_scenario_has_a_check_and_speaks_the_wake_word_first():
     items = st.scenarios()
-    assert len(items) == 10
+    assert len(items) == 11
     for sc in items:
         first = next(s for s in sc.script if "say" in s)
         assert first["say"].lower().startswith("chotu"), sc.key

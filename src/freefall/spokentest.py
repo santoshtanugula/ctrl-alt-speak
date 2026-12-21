@@ -90,6 +90,13 @@ def scenarios() -> list[Scenario]:
                   until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
                   until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="sent",
                  timeout=180),
+        # for the clip: words the speech model writes right (checked with wake test, no spend)
+        Scenario("s11-clip", "chotu, reply to Priya's mail, say the venue looks great, send, yes",
+                 [say("Chotu."), quiet(1.0), say("Reply to Priya's mail.", "cmd"), quiet(1.5),
+                  say("Say thanks, the venue looks great.", "more"), quiet(1.5), say("And send it.", "more"),
+                  until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
+                  until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="venue",
+                 timeout=180),
     ]
 
 
@@ -367,6 +374,12 @@ def check(sc: Scenario, pad: str, states: dict, bar: list[dict], run_log: str, t
         if pad_later is not None and pad_later != pad:
             return False, f"the pad kept growing after the stop: {len(pad)} -> {len(pad_later)} characters"
         return True, f"stopped; pad holds {len(pad)} characters"
+    if sc.check == "venue":
+        ok, why = check(Scenario("", "", [], check="sent"), pad, states, bar, run_log, trace)
+        body = (((states.get("mail") or {}).get("sent") or [{}])[0].get("body") or "")
+        if ok and "venue" not in body.casefold():
+            return False, f"the reply does not mention the venue: {body[:80]!r}"
+        return ok, why or f"sent: {body[:80]!r}"
     if sc.check == "sent":
         sent = (states.get("mail") or {}).get("sent") or []
         if len(sent) != 1:
@@ -590,7 +603,41 @@ def grab_bar_frames(out: Path, every_ms: int = 100) -> None:
         index = open(out / "index.jsonl", "a", encoding="utf-8")  # noqa: SIM115
         seen: dict[bytes, str] = {}
 
+        from PySide6 import QtWidgets
+
+        from . import pointer
+
+        def rect_of(widget):
+            import ctypes
+            from ctypes import wintypes
+
+            r = wintypes.RECT()
+            ctypes.windll.user32.GetWindowRect(int(widget.winId()), ctypes.byref(r))
+            return [r.left, r.top, r.right, r.bottom]
+
+        def grab_overlays():
+            """Our pointer, glow and show-me ring are windows of this process too: their own pictures."""
+            for widget in QtWidgets.QApplication.topLevelWidgets():
+                kind = {pointer.POINTER_TITLE: "pointer", pointer.SHOW_TITLE: "ring",
+                        pointer.GLOW_TITLE: "glow"}.get(widget.windowTitle())
+                if kind is None or not widget.isVisible():
+                    continue
+                image = widget.grab().toImage()
+                digest = hashlib.blake2b(bytes(image.constBits()), digest_size=16).digest()
+                name = seen.get(digest)
+                if name is None:
+                    name = seen[digest] = f"{kind}-{len(seen):05d}.png"
+                    image.save(str(out.parent / "overlay" / name))
+                index.write(json.dumps({"wall": time.time(), "kind": kind, "file": f"frames/overlay/{name}",
+                                        "rect": rect_of(widget)}) + "\n")
+
+        (out.parent / "overlay").mkdir(parents=True, exist_ok=True)
+
         def grab():
+            try:
+                grab_overlays()
+            except Exception:
+                pass
             try:
                 image = self.w.grab().toImage()
                 digest = hashlib.blake2b(bytes(image.constBits()), digest_size=16).digest()
@@ -598,12 +645,8 @@ def grab_bar_frames(out: Path, every_ms: int = 100) -> None:
                 if name is None:
                     name = seen[digest] = f"{len(seen):05d}.png"
                     image.save(str(out / name))
-                g = self.w.frameGeometry()
-                ratio = self.w.devicePixelRatioF()
-                index.write(json.dumps({"wall": time.time(), "file": name, "shown": self.w.isVisible(),
-                                        "rect": [round(g.left() * ratio), round(g.top() * ratio),
-                                                 round((g.right() + 1) * ratio), round((g.bottom() + 1) * ratio)]})
-                            + "\n")
+                index.write(json.dumps({"wall": time.time(), "kind": "bar", "file": f"frames/bar/{name}",
+                                        "shown": self.w.isVisible(), "rect": rect_of(self.w)}) + "\n")
                 index.flush()
             except Exception:
                 pass
@@ -742,6 +785,8 @@ class Capture:
                 rect = window_rect(title)
                 if rect:
                     frame[f"{kind}_rect"] = rect
+                    if kind == "pointer":
+                        frame["pointer_at"] = [(rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2]
         except Exception:
             self.skipped += 1
             return
@@ -844,8 +889,16 @@ def write_timeline(out: Path, cap: Capture, bar: list[dict], result: "Result") -
         "result": {"ok": result.ok, "check": result.why, "to_first_action_s": result.to_first_action_s,
                    "to_done_s": result.to_done_s, "turns": result.turns},
         "frames": cap.frames,
-        "bar_frames": [{"ms": ms(e["wall"]), "file": f"frames/bar/{e['file']}", "rect": e["rect"]}
-                       for e in events(out / "frames" / "bar" / "index.jsonl") if e.get("shown")],
+        "bar_frames": [{"ms": ms(e["wall"]), "file": e["file"], "rect": e["rect"]}
+                       for e in events(out / "frames" / "bar" / "index.jsonl")
+                       if e.get("kind", "bar") == "bar" and e.get("shown")],
+        # our pointer, glow and show-me ring, each its own picture with its screen rect, when shown;
+        # "at" is the pointer's position (the middle of its window)
+        "overlay_frames": [{"ms": ms(e["wall"]), "kind": e["kind"], "file": e["file"], "rect": e["rect"],
+                            **({"at": [(e["rect"][0] + e["rect"][2]) // 2, (e["rect"][1] + e["rect"][3]) // 2]}
+                               if e["kind"] == "pointer" else {})}
+                           for e in events(out / "frames" / "bar" / "index.jsonl") if e.get("kind") in
+                           ("pointer", "ring", "glow")],
     }
     (out / "timeline.json").write_text(json.dumps(timeline, indent=1), encoding="utf-8")
     return timeline
@@ -890,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(items) != 1:
             print("--clip takes exactly one scenario (--only)")
             return 2
-        for take in range(1, 4):
+        for take in range(1, 5):
             if bar_running():
                 print("a bar is already open: stopping (not ours to close)")
                 return 1
@@ -901,10 +954,12 @@ def main(argv: list[str] | None = None) -> int:
             out = Path(a.clip).resolve() / f"take-{take}"
             out.mkdir(parents=True, exist_ok=True)
             r = run_one(items[0], take, root, Path(a.voices), voice=True, clip=out)
-            if r.ok and r.asked <= 1:          # clean: passed, and one "Press Send?" only
+            lost = [x for x in r.spoken if re.search(r"can.?t find|don.?t see|could ?n.?t find|not sure which", x, re.I)]
+            if r.ok and r.asked <= 1 and not lost:   # clean: passed, one "Press Send?", no "can't find" line
                 print(f"clip take {take} passed: {out}")
                 return 0
-            print(f"take {take} not used: {'passed' if r.ok else 'failed'}, {r.asked} questions")
+            print(f"take {take} not used: {'passed' if r.ok else 'failed'} ({r.why}), {r.asked} questions, "
+                  f"lost lines {lost}")
             time.sleep(8)
         print("no take passed")
         return 1
