@@ -38,6 +38,13 @@ MARK_WORDS = {"mark", "look here", "point", "circle", "let me show you", "show y
 HEARD_SHOW_S = 0.5  # how long "heard you" shows before work starts ("On it." is said meanwhile)
 
 
+ECHO_S = 8.0  # how long a line the bar said can come back through the microphone
+
+
+def _plain(line: str) -> str:
+    return " ".join("".join(ch if ch.isalnum() else " " for ch in line.casefold()).split())
+
+
 def say_caption(words) -> str:
     """Every wake word works, so the caption names them all (up to three)."""
     names = [str(w) for w in words]
@@ -95,7 +102,21 @@ class Controller:
 
     def _set(self, state: str, caption: str = "") -> None:
         self.state = state
+        self._own_words(caption)
         self.show(View(state, caption))
+
+    def _own_words(self, line: str) -> None:
+        """Remember what the bar itself just showed or said (its voice reads these lines out)."""
+        now = time.monotonic()
+        self._echo = [(w, t) for w, t in getattr(self, "_echo", []) if now - t <= ECHO_S]
+        key = _plain(line)
+        if key:
+            self._echo.append((key, now))
+
+    def _is_echo(self, words: str) -> bool:
+        """The microphone picking up the bar's own voice from the speakers, not the user."""
+        key, now = _plain(words), time.monotonic()
+        return bool(key) and any(now - t <= ECHO_S and (key in w or w in key) for w, t in getattr(self, "_echo", []))
 
     # ---- called from the icon (any thread) ----
     def tap(self) -> None:
@@ -203,8 +224,12 @@ class Controller:
             words = hit.command if hit else text
             if says_stop(words):
                 self.stop_task("Stopped.")
-            elif hit is not None and hit.command:
-                self.tell_task(hit.command)      # "chotu, no, the other window"
+            elif (hit.command if hit is not None else len(words.split()) >= 2) and not self._is_echo(words):
+                # Everything said while it works is for the task: the next step, a correction. On a
+                # real PC the user paused after the wake word and between steps (a 0.5 s pause ends a
+                # phrase), so only "Open Notepad." of a three-step request arrived and the rest,
+                # said without the wake word, was dropped. One stray word alone is not taken.
+                self.tell_task(words.strip())
             return
         if hit is None and self._waiting and time.monotonic() - self._waiting[1] <= COMMAND_WINDOW_S and text.strip():
             hit = Hit(self._waiting[0].word, text.strip(), self._waiting[0].heard, self._waiting[0].score)
@@ -275,6 +300,7 @@ class Controller:
 
     def acknowledge(self, line: str) -> None:
         """Say a short line out loud (the bar's own voice; silent when there is none)."""
+        self._own_words(line)
         if self.say is None:
             return
         try:
