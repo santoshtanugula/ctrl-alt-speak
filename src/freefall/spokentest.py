@@ -122,8 +122,16 @@ def scenarios() -> list[Scenario]:
                  urls=("https://duckduckgo.com/",), timeout=150),
         Scenario("r7-back-talk", "on the Charminar article: chotu, go back / it ends / 2 s, no wake word: now open the talk page",
                  [say("Chotu, go back.", "cmd"), until("idle", 60), quiet(2.0),
-                  say("Now open the talk page.", "more"), until("idle", 90)], window="web", check="url:/wiki/Talk:",
+                  say("Now open the talk page.", "more"), until("idle", 90)], window="web", check="url:/wiki/Talk:Main_Page",
                  urls=("https://en.wikipedia.org/wiki/Main_Page", "https://en.wikipedia.org/wiki/Charminar"),
+                 timeout=180),
+        Scenario("r3b-wiki-scroll", "on the Hyderabad article: chotu, scroll down to the history section",
+                 [say("Chotu, scroll down to the history section.", "cmd")], window="web", check="history-in-view",
+                 urls=("https://en.wikipedia.org/wiki/Hyderabad",), timeout=120),
+        Scenario("s14-write-send", "chotu, write a mail to Priya saying the report is ready, and send it; yes",
+                 [say("Chotu, write a mail to Priya saying the report is ready, and send it.", "cmd"),
+                  until("asking"), quiet(0.8), say("Yes, send it.", "yes"),
+                  until("asking", 40), quiet(0.8), say("Yes, send it.", "yes")], window="mail", check="report-ready",
                  timeout=180),
         # after a task ends, the next phrase needs no wake word for a few seconds
         Scenario("s12-follow-up", "type hello, it ends, 2 s later: now add the word world (no wake word)",
@@ -430,6 +438,12 @@ def check(sc: Scenario, pad: str, states: dict, bar: list[dict], run_log: str, t
         return True, f"stopped; pad holds {len(pad)} characters"
     if sc.window == "web":
         return web_check(sc, states.get("web") or {}, bar, run_log, trace)
+    if sc.check == "report-ready":
+        ok, why = check(Scenario("", "", [], check="sent"), pad, states, bar, run_log, trace)
+        body = (((states.get("mail") or {}).get("sent") or [{}])[0].get("body") or "")
+        if ok and "report is ready" not in body.casefold():
+            return False, f"the mail does not say the report is ready: {body[:80]!r}"
+        return ok, why or f"sent: {body[:80]!r}"
     if sc.check == "venue":
         ok, why = check(Scenario("", "", [], check="sent"), pad, states, bar, run_log, trace)
         body = (((states.get("mail") or {}).get("sent") or [{}])[0].get("body") or "")
