@@ -459,3 +459,31 @@ def test_echo_written_a_little_differently_is_still_echo_and_user_words_are_not(
     assert c._is_echo('I typed, "Grantier."')
     assert not c._is_echo("and send it to Priya")
     assert not c._is_echo("no, make it Tuesday")
+
+
+def test_captions_are_not_echo_and_a_silent_voice_means_the_user_spoke():
+    c, views, tasks, started = setup("Chotu, open notepad")
+    c._set(orb.WORKING, "Got it: And reply to Priya saying thanks.\nChanging course")
+    assert not c._is_echo("And send it.")              # live: this real phrase was eaten
+    c._own_words("Replied to Priya and sent it.")
+    c.voice_quiet = lambda: 0.0
+    assert c._is_echo("Replied to Priya and sent it")
+    c.voice_quiet = lambda: 30.0
+    assert not c._is_echo("Replied to Priya and sent it")
+
+
+def test_right_after_a_task_the_next_phrase_needs_no_wake_word():
+    c, views, tasks, started = setup("Chotu, open the male app", "open the mail app please")
+
+    async def go():
+        async def finish():
+            for _ in range(400):
+                await asyncio.sleep(0.005)
+                if tasks and not tasks[0].ended:
+                    tasks[0].ended = True
+                    return
+        await drive(c, during=finish)
+
+    asyncio.run(go())
+    assert started[:1] == ["open the male app"]
+    assert started[1:] in ([], ["open the mail app please"])   # taken when it lands inside the window
