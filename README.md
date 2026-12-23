@@ -1,7 +1,27 @@
+<div align="center">
+
 # Ctrl+Alt+Speak
 
-**Talk to your Windows PC. Point with your pen. It does the work, in your apps, and asks before anything risky.**
+**Talk to your Windows PC. Point with your pen. It does the work, in your apps, and asks before anything risky.**<br>
 Open source, any AI model, built on [Freefall](https://github.com/walidboulanouar/freefall).
+
+<a href="https://github.com/santoshtanugula/ctrl-alt-speak/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/santoshtanugula/ctrl-alt-speak?style=for-the-badge&logo=github&label=Stars&color=e3a008"></a>
+&nbsp;
+<img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078d4?style=for-the-badge&logo=windows11">
+&nbsp;
+<img alt="Any AI model" src="https://img.shields.io/badge/any-AI%20model-555?style=for-the-badge">
+
+<br><br>
+
+<img src="docs/selftest.gif" alt="A spoken sentence typed into the test window in a few seconds" width="760">
+
+<sub>Real recording from a Windows 11 PC, in real time: Windows' own voice speaks a sentence, the local speech model hears the wake word, and the model types into a blank test window.</sub>
+
+**If this helps you, a ⭐ helps others find it.**
+
+</div>
+
+---
 
 | Say it | It works where you can see it | Ask, don't click |
 |---|---|---|
@@ -10,11 +30,7 @@ Open source, any AI model, built on [Freefall](https://github.com/walidboulanoua
 | ![Asking before Send](docs/bar-asking.png) | ![Practice mail app](docs/app-mail.png) | ![The board of 100](docs/board.png) |
 | Before send, delete or pay it asks, and waits for your "yes" | Nine practice apps with made-up data to try it safely | 100+ everyday tasks, each with an exact check |
 
-![A spoken sentence typed into the test window in a few seconds](docs/selftest.gif)
-
-Real recording from a Windows 11 PC, in real time: Windows' own voice speaks a sentence into a file, the
-local speech model hears the wake word, and the model types into a blank test window.
-Make your own with `python -m freefall selftest --live --record my.gif`.
+Make your own recording with `python -m freefall selftest --live --record my.gif`.
 
 ## Where it stands (honest)
 
